@@ -1,5 +1,8 @@
+import { scheduleMessages } from '../schedule/messages.js';
+
 export const messages = {
   zh: {
+    ...scheduleMessages.zh,
     languageTitle: 'Switch to English',
     settings: '设置', hoverExpand: '悬停自动展开', hoverExpandHelp: '鼠标移到悬浮球上时展开卡片',
     languageSetting: '界面语言', languageHelp: '点击切换中文 / English',
@@ -40,10 +43,11 @@ export const messages = {
     bubbleStopwatch: '正计时', bubbleCountdown: '倒计时', bubblePaused: '已暂停', bubbleFinished: '时间到',
     bubbleHours: '{hours}时', bubbleHoursPaused: '{hours}时·停',
     pausedSuffix: '，已暂停', finishedSuffix: '，时间到',
-    todoCount: '{done} 条已完成 / {count} 条待办', overdue: '，有已到期事项', countdownEnded: '，倒计时已结束',
+    todoCount: '{done} 条已完成 / 共 {total} 条', overdue: '，有已到期事项', countdownEnded: '，倒计时已结束',
     expand: '展开待办，{detail}', separator: '，', bubbleHelp: '；点击展开，拖动移动',
   },
   en: {
+    ...scheduleMessages.en,
     languageTitle: '切换为中文',
     settings: 'Settings', hoverExpand: 'Expand on hover', hoverExpandHelp: 'Open the card when the pointer rests on the bubble',
     languageSetting: 'Language', languageHelp: 'Click to switch 中文 / English',
@@ -84,7 +88,7 @@ export const messages = {
     bubbleStopwatch: 'UP', bubbleCountdown: 'DOWN', bubblePaused: 'PAUSED', bubbleFinished: 'DONE',
     bubbleHours: '{hours}h', bubbleHoursPaused: '{hours}h·Ⅱ',
     pausedSuffix: ', paused', finishedSuffix: ', finished',
-    todoCount: '{done} completed / {count} to do', overdue: ', overdue tasks', countdownEnded: ', countdown finished',
+    todoCount: '{done} completed / {total} total', overdue: ', overdue tasks', countdownEnded: ', countdown finished',
     expand: 'Open tasks, {detail}', separator: ', ', bubbleHelp: '; click to expand, drag to move',
   },
 };

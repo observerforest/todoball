@@ -1,6 +1,8 @@
 .bubble-content { display: grid; justify-items: center; gap: 1px; line-height: 1; pointer-events: none; }
-.bubble:not(.has-timer) .bubble-value { font-size: 10px; font-variant-numeric: tabular-nums; letter-spacing: -.04em; white-space: nowrap; }
-.bubble.wide-count .bubble-value { font-size: 9px; }
+.bubble-counts { display: grid; justify-items: center; gap: 2px; font-size: 11px; line-height: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bubble-fraction-line { width: 26px; height: 1px; background: currentColor; opacity: .65; }
+.bubble-counts[hidden], .bubble-value[hidden] { display: none; }
+.bubble:not(.has-timer) .bubble-value { font-size: 19px; font-weight: 500; }
 .bubble-caption { display: none; }
 .bubble-ring { display: none; position: absolute; inset: 0; width: 100%; height: 100%; fill: none; pointer-events: none; }
 .bubble-ring-track { stroke: var(--line); stroke-width: 2; }

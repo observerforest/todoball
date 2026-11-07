@@ -1,3 +1,5 @@
+import { normalizeSchedule } from './schedule/model.js';
+
 // Shared by the panel (src/main.js) and the MCP server (mcp/server.mjs).
 // Everything here is plain data in, plain data out — no file access.
 //
@@ -6,6 +8,7 @@
 // Item:
 //   id, text, tag, status ("todo" | "pending" | "done" | "cancelled"),
 //   createdAt, updatedAt (ms), remindAt (ms | null), notified (bool), deleted (bool)
+//   schedule ({ start, end: ms, color } | null); independent of remindAt
 //
 // Deleted items stay in the file for a while as "tombstones" so a deletion on one
 // device isn't undone by an older copy from another device.
@@ -34,11 +37,12 @@ export function normalize(data) {
         remindAt: it.remindAt ? Number(it.remindAt) : null,
         notified: !!it.notified,
         deleted: !!it.deleted,
+        schedule: normalizeSchedule(it.schedule),
       })),
   };
 }
 
-export function newItem({ text, tag, remindAt }, now = Date.now()) {
+export function newItem({ text, tag, remindAt, schedule }, now = Date.now()) {
   return {
     id: `${now.toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
     text: text.trim(),
@@ -49,6 +53,7 @@ export function newItem({ text, tag, remindAt }, now = Date.now()) {
     remindAt: remindAt ?? null,
     notified: false,
     deleted: false,
+    schedule: normalizeSchedule(schedule),
   };
 }
 

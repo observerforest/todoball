@@ -23,7 +23,7 @@ function fixture(context) {
   };
 }
 
-test('hover is opt-in and only opens after a deliberate pause', context => {
+test('hover respects the enabled preference and only opens after a deliberate pause', context => {
   const ball = fixture(context);
   ball.enter();
   context.mock.timers.tick(500);

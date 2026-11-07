@@ -88,7 +88,7 @@ function findItem(data, id) {
 }
 
 // ---- Server ----
-const server = new McpServer({ name: "float-todo", version: "0.1.0" });
+const server = new McpServer({ name: "float-todo", version: "0.2.0" });
 
 server.registerTool(
   "list_todos",

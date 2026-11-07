@@ -1,6 +1,6 @@
 import { t } from '../i18n/index.js';
 /**
- * Render a compact timer and its progress ring, or completed / current todo counts when idle.
+ * Render a compact timer and its progress ring, or stacked completed / total counts when idle; an empty list shows #.
  * @param {HTMLButtonElement} button Existing ball button; its click and drag bindings stay intact.
  * @param {HTMLElement} host Morphing surface carrying the overdue outline.
  * @returns {{updateTimer: (state: object) => void, updateCount: (state: {done: number, count: number, due: boolean}) => void}} Independent timer and todo display updates. Counts above 99 display as 99+; accessible labels retain the full counts.
@@ -13,12 +13,20 @@ export function createBubble(button, host) {
     </svg>
     <span class="bubble-content" aria-hidden="true">
       <span class="bubble-caption"></span>
-      <span class="bubble-value">0 / 0</span>
+      <span class="bubble-value" hidden></span>
+      <span class="bubble-counts">
+        <span class="bubble-done">0</span>
+        <span class="bubble-fraction-line"></span>
+        <span class="bubble-total">0</span>
+      </span>
     </span>
     <span class="bubble-alert" aria-hidden="true" hidden>!</span>
   `;
   const caption = button.querySelector('.bubble-caption');
   const value = button.querySelector('.bubble-value');
+  const counts = button.querySelector('.bubble-counts');
+  const done = button.querySelector('.bubble-done');
+  const total = button.querySelector('.bubble-total');
   const alert = button.querySelector('.bubble-alert');
   let todos = { done: 0, count: 0, due: false };
   let timer = { finished: false, display: null };
@@ -29,9 +37,13 @@ export function createBubble(button, host) {
     button.classList.toggle('timer-paused', display?.status === 'paused');
     button.classList.toggle('timer-complete', display?.status === 'finished');
     button.dataset.timer = display?.kind || '';
-    const counts = [todos.done, todos.count].map(count => count > 99 ? '99+' : String(count)).join(' / ');
-    button.classList.toggle('wide-count', !display && counts.length > 7);
-    const text = display?.label ?? counts;
+    const totalCount = todos.done + todos.count;
+    const [doneText, totalText] = [todos.done, totalCount].map(count => count > 99 ? '99+' : String(count));
+    if (done.textContent !== doneText) done.textContent = doneText;
+    if (total.textContent !== totalText) total.textContent = totalText;
+    counts.hidden = !!display || totalCount === 0;
+    value.hidden = !display && totalCount > 0;
+    const text = display?.label ?? (totalCount === 0 ? '#' : '');
     const parts = display ? text.split(':') : [];
     const hasHours = parts.length === 3;
     const timeText = hasHours ? parts.slice(1).join(':') : text;
@@ -42,7 +54,7 @@ export function createBubble(button, host) {
     if (caption.textContent !== captionText) caption.textContent = captionText;
     button.style.setProperty('--timer-progress', String((display?.progress ?? 0) * 100));
     alert.hidden = !timer.finished || display?.status === 'finished';
-    const countLabel = t('todoCount', { done: todos.done, count: todos.count }) + (todos.due ? t('overdue') : '');
+    const countLabel = t('todoCount', { done: todos.done, total: totalCount }) + (todos.due ? t('overdue') : '');
     const finishLabel = timer.finished && display?.status !== 'finished' ? t('countdownEnded') : '';
     const description = t('expand', { detail: (display ? display.description + t('separator') : '') + countLabel + finishLabel });
     if (description !== previousDescription) {

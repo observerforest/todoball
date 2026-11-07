@@ -5,9 +5,12 @@ import { formatShortcut } from './shortcut/model.js';
 import { createWorkspace } from "./workspace.js";
 import { createTimers } from "./timer/controller.js";
 import { createShell } from "./shell/controller.js";
+import { createSchedule } from './schedule/controller.js';
+import { scheduleDay } from './schedule/model.js';
 import { createItemAction } from './todo/action-button.js';
 import { createReminderPicker } from './todo/reminder-picker.js';
 import { formatReminderTime } from './todo/reminder-time.js';
+import { defaultReminderTime } from './todo/reminder-default.js';
 import {
   emptyData, normalize, merge, newItem, touch, parse, parseInbox, NO_TAG,
   visible, isActive, groupByTag, formatWhen, viewText,
@@ -35,7 +38,7 @@ const SETTINGS = "floattodo.settings.v1"; // per-computer settings stay local
 
 let data = emptyData();
 let dataLoaded = false;
-let settings = Object.assign({ pinned: false, ghostOpacity: 35, hoverExpand: false }, loadLocal(SETTINGS, {}));
+let settings = Object.assign({ pinned: false, ghostOpacity: 35, hoverExpand: true }, loadLocal(SETTINGS, {}));
 let tab = "todo";
 let reminderDraft = null;
 let storageInfo = null;
@@ -67,6 +70,7 @@ function persist() {
     await invoke("write_data", { json: JSON.stringify(data, null, 1), view: viewText(data) });
     dataLoaded = true;
     timers.updateTasks(data.items, true);
+    schedule.updateItems(data.items);
   }).catch((e) => console.error("save failed", e));
   return writing;
 }
@@ -122,7 +126,20 @@ const preferences = createSettings({
   getOpacity: () => settings.ghostOpacity,
   onOpacityChange(value) { settings.ghostOpacity = value; applyOpacity(); saveSettings(); },
 });
-const workspace = createWorkspace({ todo: () => input.focus(), timer: () => timers.focus(), settings: () => preferences.focus() });
+const schedule = createSchedule({
+  root: $('schedule-page'),
+  onSave(id, value) {
+    if (id) {
+      const item = find(id);
+      if (!item || item.deleted || !['todo', 'done'].includes(item.status)) return false;
+      touch(item, value);
+    } else data.items.push(newItem(value));
+    render(); return true;
+  },
+  onRemove(id) { change(id, { schedule: null }); },
+});
+const workspace = createWorkspace({ todo: () => input.focus(), schedule: () => schedule.focus(), timer: () => timers.focus(), settings: () => preferences.focus() });
+function editSchedule(id) { workspace.show('schedule'); schedule.edit(id); }
 
 function renderDate() {
   $("date").textContent = new Date().toLocaleDateString(getLanguage() === "en" ? "en-US" : "zh-CN", {
@@ -160,7 +177,7 @@ function setReminder(id, at) {
 
 // Hover buttons shown on each item, per tab. "remind" adds or clears a reminder.
 const ACTIONS = {
-  todo: [["remind", "remind"], ["pending", "pending"], ["cancelAction", "cancelled"], ["delete", null]],
+  todo: [["scheduleAdd", "schedule"], ["remind", "remind"], ["pending", "pending"], ["cancelAction", "cancelled"], ["delete", null]],
   pending: [["remind", "remind"], ["moveBack", "todo"], ["cancelAction", "cancelled"], ["delete", null]],
   done: [["delete", null]],
   cancelled: [["moveBack", "todo"], ["delete", null]],
@@ -182,9 +199,8 @@ const reminderListener = listen("reminder-fired", (e) => {
 });
 
 function picker(it) {
-  const next = new Date(); next.setHours(next.getHours() + 1, 0, 0, 0);
   return createReminderPicker({
-    value: reminderDraft ?? formatReminderTime(it.remindAt || next.getTime()),
+    value: reminderDraft ?? formatReminderTime(defaultReminderTime(it)),
     hasReminder: !!it.remindAt,
     onDraft(value) { reminderDraft = value; },
     onConfirm(at) { setReminder(it.id, at); },
@@ -213,6 +229,7 @@ function render(save = true) {
 
   const items = visible(data);
   timers.updateTasks(data.items, dataLoaded);
+  schedule.updateItems(data.items);
   updateBall(items);
   for (const b of document.querySelectorAll("#tabs button")) {
     const n = items.filter((x) => x.status === b.dataset.status).length;
@@ -245,6 +262,15 @@ function render(save = true) {
       const text = document.createElement("div");
       text.className = "text";
       text.textContent = it.text;
+      if (it.schedule && ['todo', 'done'].includes(it.status)) {
+        const planned = document.createElement('button');
+        planned.type = 'button'; planned.className = 'when schedule-when';
+        const ending = scheduleDay(it.schedule.start) === scheduleDay(it.schedule.end)
+          ? formatReminderTime(it.schedule.end).slice(11) : formatWhen(it.schedule.end, Date.now(), getLanguage());
+        planned.textContent = '▦ ' + formatWhen(it.schedule.start, Date.now(), getLanguage()) + ' → ' + ending;
+        planned.title = t('scheduleEdit'); planned.setAttribute('aria-label', t('scheduleEdit') + ': ' + it.text);
+        planned.onclick = () => editSchedule(it.id); text.append(planned);
+      }
       if (it.remindAt && isActive(it)) {
         const when = document.createElement("button");
         when.type = "button";
@@ -261,7 +287,8 @@ function render(save = true) {
       for (const [label, to] of ACTIONS[it.status]) {
         const action = to === "remind" && it.remindAt ? "clearReminder" : to || "delete";
         const b = createItemAction({ action, label: t(action === "clearReminder" ? action : label), onClick: () => {
-          if (to === "remind") {
+          if (to === 'schedule') editSchedule(it.id);
+          else if (to === "remind") {
             if (it.remindAt) setReminder(it.id, null);
             else { editing = it.id; reminderDraft = null; render(false); }
           }
@@ -314,6 +341,7 @@ function applyOpacity() {
 
 document.addEventListener("keydown", (e) => {
   if (e.defaultPrevented || e.key !== "Escape") return;
+  if (schedule.dismiss()) return;
   if (editing) { editing = null; render(false); }
   else if (!settings.pinned) shell.collapse();
 });
@@ -328,6 +356,7 @@ function applyLanguage() {
   if (storageInfo) $("date").title = t("storage", { dir: storageInfo.dir || t("previewStorage") });
   timers.refreshLanguage();
   preferences.refresh();
+  schedule.refreshLanguage();
   refreshShortcutHints();
   render(false);
   invoke("set_language", { language: getLanguage() }).catch(console.error);
