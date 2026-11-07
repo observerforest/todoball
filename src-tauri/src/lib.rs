@@ -1,3 +1,4 @@
+mod ball;
 mod storage;
 
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
@@ -94,11 +95,31 @@ fn set_ghost_inner(app: &AppHandle, ghost: bool) {
     let _ = app.emit("ghost-changed", ghost);
 }
 
-fn show_panel(app: &AppHandle) {
+/// Where the panel was opened from, which decides where it appears.
+#[derive(Clone, Copy)]
+enum Anchor {
+    Tray,
+    Ball,
+}
+
+/// Shortcut: open next to the ball if it's showing, otherwise under the menu bar icon.
+fn default_anchor(app: &AppHandle) -> Anchor {
+    if ball::is_shown(app) { Anchor::Ball } else { Anchor::Tray }
+}
+
+fn show_panel(app: &AppHandle, anchor: Anchor) {
     let Some(w) = main_window(app) else { return };
     let state = app.state::<PanelState>();
     // Only re-position when it isn't pinned (a pinned panel stays where you dragged it).
     if !state.pinned.load(SeqCst) {
+        if let Anchor::Ball = anchor {
+            if let Some(pos) = ball::panel_position(app, &w) {
+                let _ = w.set_position(pos);
+                let _ = w.show();
+                let _ = w.set_focus();
+                return;
+            }
+        }
         let pos = if state.tray_known.load(SeqCst) {
             if cfg!(target_os = "macos") {
                 Position::TrayBottomCenter // menu bar is at the top
@@ -120,12 +141,12 @@ fn hide_panel(app: &AppHandle) {
     }
 }
 
-/// Tray click / shortcut: leave ghost mode if in it, otherwise toggle open/closed.
-fn toggle_panel(app: &AppHandle) {
+/// Tray click / ball click / shortcut: leave ghost mode if in it, otherwise toggle open/closed.
+fn toggle_panel(app: &AppHandle, anchor: Anchor) {
     let state = app.state::<PanelState>();
     if state.ghost.load(SeqCst) {
         set_ghost_inner(app, false);
-        show_panel(app);
+        show_panel(app, anchor);
         return;
     }
     let recently_hid = state
@@ -145,8 +166,13 @@ fn toggle_panel(app: &AppHandle) {
     if visible {
         hide_panel(app);
     } else {
-        show_panel(app);
+        show_panel(app, anchor);
     }
+}
+
+#[tauri::command]
+fn ball_clicked(app: AppHandle) {
+    toggle_panel(&app, Anchor::Ball);
 }
 
 #[tauri::command]
@@ -177,7 +203,7 @@ pub fn run() {
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(move |app, sc, event| {
                     if sc == &shortcut && event.state() == ShortcutState::Pressed {
-                        toggle_panel(app);
+                        toggle_panel(app, default_anchor(app));
                     }
                 })
                 .build(),
@@ -187,6 +213,8 @@ pub fn run() {
             set_ghost,
             hide,
             set_reminders,
+            ball_clicked,
+            ball::ball_default_position,
             storage::storage_info,
             storage::read_text,
             storage::write_data,
@@ -200,8 +228,11 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
+            ball::init(app.handle());
+
+            let toggle_ball = MenuItem::with_id(app, "ball", "显示 / 隐藏悬浮球", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "退出 Float Todo", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&quit])?;
+            let menu = Menu::with_items(app, &[&toggle_ball, &quit])?;
             let icon = Image::from_bytes(include_bytes!("../icons/tray.png"))?;
 
             TrayIconBuilder::with_id("main-tray")
@@ -211,8 +242,10 @@ pub fn run() {
                 .menu(&menu)
                 .show_menu_on_left_click(false) // left click opens the panel, right click shows the menu
                 .on_menu_event(|app, event| {
-                    if event.id().as_ref() == "quit" {
-                        app.exit(0);
+                    match event.id().as_ref() {
+                        "quit" => app.exit(0),
+                        "ball" => ball::toggle_visible(app),
+                        _ => {}
                     }
                 })
                 .on_tray_icon_event(|tray, event| {
@@ -225,7 +258,7 @@ pub fn run() {
                     } = event
                     {
                         app.state::<PanelState>().tray_known.store(true, SeqCst);
-                        toggle_panel(app);
+                        toggle_panel(app, Anchor::Tray);
                     }
                 })
                 .build(app)?;
@@ -237,6 +270,9 @@ pub fn run() {
         .on_window_event(|window, event| {
             // Clicking elsewhere closes the panel, unless it's pinned or in ghost mode.
             if let WindowEvent::Focused(false) = event {
+                if window.label() != "main" {
+                    return;
+                }
                 let app = window.app_handle();
                 let state = app.state::<PanelState>();
                 if !state.pinned.load(SeqCst) && !state.ghost.load(SeqCst) {

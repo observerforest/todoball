@@ -157,6 +157,18 @@ function picker(it) {
   return box;
 }
 
+// ---- Floating ball: tell it how many todos are left and whether any are overdue ----
+let ballState = { count: 0, due: false };
+function updateBall(items) {
+  const now = Date.now();
+  ballState = {
+    count: items.filter((it) => it.status === "todo").length,
+    due: items.some((it) => isActive(it) && it.remindAt && it.remindAt <= now),
+  };
+  if (T) T.event.emit("ball-count", ballState);
+}
+listen("ball-ready", () => T.event.emit("ball-count", ballState));
+
 // ---- Rendering ----
 // save=false when only redrawing (e.g. after loading from disk).
 function render(save = true) {
@@ -164,6 +176,7 @@ function render(save = true) {
   syncReminders();
 
   const items = visible(data);
+  updateBall(items);
   for (const b of document.querySelectorAll("#tabs button")) {
     const n = items.filter((x) => x.status === b.dataset.status).length;
     b.classList.toggle("active", b.dataset.status === tab);
