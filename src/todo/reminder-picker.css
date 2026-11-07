@@ -1,0 +1,20 @@
+.picker { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 3px 8px 8px 31px; }
+.picker-fields {
+  display: flex; align-items: center; min-width: 0; padding: 0 4px;
+  background: var(--soft); border: 1px solid var(--line); border-radius: 6px;
+}
+.picker input {
+  flex: 1; width: 100%; min-width: 0; height: 30px; padding: 4px;
+  font: inherit; font-size: 12px; font-variant-numeric: tabular-nums;
+  color: var(--ink); background: transparent; border: 0; border-radius: 0;
+  color-scheme: light dark; outline: none;
+}
+.picker .picker-time { flex: 0 0 56px; width: 56px; text-align: center; }
+.picker-fields:focus-within { border-color: var(--accent); }
+.picker-fields.invalid { border-color: #c0583f; }
+.picker-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 4px; }
+.picker button { font-size: 11px; padding: 4px 10px; border-radius: 6px; background: var(--soft); }
+.picker button:hover { background: var(--line); }
+.picker button:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+.picker-error { grid-column: 1 / -1; font-size: 10px; color: #c0583f; }
+.picker-error[hidden] { display: none; }

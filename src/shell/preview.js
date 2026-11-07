@@ -21,6 +21,7 @@ export function createPreview(host) {
   let offset = { x: 0, y: 0 };
   let expanded = false;
   let planned = null;
+  let normal = null;
   function place(width, height) {
     Object.assign(frame.style, { left: `${position.x}px`, top: `${position.y}px`, width: `${width}px`, height: `${height}px` });
   }
@@ -31,6 +32,7 @@ export function createPreview(host) {
         position = { x: position.x + offset.x, y: position.y + offset.y };
       }
       expanded = false;
+      normal = null;
       offset = { x: 0, y: 0 };
       place(BALL_SIZE, BALL_SIZE);
     },
@@ -56,6 +58,21 @@ export function createPreview(host) {
         position = { x: position.x + offset.x, y: position.y + offset.y };
         place(BALL_SIZE, BALL_SIZE);
       }
+    },
+    async fitGhost(height) {
+      if (!expanded) return null;
+      if (height !== null && !normal) normal = { left: position.x, top: position.y, width: frame.clientWidth, height: frame.clientHeight, offset: { ...offset } };
+      if (height === null && !normal) return null;
+      const width = Math.min(normal.width, innerWidth);
+      const nextHeight = Math.min(height === null ? normal.height : Math.max(BALL_SIZE, height), innerHeight);
+      const origin = height === null ? { x: normal.left, y: normal.top } : position;
+      position = { x: Math.max(0, Math.min(innerWidth - width, origin.x)), y: Math.max(0, Math.min(innerHeight - nextHeight, origin.y)) };
+      if (height === null) {
+        offset = { x: Math.min(normal.offset.x, Math.max(0, width - BALL_SIZE)), y: Math.min(normal.offset.y, Math.max(0, nextHeight - BALL_SIZE)) };
+        normal = null;
+      }
+      place(width, nextHeight);
+      return { ...offset, width, height: nextHeight };
     },
     drag(dx, dy) {
       position.x = Math.max(0, Math.min(innerWidth - frame.clientWidth, position.x + dx));

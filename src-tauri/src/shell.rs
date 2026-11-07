@@ -19,6 +19,7 @@ pub struct ShellState {
     hidden: AtomicBool,
     offset: Mutex<(f64, f64)>,
     planned: Mutex<Option<(i32, i32, f64, f64)>>,
+    normal_bounds: Mutex<Option<NormalBounds>>,
     last_auto_hide: Mutex<Option<Instant>>,
 }
 
@@ -27,6 +28,9 @@ pub struct SavedPosition { x: i32, y: i32 }
 
 #[derive(Serialize)]
 pub struct Geometry { x: f64, y: f64, width: f64, height: f64 }
+
+#[derive(Clone, Copy)]
+struct NormalBounds { left: i32, top: i32, width: f64, height: f64, offset: (f64, f64) }
 
 fn window(app: &AppHandle) -> Result<WebviewWindow, String> {
     app.get_webview_window("main").ok_or_else(|| "Todo window is unavailable".into())
@@ -46,6 +50,7 @@ pub fn shell_ready(app: AppHandle, saved: Option<SavedPosition>) -> Result<(), S
     state.expanded.store(false, SeqCst);
     state.transitioning.store(false, SeqCst);
     state.ghost.store(false, SeqCst);
+    *state.normal_bounds.lock().map_err(|e| e.to_string())? = None;
     let _ = app.emit("ghost-changed", false);
     w.set_ignore_cursor_events(false).map_err(|e| e.to_string())?;
     // Unsupported on Windows: this convenience must not prevent startup.
@@ -158,6 +163,55 @@ pub fn set_ghost(app: AppHandle, ghost: bool) -> Result<(), String> {
     window(&app)?.set_ignore_cursor_events(ghost).map_err(|e| e.to_string())?;
     app.state::<ShellState>().ghost.store(ghost, SeqCst);
     app.emit("ghost-changed", ghost).map_err(|e| e.to_string())
+}
+
+/// Resize the ghost surface to its measured content, or restore its normal bounds.
+/// The frontend serializes this with morphing and passes None when leaving ghost mode.
+#[tauri::command]
+pub fn fit_ghost(app: AppHandle, height: Option<f64>) -> Result<Option<Geometry>, String> {
+    let state = app.state::<ShellState>();
+    if !state.expanded.load(SeqCst) || state.transitioning.load(SeqCst) { return Ok(None); }
+    if height.map(|h| !h.is_finite() || h <= 0.0).unwrap_or(false) { return Err("Invalid ghost height".into()); }
+    let w = window(&app)?;
+    let scale = w.scale_factor().map_err(|e| e.to_string())?;
+    let size = w.inner_size().map_err(|e| e.to_string())?;
+    let position = w.outer_position().map_err(|e| e.to_string())?;
+    let mut normal = state.normal_bounds.lock().map_err(|e| e.to_string())?;
+    if height.is_some() && normal.is_none() {
+        *normal = Some(NormalBounds {
+            left: position.x, top: position.y,
+            width: size.width as f64 / scale, height: size.height as f64 / scale,
+            offset: *state.offset.lock().map_err(|e| e.to_string())?,
+        });
+    }
+    let Some(saved) = *normal else { return Ok(None); };
+    let monitor = w.current_monitor().map_err(|e| e.to_string())?
+        .or(w.primary_monitor().map_err(|e| e.to_string())?)
+        .ok_or("No display available")?;
+    let area = monitor.work_area();
+    let width = saved.width.min(area.size.width as f64 / scale);
+    let fitted_height = height.unwrap_or(saved.height).max(BALL).min(area.size.height as f64 / scale);
+    let physical_width = (width * scale).round() as i32;
+    let physical_height = (fitted_height * scale).round() as i32;
+    let (left, top) = if height.is_some() { (position.x, position.y) } else { (saved.left, saved.top) };
+    let left = left.clamp(area.position.x, (area.position.x + area.size.width as i32 - physical_width).max(area.position.x));
+    let top = top.clamp(area.position.y, (area.position.y + area.size.height as i32 - physical_height).max(area.position.y));
+    // Avoid a resize-event loop when the page remeasures after our own window resize.
+    if size.width as i32 != physical_width || size.height as i32 != physical_height {
+        w.set_size(LogicalSize::new(width, fitted_height)).map_err(|e| e.to_string())?;
+    }
+    if position.x != left || position.y != top {
+        w.set_position(PhysicalPosition::new(left, top)).map_err(|e| e.to_string())?;
+    }
+    if height.is_none() {
+        *state.offset.lock().map_err(|e| e.to_string())? = (
+            saved.offset.0.clamp(0.0, (width - BALL).max(0.0)),
+            saved.offset.1.clamp(0.0, (fitted_height - BALL).max(0.0)),
+        );
+        *normal = None;
+    }
+    let (x, y) = *state.offset.lock().map_err(|e| e.to_string())?;
+    Ok(Some(Geometry { x, y, width, height: fitted_height }))
 }
 
 /// Tray and keyboard use the same morph request as clicking the ball.

@@ -3,6 +3,7 @@ import { bindHoverExpand } from './hover-expand.js';
 import { createBubble } from './bubble.js';
 import { createPreview } from './preview.js';
 import { bindDrag } from './drag.js';
+import { createGhostLayout } from './ghost-layout.js';
 
 const POSITION_KEY = 'floattodo.ball.position';
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
@@ -28,6 +29,7 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
     },
     prepare: (expanded) => invoke('plan_shell', { expanded }),
     begin: (expanded) => invoke('prepare_shell', { expanded }),
+    fitGhost: (height) => invoke('fit_ghost', { height }),
     async finish(expanded) {
       const position = await invoke('finish_shell', { expanded });
       if (!expanded) localStorage.setItem(POSITION_KEY, JSON.stringify(position));
@@ -46,6 +48,17 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
     width: '44px', height: '44px', borderRadius: '50%',
   });
   Object.assign(host.style, small());
+  const ghostLayout = createGhostLayout({
+    card, host,
+    canResize: () => ready && expanded && !running,
+    fit: height => adapter.fitGhost(height),
+    apply(box) {
+      host.style.width = `${box.width - 16}px`;
+      host.style.height = `${box.height - 16}px`;
+      card.style.width = `${box.width - 18}px`;
+      card.style.height = `${box.height - 18}px`;
+    },
+  });
 
   async function drain() {
     if (running) return;
@@ -58,13 +71,14 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
           if (T) await invoke('set_ghost', { ghost: false });
           document.body.classList.remove('ghost');
         }
+        await ghostLayout.restore();
         const box = await adapter.prepare(target);
         const ball = small(box.x, box.y, box.width, box.height);
         const panel = { left: '8px', top: '8px', width: `${box.width - 16}px`, height: `${box.height - 16}px`, borderRadius: '14px' };
         const from = target ? ball : panel;
         const to = target ? panel : ball;
-        card.style.width = panel.width;
-        card.style.height = panel.height;
+        card.style.width = `${box.width - 18}px`;
+        card.style.height = `${box.height - 18}px`;
         card.inert = true;
         bubble.disabled = true;
         card.style.visibility = 'visible';
@@ -117,6 +131,7 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
       delete host.dataset.busy;
       hoverExpand.settled();
       autoCollapse.refresh();
+      ghostLayout.refresh();
     }
   }
   function request(open) { hoverExpand.pause(); desired = open; void drain(); }

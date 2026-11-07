@@ -86,6 +86,7 @@ pub fn run() {
             language::set_language,
             shell::set_pinned,
             shell::set_ghost,
+            shell::fit_ghost,
             shell::shell_ready,
             shell::plan_shell,
             shell::prepare_shell,

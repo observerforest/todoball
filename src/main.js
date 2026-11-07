@@ -6,6 +6,8 @@ import { createWorkspace } from "./workspace.js";
 import { createTimers } from "./timer/controller.js";
 import { createShell } from "./shell/controller.js";
 import { createItemAction } from './todo/action-button.js';
+import { createReminderPicker } from './todo/reminder-picker.js';
+import { formatReminderTime } from './todo/reminder-time.js';
 import {
   emptyData, normalize, merge, newItem, touch, parse, parseInbox, NO_TAG,
   visible, isActive, groupByTag, formatWhen, viewText,
@@ -179,30 +181,15 @@ const reminderListener = listen("reminder-fired", (e) => {
   if (!timers.handleReminder(e.payload)) change(e.payload, { notified: true });
 });
 
-const pad = (n) => String(n).padStart(2, "0");
-function toLocalInput(ms) {
-  const d = new Date(ms);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
 function picker(it) {
-  const box = document.createElement("div");
-  box.className = "picker";
-  const dt = document.createElement("input");
-  dt.type = "datetime-local";
-  dt.setAttribute("aria-label", t("reminderTime"));
   const next = new Date(); next.setHours(next.getHours() + 1, 0, 0, 0);
-  dt.value = reminderDraft ?? toLocalInput(it.remindAt || next.getTime());
-  dt.oninput = () => { reminderDraft = dt.value; };
-  const ok = document.createElement("button");
-  ok.textContent = t("confirm");
-  ok.onclick = () => dt.value && setReminder(it.id, new Date(dt.value).getTime());
-  const clear = document.createElement("button");
-  clear.textContent = t(it.remindAt ? "clear" : "dismiss");
-  clear.onclick = () => (it.remindAt ? setReminder(it.id, null) : ((editing = null), render(false)));
-  box.append(dt, ok, clear);
-  setTimeout(() => dt.focus());
-  return box;
+  return createReminderPicker({
+    value: reminderDraft ?? formatReminderTime(it.remindAt || next.getTime()),
+    hasReminder: !!it.remindAt,
+    onDraft(value) { reminderDraft = value; },
+    onConfirm(at) { setReminder(it.id, at); },
+    onDismiss() { if (it.remindAt) setReminder(it.id, null); else { editing = null; reminderDraft = null; render(false); } },
+  });
 }
 
 // ---- Floating ball: completed / current todos, plus overdue state ----

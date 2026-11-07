@@ -1,0 +1,7 @@
+/* Natural content sizing is used only during a synchronous measurement pass. */
+body.ghost .card.ghost-measuring { height: auto !important; bottom: auto; }
+body.ghost .card.ghost-measuring .workspace-page:not([hidden]),
+body.ghost .card.ghost-measuring #list { flex: none; }
+body.ghost .card.ghost-measuring .workspace-page,
+body.ghost .card.ghost-measuring #list { overflow: visible; }
+body.ghost .card > header, body.ghost .ghost-hint { flex-shrink: 0; }
