@@ -1,0 +1,171 @@
+import { bindAutoCollapse } from './auto-collapse.js';
+import { bindHoverExpand } from './hover-expand.js';
+import { createBubble } from './bubble.js';
+import { createPreview } from './preview.js';
+import { bindDrag } from './drag.js';
+
+const POSITION_KEY = 'floattodo.ball.position';
+const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
+/**
+ * Own the ball/card lifecycle and serialize transitions, including rapid toggles.
+ * @param {{isPinned: () => boolean, isHoverEnabled?: () => boolean, matchesShortcut?: (event: KeyboardEvent) => boolean, onExpanded: () => void}} options Local preferences, preview shortcut matcher and focus callback.
+ * @returns {{ready: () => Promise<void>, collapse: () => void, updateCount: (state: {done: number, count: number, due: boolean}) => void, updateTimer: (state: object) => void}} Shell controls for the todo UI.
+ */
+export function createShell({ isPinned, isHoverEnabled = () => false, matchesShortcut = () => false, onExpanded }) {
+  const host = document.getElementById('shell');
+  const card = document.getElementById('card');
+  const bubble = document.getElementById('bubble');
+  const T = window.__TAURI__;
+  const win = T?.window.getCurrentWindow();
+  const preview = !T && createPreview(host);
+  const invoke = (command, args) => T.core.invoke(command, args);
+  const adapter = preview || {
+    async ready() {
+      let saved = null;
+      try { saved = JSON.parse(localStorage.getItem(POSITION_KEY)); } catch {}
+      await invoke('shell_ready', { saved });
+    },
+    prepare: (expanded) => invoke('plan_shell', { expanded }),
+    begin: (expanded) => invoke('prepare_shell', { expanded }),
+    async finish(expanded) {
+      const position = await invoke('finish_shell', { expanded });
+      if (!expanded) localStorage.setItem(POSITION_KEY, JSON.stringify(position));
+    },
+  };
+  const bubbleView = createBubble(bubble, host);
+  let expanded = false;
+  let desired = false;
+  let running = false;
+  let dragging = false;
+  let ready = false;
+  let animations = [];
+  const small = (x = 0, y = 0, width = 56, height = 56) => ({
+    left: `calc((100% - 56px) * ${width > 56 ? x / (width - 56) : 0} + 6px)`,
+    top: `calc((100% - 56px) * ${height > 56 ? y / (height - 56) : 0} + 6px)`,
+    width: '44px', height: '44px', borderRadius: '50%',
+  });
+  Object.assign(host.style, small());
+
+  async function drain() {
+    if (running) return;
+    running = true;
+    host.dataset.busy = 'true';
+    try {
+      while (expanded !== desired) {
+        const target = desired;
+        if (!target && document.body.classList.contains('ghost')) {
+          if (T) await invoke('set_ghost', { ghost: false });
+          document.body.classList.remove('ghost');
+        }
+        const box = await adapter.prepare(target);
+        const ball = small(box.x, box.y, box.width, box.height);
+        const panel = { left: '8px', top: '8px', width: `${box.width - 16}px`, height: `${box.height - 16}px`, borderRadius: '14px' };
+        const from = target ? ball : panel;
+        const to = target ? panel : ball;
+        card.style.width = panel.width;
+        card.style.height = panel.height;
+        card.inert = true;
+        bubble.disabled = true;
+        card.style.visibility = 'visible';
+        bubble.style.visibility = 'visible';
+        Object.assign(host.style, from);
+        await nextFrame();
+        await adapter.begin(target);
+        await nextFrame();
+        const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 420;
+        const timing = { duration, easing: 'cubic-bezier(.22, 1, .36, 1)', fill: 'both' };
+        animations = [
+          host.animate([from, to], timing),
+          card.animate(target ? [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'translateY(0)' }] : [{ opacity: 1 }, { opacity: 0 }], { ...timing, duration: duration * .65, delay: target ? duration * .25 : 0 }),
+          bubble.animate(target ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1 }], { ...timing, duration: duration * .4, delay: target ? 0 : duration * .6 }),
+        ];
+        await Promise.all(animations.map((animation) => animation.finished));
+        Object.assign(host.style, to);
+        card.style.opacity = target ? '1' : '0';
+        bubble.style.opacity = target ? '0' : '1';
+        animations.forEach((animation) => animation.cancel());
+        await adapter.finish(target);
+        if (!target) Object.assign(host.style, small());
+        expanded = target;
+        host.dataset.mode = target ? 'expanded' : 'collapsed';
+        card.style.visibility = target ? 'visible' : 'hidden';
+        bubble.style.visibility = target ? 'hidden' : 'visible';
+        card.inert = !target;
+        bubble.disabled = target;
+        bubble.setAttribute('aria-expanded', String(target));
+      }
+      if (expanded) onExpanded();
+      else bubble.focus({ preventScroll: true });
+    } catch (error) {
+      animations.forEach((animation) => animation.cancel());
+      console.error('Window transition failed; restoring the ball', error);
+      try { await adapter.ready(); } catch (recoveryError) { console.error('Window recovery failed', recoveryError); }
+      document.body.classList.remove('ghost');
+      expanded = desired = false;
+      Object.assign(host.style, small());
+      host.dataset.mode = 'collapsed';
+      card.inert = true;
+      card.style.visibility = 'hidden';
+      card.style.opacity = '0';
+      bubble.disabled = false;
+      bubble.style.visibility = 'visible';
+      bubble.style.opacity = '1';
+      bubble.setAttribute('aria-expanded', 'false');
+    } finally {
+      running = false;
+      delete host.dataset.busy;
+      hoverExpand.settled();
+      autoCollapse.refresh();
+    }
+  }
+  function request(open) { hoverExpand.pause(); desired = open; void drain(); }
+  const collapse = () => request(false);
+  function drag(dx, dy) {
+    if (running) return;
+    if (preview) preview.drag(dx, dy);
+    else if (!dragging) {
+      dragging = true;
+      win.startDragging().catch(console.error).finally(() => { dragging = false; autoCollapse.release(); });
+    }
+  }
+  const autoCollapse = bindAutoCollapse({
+    host, document, collapse,
+    canCollapse: () => expanded && !running && !dragging && !isPinned() && document.body.dataset?.shortcutRecording !== 'true' && !document.body.classList.contains('ghost'),
+  });
+  const hoverExpand = bindHoverExpand({
+    bubble,
+    canExpand: () => ready && isHoverEnabled() && !expanded && !running && !dragging,
+    expand: () => request(true),
+  });
+  bindDrag(bubble, drag, () => request(!desired));
+  bindDrag(document.querySelector('header'), drag);
+  document.getElementById('collapse').addEventListener('click', collapse);
+  // The native drag handler is replaced by the shared pointer gesture handler.
+  document.querySelectorAll('[data-tauri-drag-region]').forEach((el) => el.removeAttribute('data-tauri-drag-region'));
+  document.addEventListener('keydown', (event) => {
+    if (preview && !event.defaultPrevented && matchesShortcut(event)) {
+      event.preventDefault();
+      if (document.body.classList.contains('ghost')) document.body.classList.remove('ghost');
+      else request(!desired);
+    }
+  });
+  if (preview) {
+    document.addEventListener('pointerdown', (event) => {
+      if (expanded && !running && !isPinned() && !host.contains(event.target) && !document.body.classList.contains('ghost')) collapse();
+    });
+    window.addEventListener('resize', () => { if (!running) preview.resize(); });
+  }
+  const listeners = T ? Promise.all([
+    T.event.listen('shell-request', ({ payload }) => request(payload)),
+    win.onMoved(({ payload }) => {
+      if (!expanded && !running) localStorage.setItem(POSITION_KEY, JSON.stringify(payload));
+    }),
+  ]) : Promise.resolve();
+  return {
+    async ready() { await listeners; await adapter.ready(); ready = true; },
+    collapse,
+    updateTimer: bubbleView.updateTimer,
+    updateCount: bubbleView.updateCount,
+  };
+}

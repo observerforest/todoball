@@ -1,0 +1,67 @@
+import { getLanguage, setLanguage, t, translatePage } from '../i18n/index.js';
+import { createShortcutRecorder } from '../shortcut/recorder.js';
+
+/**
+ * Build the preferences page and keep controls in sync with local preferences.
+ * @param {{root: HTMLElement, isHoverEnabled: () => boolean, onHoverChange: (enabled: boolean) => void, getOpacity: () => number, onOpacityChange: (opacity: number) => void, shortcuts: object, preview: boolean}} options Settings host and local preference accessors; opacity uses percentages from 10 to 80.
+ * @returns {{focus: () => void, refresh: () => void}} Focus and translation refresh controls.
+ */
+export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity, onOpacityChange, shortcuts, preview }) {
+  root.innerHTML = `
+    <div class="setting-row">
+      <div class="setting-copy">
+        <p id="hover-expand-label" class="setting-title" data-i18n="hoverExpand"></p>
+        <p id="hover-expand-help" class="setting-help" data-i18n="hoverExpandHelp"></p>
+      </div>
+      <button id="hover-expand" type="button" class="setting-switch" role="switch" aria-labelledby="hover-expand-label" aria-describedby="hover-expand-help" aria-checked="false">
+        <span class="setting-switch-track" aria-hidden="true"></span>
+        <span class="setting-switch-value" aria-hidden="true"></span>
+      </button>
+    </div>
+    <div class="setting-row">
+      <div class="setting-copy">
+        <p class="setting-title" data-i18n="languageSetting"></p>
+        <p class="setting-help" data-i18n="languageHelp"></p>
+      </div>
+      <button id="language" type="button" class="setting-language" data-i18n-title="languageTitle" data-i18n-label="languageTitle"></button>
+    </div>
+    <div class="setting-row setting-opacity">
+      <div class="setting-opacity-heading">
+        <label for="opacity" class="setting-title" data-i18n="opacity"></label>
+        <output id="opacity-val" for="opacity"></output>
+      </div>
+      <input id="opacity" type="range" min="10" max="80" step="5" />
+    </div>
+    <div id="shortcut-settings" class="setting-row setting-shortcut"></div>
+    <p class="settings-note" data-i18n="settingsNote"></p>
+  `;
+  const hover = root.querySelector('#hover-expand');
+  const language = root.querySelector('#language');
+  const opacity = root.querySelector('#opacity');
+  const opacityValue = root.querySelector('#opacity-val');
+  const recorder = createShortcutRecorder({ root: root.querySelector('#shortcut-settings'), shortcuts, preview });
+  function refreshOpacity() {
+    opacity.value = getOpacity();
+    opacityValue.textContent = `${opacity.value}%`;
+    opacity.setAttribute('aria-valuetext', opacityValue.textContent);
+  }
+  function refresh() {
+    translatePage(root);
+    hover.setAttribute('aria-checked', String(isHoverEnabled()));
+    hover.querySelector('.setting-switch-value').textContent = t(isHoverEnabled() ? 'enabled' : 'disabled');
+    language.textContent = getLanguage() === 'zh' ? '中文' : 'English';
+    refreshOpacity();
+    recorder.refresh();
+  }
+  hover.addEventListener('click', () => {
+    onHoverChange(!isHoverEnabled());
+    refresh();
+  });
+  language.addEventListener('click', () => setLanguage(getLanguage() === 'zh' ? 'en' : 'zh'));
+  opacity.addEventListener('input', () => {
+    onOpacityChange(Number(opacity.value));
+    refreshOpacity();
+  });
+  refresh();
+  return { focus: () => hover.focus(), refresh };
+}

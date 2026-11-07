@@ -136,13 +136,22 @@ export function parseInbox(content, now = Date.now()) {
 // ---- Display helpers ----
 const pad = (n) => String(n).padStart(2, "0");
 
-export function formatWhen(ms, now = Date.now()) {
+/**
+ * Format a reminder using local calendar days and a 24-hour time.
+ * @param {number} ms Reminder timestamp.
+ * @param {number} now Reference timestamp for relative days.
+ * @param {string} language Interface locale; defaults to Chinese for existing data consumers.
+ * @returns {string} Localized display label without modifying stored reminder data.
+ */
+export function formatWhen(ms, now = Date.now(), language = "zh") {
   const d = new Date(ms);
   const today = new Date(now);
   today.setHours(0, 0, 0, 0);
   const days = Math.round((new Date(ms).setHours(0, 0, 0, 0) - today) / 86400e3);
-  const day =
-    { 0: "今天", 1: "明天", 2: "后天", [-1]: "昨天" }[days] ?? `${d.getMonth() + 1}/${d.getDate()}`;
+  const labels = language === "en"
+    ? { 0: "Today", 1: "Tomorrow", 2: "In 2 days", [-1]: "Yesterday" }
+    : { 0: "今天", 1: "明天", 2: "后天", [-1]: "昨天" };
+  const day = labels[days] ?? `${d.getMonth() + 1}/${d.getDate()}`;
   return `${day} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 

@@ -1,20 +1,19 @@
-mod ball;
+mod shell;
 mod storage;
+mod language;
+mod shortcut;
 
-use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::Mutex;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
 use tauri::{
     image::Image,
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Emitter, Manager, WebviewWindow, WindowEvent,
+    AppHandle, Emitter, Manager, WindowEvent,
 };
-use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 use tauri_plugin_notification::NotificationExt;
-use tauri_plugin_positioner::{Position, WindowExt};
 
 /// A pending reminder, sent over from the panel. `at` is a Unix time in milliseconds.
 #[derive(Deserialize, Clone)]
@@ -43,11 +42,11 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-/// Every 10 seconds: fire a system notification for each reminder that is due,
+/// Every second: fire a system notification for each reminder that is due,
 /// and tell the panel so it marks that item as reminded.
 fn start_reminder_loop(app: AppHandle) {
     std::thread::spawn(move || loop {
-        std::thread::sleep(Duration::from_secs(10));
+        std::thread::sleep(Duration::from_secs(1));
         let due: Vec<Reminder> = {
             let state = app.state::<Reminders>();
             let Ok(mut l) = state.0.lock() else { continue };
@@ -60,7 +59,7 @@ fn start_reminder_loop(app: AppHandle) {
             let _ = app
                 .notification()
                 .builder()
-                .title("待办提醒")
+                .title(app.state::<language::LanguageState>().reminder_title())
                 .body(&r.text)
                 .sound("default")
                 .show();
@@ -69,152 +68,29 @@ fn start_reminder_loop(app: AppHandle) {
     });
 }
 
-/// Shared state between the tray, the shortcut and the panel.
-#[derive(Default)]
-struct PanelState {
-    /// Pinned: the panel stays open when you click elsewhere.
-    pinned: AtomicBool,
-    /// Ghost: the panel is faint and mouse clicks pass through it.
-    ghost: AtomicBool,
-    /// Whether the tray icon has been clicked at least once (so its position is known).
-    tray_known: AtomicBool,
-    /// When the panel last auto-hid, to avoid the "blur hides, tray click reopens" flicker.
-    last_auto_hide: Mutex<Option<Instant>>,
-}
-
-fn main_window(app: &AppHandle) -> Option<WebviewWindow> {
-    app.get_webview_window("main")
-}
-
-fn set_ghost_inner(app: &AppHandle, ghost: bool) {
-    let state = app.state::<PanelState>();
-    state.ghost.store(ghost, SeqCst);
-    if let Some(w) = main_window(app) {
-        let _ = w.set_ignore_cursor_events(ghost);
-    }
-    let _ = app.emit("ghost-changed", ghost);
-}
-
-/// Where the panel was opened from, which decides where it appears.
-#[derive(Clone, Copy)]
-enum Anchor {
-    Tray,
-    Ball,
-}
-
-/// Shortcut: open next to the ball if it's showing, otherwise under the menu bar icon.
-fn default_anchor(app: &AppHandle) -> Anchor {
-    if ball::is_shown(app) { Anchor::Ball } else { Anchor::Tray }
-}
-
-fn show_panel(app: &AppHandle, anchor: Anchor) {
-    let Some(w) = main_window(app) else { return };
-    let state = app.state::<PanelState>();
-    // Only re-position when it isn't pinned (a pinned panel stays where you dragged it).
-    if !state.pinned.load(SeqCst) {
-        if let Anchor::Ball = anchor {
-            if let Some(pos) = ball::panel_position(app, &w) {
-                let _ = w.set_position(pos);
-                let _ = w.show();
-                let _ = w.set_focus();
-                return;
-            }
-        }
-        let pos = if state.tray_known.load(SeqCst) {
-            if cfg!(target_os = "macos") {
-                Position::TrayBottomCenter // menu bar is at the top
-            } else {
-                Position::TrayCenter // Windows tray is at the bottom
-            }
-        } else {
-            Position::TopRight
-        };
-        let _ = w.move_window(pos);
-    }
-    let _ = w.show();
-    let _ = w.set_focus();
-}
-
-fn hide_panel(app: &AppHandle) {
-    if let Some(w) = main_window(app) {
-        let _ = w.hide();
-    }
-}
-
-/// Tray click / ball click / shortcut: leave ghost mode if in it, otherwise toggle open/closed.
-fn toggle_panel(app: &AppHandle, anchor: Anchor) {
-    let state = app.state::<PanelState>();
-    if state.ghost.load(SeqCst) {
-        set_ghost_inner(app, false);
-        show_panel(app, anchor);
-        return;
-    }
-    let recently_hid = state
-        .last_auto_hide
-        .lock()
-        .ok()
-        .and_then(|t| *t)
-        .map(|t| t.elapsed() < Duration::from_millis(250))
-        .unwrap_or(false);
-    if recently_hid {
-        // The click that blurred the panel was this same tray click — keep it closed.
-        return;
-    }
-    let visible = main_window(app)
-        .and_then(|w| w.is_visible().ok())
-        .unwrap_or(false);
-    if visible {
-        hide_panel(app);
-    } else {
-        show_panel(app, anchor);
-    }
-}
-
-#[tauri::command]
-fn ball_clicked(app: AppHandle) {
-    toggle_panel(&app, Anchor::Ball);
-}
-
-#[tauri::command]
-fn set_pinned(app: AppHandle, pinned: bool) {
-    app.state::<PanelState>().pinned.store(pinned, SeqCst);
-}
-
-#[tauri::command]
-fn set_ghost(app: AppHandle, ghost: bool) {
-    set_ghost_inner(&app, ghost);
-}
-
-#[tauri::command]
-fn hide(app: AppHandle) {
-    hide_panel(&app);
-}
-
 pub fn run() {
-    // Option+Shift+T on Mac, Alt+Shift+T on Windows.
-    let shortcut = Shortcut::new(Some(Modifiers::ALT | Modifiers::SHIFT), Code::KeyT);
-
     tauri::Builder::default()
-        .manage(PanelState::default())
+        .manage(shell::ShellState::default())
         .manage(Reminders::default())
+        .manage(shortcut::ShortcutStateData::default())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_positioner::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(move |app, sc, event| {
-                    if sc == &shortcut && event.state() == ShortcutState::Pressed {
-                        toggle_panel(app, default_anchor(app));
-                    }
-                })
+                .with_handler(shortcut::handle)
                 .build(),
         )
         .invoke_handler(tauri::generate_handler![
-            set_pinned,
-            set_ghost,
-            hide,
+            shortcut::set_shortcut,
+            shortcut::set_shortcut_recording,
+            language::set_language,
+            shell::set_pinned,
+            shell::set_ghost,
+            shell::shell_ready,
+            shell::plan_shell,
+            shell::prepare_shell,
+            shell::finish_shell,
             set_reminders,
-            ball_clicked,
-            ball::ball_default_position,
             storage::storage_info,
             storage::read_text,
             storage::write_data,
@@ -228,11 +104,10 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
-            ball::init(app.handle());
-
             let toggle_ball = MenuItem::with_id(app, "ball", "显示 / 隐藏悬浮球", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "退出 Float Todo", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&toggle_ball, &quit])?;
+            app.manage(language::LanguageState::new(toggle_ball, quit));
             let icon = Image::from_bytes(include_bytes!("../icons/tray.png"))?;
 
             TrayIconBuilder::with_id("main-tray")
@@ -244,7 +119,7 @@ pub fn run() {
                 .on_menu_event(|app, event| {
                     match event.id().as_ref() {
                         "quit" => app.exit(0),
-                        "ball" => ball::toggle_visible(app),
+                        "ball" => shell::toggle_visible(app),
                         _ => {}
                     }
                 })
@@ -257,13 +132,12 @@ pub fn run() {
                         ..
                     } = event
                     {
-                        app.state::<PanelState>().tray_known.store(true, SeqCst);
-                        toggle_panel(app, Anchor::Tray);
+                        shell::toggle(app);
                     }
                 })
                 .build(app)?;
 
-            app.global_shortcut().register(shortcut)?;
+            // The page restores the saved shortcut. A conflict must not prevent launch.
             start_reminder_loop(app.handle().clone());
             Ok(())
         })
@@ -273,14 +147,8 @@ pub fn run() {
                 if window.label() != "main" {
                     return;
                 }
-                let app = window.app_handle();
-                let state = app.state::<PanelState>();
-                if !state.pinned.load(SeqCst) && !state.ghost.load(SeqCst) {
-                    let _ = window.hide();
-                    if let Ok(mut t) = state.last_auto_hide.lock() {
-                        *t = Some(Instant::now());
-                    }
-                }
+                shortcut::set_shortcut_recording(window.app_handle().clone(), false);
+                shell::blur(window.app_handle());
             }
         })
         .run(tauri::generate_context!())

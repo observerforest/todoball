@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createWorkspace } from '../src/workspace.js';
+
+test('all three tabs support clicks, both arrow directions, Home, End and returning focus', () => {
+  const names = ['todo', 'timer', 'settings'];
+  let focused = '';
+  const elements = {};
+  for (const name of names) {
+    elements[`${name}-page`] = {};
+    elements[`${name}-tab`] = {
+      handlers: {}, attributes: {},
+      addEventListener(event, handler) { this.handlers[event] = handler; },
+      setAttribute(key, value) { this.attributes[key] = value; },
+      focus() { focused = `${name}-tab`; },
+    };
+  }
+  globalThis.document = { getElementById: id => elements[id] };
+  const workspace = createWorkspace(Object.fromEntries(names.map(name => [name, () => { focused = name; }])));
+  const key = (name, key) => elements[`${name}-tab`].handlers.keydown({ key, preventDefault() {} });
+  key('todo', 'ArrowLeft');
+  assert.equal(focused, 'settings-tab');
+  assert.equal(elements['settings-page'].hidden, false);
+  key('settings', 'ArrowRight');
+  assert.equal(focused, 'todo-tab');
+  key('todo', 'End');
+  assert.equal(focused, 'settings-tab');
+  key('settings', 'Home');
+  assert.equal(focused, 'todo-tab');
+  elements['settings-tab'].handlers.click();
+  assert.equal(focused, 'settings');
+  assert.equal(elements['settings-tab'].attributes['aria-selected'], 'true');
+  assert.equal(elements['timer-page'].hidden, true);
+  workspace.focus();
+  assert.equal(focused, 'settings');
+  assert.equal(workspace.prepareGhost(), true);
+  assert.equal(elements['todo-page'].hidden, false);
+  assert.equal(elements['settings-page'].hidden, true);
+  elements['timer-tab'].handlers.click();
+  assert.equal(workspace.prepareGhost(), false);
+  assert.equal(elements['timer-page'].hidden, false);
+});

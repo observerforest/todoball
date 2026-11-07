@@ -4,46 +4,62 @@
     <meta charset="UTF-8" />
     <title>Float Todo</title>
     <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="todo/actions.css" />
+    <link rel="stylesheet" href="shell/style.css" />
+    <link rel="stylesheet" href="shell/bubble.css" />
+    <link rel="stylesheet" href="timer/style.css" />
+    <link rel="stylesheet" href="settings/style.css" />
   </head>
   <body>
-    <div class="card" id="card">
+    <div id="shell" class="shell" data-mode="collapsed">
+      <button id="bubble" class="bubble" aria-label="展开待办" aria-expanded="false" title="展开待办；拖动可移动">✓</button>
+      <div class="card" id="card" inert>
       <header data-tauri-drag-region>
         <div class="date" data-tauri-drag-region>
           <span id="date" data-tauri-drag-region></span>
-          <span id="local-only" class="badge" hidden title="没找到 iCloud Drive，数据只存在这台电脑上">仅本机</span>
+          <span id="local-only" class="badge" hidden data-i18n="local" data-i18n-title="localTitle">仅本机</span>
         </div>
         <div class="tools">
-          <button id="pin" class="icon" title="固定：点别处不收起，可拖动标题移动">
+          <button id="collapse" class="icon" data-i18n-title="collapse" data-i18n-label="collapse">
+            <svg viewBox="0 0 24 24"><path d="M7 12h10" /></svg>
+          </button>
+          <button id="pin" class="icon" data-i18n-title="pin" data-i18n-label="pin" aria-pressed="false">
             <svg viewBox="0 0 24 24"><path d="M9 3h6l-1 6 3 3v2H7v-2l3-3-1-6zM12 14v7" /></svg>
           </button>
-          <button id="ghost" class="icon" title="穿透：变淡、鼠标可点到后面（⌥⇧T 恢复）">
+          <button id="ghost" class="icon">
             <svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
           </button>
         </div>
       </header>
 
+      <nav class="workspace-nav" role="tablist" data-i18n-label="features">
+        <button id="todo-tab" type="button" role="tab" aria-selected="true" aria-controls="todo-page"><span data-i18n="list">清单</span></button>
+        <button id="timer-tab" type="button" role="tab" aria-selected="false" aria-controls="timer-page"><span data-i18n="timer">计时</span><span id="timer-dot" class="timer-dot" hidden></span></button>
+        <button id="settings-tab" type="button" role="tab" aria-selected="false" aria-controls="settings-page"><span data-i18n="settings">设置</span></button>
+      </nav>
+      <section id="todo-page" class="workspace-page" role="tabpanel" aria-labelledby="todo-tab">
       <nav class="tabs" id="tabs">
-        <button data-status="todo" class="active">待办<span></span></button>
-        <button data-status="pending">搁置<span></span></button>
-        <button data-status="done">完成<span></span></button>
-        <button data-status="cancelled">取消<span></span></button>
+        <button data-status="todo" class="active"><span data-i18n="todo">待办</span><span class="tab-count"></span></button>
+        <button data-status="pending"><span data-i18n="pending">搁置</span><span class="tab-count"></span></button>
+        <button data-status="done"><span data-i18n="done">完成</span><span class="tab-count"></span></button>
+        <button data-status="cancelled"><span data-i18n="cancelled">取消</span><span class="tab-count"></span></button>
       </nav>
 
       <main id="list"></main>
 
       <footer>
         <form id="add" autocomplete="off">
-          <input id="input" placeholder="#work 写周报 @15:30" />
-          <button type="submit" class="icon" title="添加">+</button>
+          <input id="input" data-i18n-placeholder="input" />
+          <button type="submit" class="icon" data-i18n-title="add" data-i18n-label="add">+</button>
         </form>
-        <label class="opacity">
-          穿透时透明度
-          <input id="opacity" type="range" min="10" max="80" step="5" />
-          <span id="opacity-val"></span>
-        </label>
       </footer>
 
-      <div class="ghost-hint">⌥⇧T 或点悬浮球恢复</div>
+      </section>
+      <section id="timer-page" class="workspace-page timer-page" role="tabpanel" aria-labelledby="timer-tab" hidden></section>
+      <section id="settings-page" class="workspace-page settings-page" role="tabpanel" aria-labelledby="settings-tab" hidden></section>
+
+      <div class="ghost-hint" id="ghost-hint"></div>
+    </div>
     </div>
     <script type="module" src="main.js"></script>
   </body>

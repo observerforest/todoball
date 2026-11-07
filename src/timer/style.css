@@ -1,0 +1,36 @@
+@import url('./task-select.css');
+
+.workspace-nav { display: flex; gap: 20px; padding: 2px 18px 0; border-bottom: 1px solid var(--line); }
+.workspace-nav button { position: relative; padding: 8px 1px; color: var(--muted); font-size: 12px; }
+.workspace-nav button[aria-selected="true"] { color: var(--ink); border-bottom: 2px solid var(--accent); font-weight: 600; }
+.workspace-nav .timer-dot { display: inline-block; width: 5px; height: 5px; margin: 0 0 2px 5px; border-radius: 50%; background: #7c957c; }
+.workspace-nav .timer-dot.finished { background: #c0583f; }
+.workspace-nav .timer-dot[hidden] { display: none; }
+.workspace-page { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.workspace-page[hidden] { display: none; }
+.timer-page { padding: 14px 18px 10px; overflow-y: auto; scrollbar-width: thin; }
+.timer-modes { display: flex; gap: 4px; padding: 3px; border-radius: 9px; background: var(--soft); margin-bottom: 15px; }
+.timer-modes button { flex: 1; padding: 5px 8px; color: var(--muted); border-radius: 7px; font-size: 12px; }
+.timer-modes button[aria-pressed="true"] { background: var(--bg); color: var(--ink); box-shadow: 0 1px 3px #0001; }
+.timer-task-label { font-size: 11px; color: var(--muted); margin-bottom: 5px; }
+.timer-task-label .optional { opacity: .65; margin-left: 3px; }
+.timer-dial { text-align: center; padding: 21px 0 15px; }
+.timer-status { font-size: 11px; color: var(--muted); margin-bottom: 6px; letter-spacing: .1em; }
+.timer-display { display: block; font-variant-numeric: tabular-nums; font-size: 40px; font-weight: 400; letter-spacing: -.04em; line-height: 1.25; }
+.timer-context { color: var(--muted); font-size: 11px; margin-top: 9px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.timer-page[data-status="finished"] .timer-status, .timer-page[data-status="finished"] .timer-display { color: #c0583f; }
+.timer-duration { display: flex; justify-content: center; gap: 9px; padding: 0; border: 0; }
+.timer-duration[hidden] { display: none; }
+.timer-duration legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.timer-duration label { display: flex; gap: 4px; align-items: center; color: var(--muted); font-size: 11px; }
+.timer-duration input { width: 44px; padding: 5px 3px; text-align: center; font: inherit; font-variant-numeric: tabular-nums; color: var(--ink); border: 1px solid var(--line); border-radius: 7px; background: var(--soft); }
+.timer-duration input:disabled { opacity: .55; }
+.timer-error { min-height: 17px; font-size: 10px; color: #c0583f; margin: 5px 0; }
+.timer-actions { display: flex; justify-content: center; gap: 8px; }
+.timer-actions button { padding: 9px 16px; min-width: 90px; border-radius: 8px; font-size: 12px; }
+.timer-primary { background: var(--accent); color: var(--bg); }
+.timer-secondary { background: var(--soft); }
+.timer-actions button:disabled { opacity: .35; cursor: default; }
+.timer-note { color: var(--muted); text-align: center; font-size: 10px; margin-top: auto; padding-top: 14px; }
+.timer-finished { margin-top: 12px; padding: 7px; border-radius: 7px; background: var(--soft); color: #c0583f; font-size: 11px; }
+body.ghost .workspace-nav, body.ghost .timer-modes, body.ghost .timer-actions, body.ghost .timer-duration, body.ghost .timer-task-label, body.ghost #timer-task { display: none; }

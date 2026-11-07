@@ -1,5 +1,13 @@
+import { getLanguage, onLanguageChange, t, translatePage } from './i18n/index.js';
+import { createSettings } from './settings/controller.js';
+import { createShortcuts } from './shortcut/controller.js';
+import { formatShortcut } from './shortcut/model.js';
+import { createWorkspace } from "./workspace.js";
+import { createTimers } from "./timer/controller.js";
+import { createShell } from "./shell/controller.js";
+import { createItemAction } from './todo/action-button.js';
 import {
-  emptyData, normalize, merge, newItem, touch, parse, parseInbox,
+  emptyData, normalize, merge, newItem, touch, parse, parseInbox, NO_TAG,
   visible, isActive, groupByTag, formatWhen, viewText,
 } from "./core.js";
 
@@ -7,7 +15,7 @@ import {
 // Opened in a normal browser (for previewing), files are faked with localStorage.
 const T = window.__TAURI__;
 const fakeFiles = {
-  storage_info: () => ({ dir: "（浏览器预览）", icloud: false }),
+  storage_info: () => ({ dir: null, icloud: false }),
   read_text: ({ name }) => localStorage.getItem("file:" + name),
   write_data: ({ json, view }) => {
     localStorage.setItem("file:todos.json", json);
@@ -24,8 +32,12 @@ const LEGACY_KEY = "floattodo.items.v1"; // where v0.1 kept items, before the iC
 const SETTINGS = "floattodo.settings.v1"; // per-computer settings stay local
 
 let data = emptyData();
-let settings = Object.assign({ pinned: false, ghostOpacity: 35 }, loadLocal(SETTINGS, {}));
+let dataLoaded = false;
+let settings = Object.assign({ pinned: false, ghostOpacity: 35, hoverExpand: false }, loadLocal(SETTINGS, {}));
 let tab = "todo";
+let reminderDraft = null;
+let storageInfo = null;
+let remindersReady = false;
 let editing = null; // id of the item whose reminder picker is open
 
 function loadLocal(key, fallback) {
@@ -36,9 +48,12 @@ const saveSettings = () => localStorage.setItem(SETTINGS, JSON.stringify(setting
 // ---- File sync ----
 async function readDisk() {
   const txt = await invoke("read_text", { name: "todos.json" });
-  if (!txt) return emptyData();
-  try { return normalize(JSON.parse(txt)); }
-  catch { return emptyData(); } // half-synced file: ignore this round, next change re-reads
+  if (txt == null) return emptyData();
+  try {
+    const parsed = JSON.parse(txt);
+    if (!Array.isArray(parsed?.items)) return null;
+    return normalize(parsed);
+  } catch { return null; } // A partial sync is unknown data, not an empty task list.
 }
 
 // Writes are queued so two saves never overlap. Each save re-reads the file and merges,
@@ -48,13 +63,18 @@ function persist() {
   writing = writing.then(async () => {
     data = merge(await readDisk(), data);
     await invoke("write_data", { json: JSON.stringify(data, null, 1), view: viewText(data) });
+    dataLoaded = true;
+    timers.updateTasks(data.items, true);
   }).catch((e) => console.error("save failed", e));
   return writing;
 }
 
 // todos.json changed on disk (MCP, other computer): merge it in.
 async function reload() {
-  data = merge(data, await readDisk());
+  const disk = await readDisk();
+  if (!disk) return;
+  data = merge(data, disk);
+  dataLoaded = true;
   render(false);
 }
 
@@ -80,10 +100,30 @@ listen("file-changed", (e) => (e.payload === "inbox.txt" ? importInbox() : reloa
 // ---- Elements ----
 const $ = (id) => document.getElementById(id);
 const list = $("list"), input = $("input"), pinBtn = $("pin"), ghostBtn = $("ghost");
-const opacity = $("opacity"), opacityVal = $("opacity-val");
+const shortcuts = createShortcuts({ invoke, listen });
+const shell = createShell({ isPinned: () => settings.pinned, isHoverEnabled: () => settings.hoverExpand === true, matchesShortcut: event => shortcuts.matches(event), onExpanded: () => workspace.focus() });
+const timers = createTimers({
+  root: $("timer-page"),
+  onChange: () => syncReminders(),
+  onIndicator({ running, finished, display }) {
+    $("timer-dot").hidden = !running && !finished;
+    $("timer-dot").classList.toggle("finished", finished);
+    $("timer-tab").setAttribute("aria-label", t(finished ? "timerFinished" : running ? "timerRunning" : "timer"));
+    shell.updateTimer({ running, finished, display });
+  },
+});
+const preferences = createSettings({
+  root: $("settings-page"),
+  shortcuts, preview: !T,
+  isHoverEnabled: () => settings.hoverExpand === true,
+  onHoverChange(enabled) { settings.hoverExpand = enabled; saveSettings(); },
+  getOpacity: () => settings.ghostOpacity,
+  onOpacityChange(value) { settings.ghostOpacity = value; applyOpacity(); saveSettings(); },
+});
+const workspace = createWorkspace({ todo: () => input.focus(), timer: () => timers.focus(), settings: () => preferences.focus() });
 
 function renderDate() {
-  $("date").textContent = new Date().toLocaleDateString("zh-CN", {
+  $("date").textContent = new Date().toLocaleDateString(getLanguage() === "en" ? "en-US" : "zh-CN", {
     month: "long", day: "numeric", weekday: "long",
   });
 }
@@ -112,26 +152,32 @@ const setStatus = (id, status) => change(id, { status });
 const remove = (id) => change(id, { deleted: true });
 function setReminder(id, at) {
   editing = null;
+  reminderDraft = null;
   change(id, { remindAt: at, notified: false });
 }
 
-// Hover buttons shown on each item, per tab. "remind" opens the time picker.
+// Hover buttons shown on each item, per tab. "remind" adds or clears a reminder.
 const ACTIONS = {
-  todo: [["提醒", "remind"], ["搁置", "pending"], ["取消", "cancelled"], ["删除", null]],
-  pending: [["提醒", "remind"], ["移回", "todo"], ["取消", "cancelled"], ["删除", null]],
-  done: [["删除", null]],
-  cancelled: [["移回", "todo"], ["删除", null]],
+  todo: [["remind", "remind"], ["pending", "pending"], ["cancelAction", "cancelled"], ["delete", null]],
+  pending: [["remind", "remind"], ["moveBack", "todo"], ["cancelAction", "cancelled"], ["delete", null]],
+  done: [["delete", null]],
+  cancelled: [["moveBack", "todo"], ["delete", null]],
 };
 
 // ---- Reminders: handed to the Rust side, which fires the notifications ----
 function syncReminders() {
+  if (!remindersReady) return;
   const list = visible(data)
     .filter((it) => isActive(it) && it.remindAt && !it.notified)
     .map((it) => ({ id: it.id, text: it.text, at: it.remindAt }));
+  const countdown = timers.reminder();
+  if (countdown) list.push(countdown);
   invoke("set_reminders", { list });
 }
 
-listen("reminder-fired", (e) => change(e.payload, { notified: true }));
+const reminderListener = listen("reminder-fired", (e) => {
+  if (!timers.handleReminder(e.payload)) change(e.payload, { notified: true });
+});
 
 const pad = (n) => String(n).padStart(2, "0");
 function toLocalInput(ms) {
@@ -144,30 +190,33 @@ function picker(it) {
   box.className = "picker";
   const dt = document.createElement("input");
   dt.type = "datetime-local";
+  dt.setAttribute("aria-label", t("reminderTime"));
   const next = new Date(); next.setHours(next.getHours() + 1, 0, 0, 0);
-  dt.value = toLocalInput(it.remindAt || next.getTime());
+  dt.value = reminderDraft ?? toLocalInput(it.remindAt || next.getTime());
+  dt.oninput = () => { reminderDraft = dt.value; };
   const ok = document.createElement("button");
-  ok.textContent = "确定";
+  ok.textContent = t("confirm");
   ok.onclick = () => dt.value && setReminder(it.id, new Date(dt.value).getTime());
   const clear = document.createElement("button");
-  clear.textContent = it.remindAt ? "清除" : "算了";
+  clear.textContent = t(it.remindAt ? "clear" : "dismiss");
   clear.onclick = () => (it.remindAt ? setReminder(it.id, null) : ((editing = null), render(false)));
   box.append(dt, ok, clear);
   setTimeout(() => dt.focus());
   return box;
 }
 
-// ---- Floating ball: tell it how many todos are left and whether any are overdue ----
-let ballState = { count: 0, due: false };
+// ---- Floating ball: completed / current todos, plus overdue state ----
+let ballState = { done: 0, count: 0, due: false };
 function updateBall(items) {
   const now = Date.now();
   ballState = {
+    done: items.filter((it) => it.status === "done").length,
     count: items.filter((it) => it.status === "todo").length,
     due: items.some((it) => isActive(it) && it.remindAt && it.remindAt <= now),
   };
-  if (T) T.event.emit("ball-count", ballState);
+  shell.updateCount(ballState);
 }
-listen("ball-ready", () => T.event.emit("ball-count", ballState));
+
 
 // ---- Rendering ----
 // save=false when only redrawing (e.g. after loading from disk).
@@ -176,24 +225,25 @@ function render(save = true) {
   syncReminders();
 
   const items = visible(data);
+  timers.updateTasks(data.items, dataLoaded);
   updateBall(items);
   for (const b of document.querySelectorAll("#tabs button")) {
     const n = items.filter((x) => x.status === b.dataset.status).length;
     b.classList.toggle("active", b.dataset.status === tab);
-    b.querySelector("span").textContent = n || "";
+    b.querySelector(".tab-count").textContent = n || "";
   }
 
   const shown = items.filter((x) => x.status === tab);
   list.innerHTML = "";
   if (!shown.length) {
-    list.innerHTML = `<div class="empty">${tab === "todo" ? "没有待办了" : "这里是空的"}</div>`;
+    list.innerHTML = `<div class="empty">${t(tab === "todo" ? "emptyTodo" : "empty")}</div>`;
     return;
   }
 
   for (const [tag, group] of groupByTag(shown)) {
     const title = document.createElement("div");
     title.className = "group-title";
-    title.textContent = tag;
+    title.textContent = tag === NO_TAG ? t("other") : tag;
     list.appendChild(title);
 
     for (const it of group) {
@@ -202,29 +252,35 @@ function render(save = true) {
 
       const check = document.createElement("button");
       check.className = "check";
-      check.title = isActive(it) ? "完成" : "移回待办";
+      check.title = t(isActive(it) ? "done" : "restoreTodo");
       check.onclick = () => setStatus(it.id, isActive(it) ? "done" : "todo");
 
       const text = document.createElement("div");
       text.className = "text";
       text.textContent = it.text;
       if (it.remindAt && isActive(it)) {
-        const when = document.createElement("span");
+        const when = document.createElement("button");
+        when.type = "button";
         when.className = "when" + (it.remindAt <= Date.now() ? " due" : "");
-        when.textContent = "⏰ " + formatWhen(it.remindAt);
+        when.textContent = "⏰ " + formatWhen(it.remindAt, Date.now(), getLanguage());
+        when.title = t("editReminder");
+        when.setAttribute("aria-label", t("editReminder") + ": " + formatWhen(it.remindAt, Date.now(), getLanguage()));
+        when.onclick = () => { editing = it.id; reminderDraft = null; render(false); };
         text.appendChild(when);
       }
 
       const actions = document.createElement("div");
       actions.className = "actions";
       for (const [label, to] of ACTIONS[it.status]) {
-        const b = document.createElement("button");
-        b.textContent = label;
-        b.onclick = () => {
-          if (to === "remind") { editing = it.id; render(false); }
+        const action = to === "remind" && it.remindAt ? "clearReminder" : to || "delete";
+        const b = createItemAction({ action, label: t(action === "clearReminder" ? action : label), onClick: () => {
+          if (to === "remind") {
+            if (it.remindAt) setReminder(it.id, null);
+            else { editing = it.id; reminderDraft = null; render(false); }
+          }
           else if (to) setStatus(it.id, to);
           else remove(it.id);
-        };
+        } });
         actions.appendChild(b);
       }
 
@@ -242,6 +298,7 @@ for (const b of document.querySelectorAll("#tabs button")) {
 // ---- Pin ----
 function applyPin() {
   pinBtn.classList.toggle("on", settings.pinned);
+  pinBtn.setAttribute("aria-pressed", String(settings.pinned));
   invoke("set_pinned", { pinned: settings.pinned });
 }
 pinBtn.addEventListener("click", () => {
@@ -251,7 +308,13 @@ pinBtn.addEventListener("click", () => {
 });
 
 // ---- Ghost ----
-const applyGhost = (on) => document.body.classList.toggle("ghost", on);
+function applyGhost(on) {
+  if (on && workspace.prepareGhost()) {
+    tab = "todo";
+    render(false);
+  }
+  document.body.classList.toggle("ghost", on);
+}
 ghostBtn.addEventListener("click", () => {
   applyGhost(true);
   invoke("set_ghost", { ghost: true });
@@ -259,30 +322,52 @@ ghostBtn.addEventListener("click", () => {
 listen("ghost-changed", (e) => applyGhost(e.payload));
 
 function applyOpacity() {
-  opacity.value = settings.ghostOpacity;
-  opacityVal.textContent = settings.ghostOpacity + "%";
   document.documentElement.style.setProperty("--ghost-opacity", settings.ghostOpacity / 100);
 }
-opacity.addEventListener("input", () => {
-  settings.ghostOpacity = Number(opacity.value);
-  applyOpacity();
-  saveSettings();
-});
 
 document.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape") return;
+  if (e.defaultPrevented || e.key !== "Escape") return;
   if (editing) { editing = null; render(false); }
-  else if (!settings.pinned) invoke("hide");
+  else if (!settings.pinned) shell.collapse();
 });
 
-window.addEventListener("focus", () => { renderDate(); render(false); input.focus(); });
+window.addEventListener("focus", () => { renderDate(); render(false); workspace.focus(); });
 setInterval(() => render(false), 60e3); // refresh "due" highlighting
+
+function applyLanguage() {
+  document.documentElement.lang = getLanguage() === "en" ? "en" : "zh-CN";
+  translatePage();
+  renderDate();
+  if (storageInfo) $("date").title = t("storage", { dir: storageInfo.dir || t("previewStorage") });
+  timers.refreshLanguage();
+  preferences.refresh();
+  refreshShortcutHints();
+  render(false);
+  invoke("set_language", { language: getLanguage() }).catch(console.error);
+}
+function refreshShortcutHints() {
+  const state = shortcuts.getState();
+  const shortcut = formatShortcut(state.shortcut, /Mac/.test(navigator.platform));
+  const label = t(state.shortcut ? 'ghost' : 'ghostNoShortcut', { shortcut });
+  ghostBtn.title = label;
+  ghostBtn.setAttribute('aria-label', label);
+  $("ghost-hint").textContent = t(state.shortcut ? 'ghostHint' : 'ghostHintNoShortcut', { shortcut });
+  document.body.dataset.shortcutRecording = String(state.recording || state.pending);
+}
+shortcuts.subscribe(refreshShortcutHints);
+onLanguageChange(applyLanguage);
+applyLanguage();
 
 // ---- Start ----
 async function start() {
   renderDate();
   applyPin();
   applyOpacity();
+  await shell.ready();
+  await shortcuts.initialize();
+  await reminderListener;
+  remindersReady = true;
+  syncReminders();
 
   // The storage may need a moment to be ready right after launch.
   let info;
@@ -291,11 +376,13 @@ async function start() {
     catch { await new Promise((r) => setTimeout(r, 100)); }
   }
   if (info) {
-    $("date").title = "数据位置：" + info.dir;
+    storageInfo = info;
+    $("date").title = t("storage", { dir: info.dir || t("previewStorage") });
     $("local-only").hidden = info.icloud;
   }
 
-  data = await readDisk();
+  const disk = await readDisk();
+  if (disk) { data = disk; dataLoaded = true; }
 
   // One-time move of items saved by v0.1 (inside the app) into the file.
   const legacy = loadLocal(LEGACY_KEY, null);

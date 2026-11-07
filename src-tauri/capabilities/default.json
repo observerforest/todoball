@@ -1,10 +1,9 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permissions for the panel and the floating ball",
+  "description": "Permissions for the single morphing todo window",
   "windows": [
-    "main",
-    "ball"
+    "main"
   ],
   "permissions": [
     "core:default",

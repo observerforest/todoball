@@ -13,21 +13,6 @@
       {
         "label": "main",
         "title": "Float Todo",
-        "width": 340,
-        "height": 500,
-        "resizable": false,
-        "decorations": false,
-        "transparent": true,
-        "shadow": false,
-        "alwaysOnTop": true,
-        "skipTaskbar": true,
-        "visible": false,
-        "focus": true
-      },
-      {
-        "label": "ball",
-        "title": "Float Todo Ball",
-        "url": "ball.html",
         "width": 56,
         "height": 56,
         "resizable": false,

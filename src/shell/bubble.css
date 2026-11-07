@@ -1,0 +1,25 @@
+.bubble-content { display: grid; justify-items: center; gap: 1px; line-height: 1; pointer-events: none; }
+.bubble:not(.has-timer) .bubble-value { font-size: 10px; font-variant-numeric: tabular-nums; letter-spacing: -.04em; white-space: nowrap; }
+.bubble.wide-count .bubble-value { font-size: 9px; }
+.bubble-caption { display: none; }
+.bubble-ring { display: none; position: absolute; inset: 0; width: 100%; height: 100%; fill: none; pointer-events: none; }
+.bubble-ring-track { stroke: var(--line); stroke-width: 2; }
+.bubble-ring-value {
+  stroke: var(--timer-color);
+  stroke-width: 2;
+  stroke-linecap: butt;
+  stroke-dasharray: 100;
+  stroke-dashoffset: calc(100 - var(--timer-progress, 0));
+  transform: rotate(-90deg);
+  transform-origin: 22px 22px;
+}
+.bubble.has-timer { --timer-color: #8ba68a; }
+.bubble[data-timer="countdown"] { --timer-color: #c5a376; }
+.bubble.has-timer .bubble-ring { display: block; }
+.bubble.has-timer .bubble-caption { display: block; color: var(--muted); font-size: 7px; font-weight: 500; line-height: 1.3; }
+.bubble.has-timer .bubble-value { font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
+.bubble.timer-paused .bubble-ring-value { opacity: .5; }
+.bubble.timer-complete { --timer-color: #c0583f; }
+.bubble.timer-complete .bubble-value { color: #c0583f; }
+.bubble-alert { position: absolute; right: 6px; top: 4px; font-size: 8px; color: #c0583f; pointer-events: none; }
+.bubble-alert[hidden] { display: none; }
