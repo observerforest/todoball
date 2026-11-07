@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Float Todo</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="card" id="card">
+      <header data-tauri-drag-region>
+        <div class="date" data-tauri-drag-region>
+          <span id="date" data-tauri-drag-region></span>
+          <span id="local-only" class="badge" hidden title="没找到 iCloud Drive，数据只存在这台电脑上">仅本机</span>
+        </div>
+        <div class="tools">
+          <button id="pin" class="icon" title="固定：点别处不收起，可拖动标题移动">
+            <svg viewBox="0 0 24 24"><path d="M9 3h6l-1 6 3 3v2H7v-2l3-3-1-6zM12 14v7" /></svg>
+          </button>
+          <button id="ghost" class="icon" title="穿透：变淡、鼠标可点到后面（⌥⇧T 恢复）">
+            <svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
+          </button>
+        </div>
+      </header>
+
+      <nav class="tabs" id="tabs">
+        <button data-status="todo" class="active">待办<span></span></button>
+        <button data-status="pending">搁置<span></span></button>
+        <button data-status="done">完成<span></span></button>
+        <button data-status="cancelled">取消<span></span></button>
+      </nav>
+
+      <main id="list"></main>
+
+      <footer>
+        <form id="add" autocomplete="off">
+          <input id="input" placeholder="#work 写周报 @15:30" />
+          <button type="submit" class="icon" title="添加">+</button>
+        </form>
+        <label class="opacity">
+          穿透时透明度
+          <input id="opacity" type="range" min="10" max="80" step="5" />
+          <span id="opacity-val"></span>
+        </label>
+      </footer>
+
+      <div class="ghost-hint">⌥⇧T 或点菜单栏图标恢复</div>
+    </div>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>
