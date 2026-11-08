@@ -89,7 +89,7 @@ function findItem(data, id) {
 }
 
 // ---- Server ----
-const server = new McpServer({ name: "float-todo", version: "0.4.0" }, {
+const server = new McpServer({ name: "float-todo", version: "0.4.1" }, {
   instructions: 'Start by calling read_protocol for the Float Todo app instructions and the user’s current personal conventions. Use write_protocol only when the user asks to update those conventions, passing the revision from a fresh read. Then use list_todos for the current tasks and local time.',
 });
 registerProtocolTools(server, DIR);

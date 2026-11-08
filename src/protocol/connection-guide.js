@@ -1,14 +1,12 @@
 /**
  * @typedef {object} ConnectionContext
- * @property {string|null} [nodePath] Verified executable path to the Node runtime installed with the desktop app.
- * @property {string|null} [serverPath] Verified absolute path to the bundled server.mjs.
+ * @property {string|null} [executablePath] Verified absolute path to the native MCP executable installed with the desktop app.
  * @property {string|null} [dataDirectory] Current app/MCP data directory; never inferred from a username.
  * @property {boolean} [preview] Browser-only previews must not advertise desktop paths.
  */
 
 const PLACEHOLDERS = {
-  nodePath: '<ABSOLUTE_NODE_PATH>',
-  serverPath: '<ABSOLUTE_MCP_SERVER_PATH>',
+  executablePath: '<ABSOLUTE_MCP_EXECUTABLE_PATH>',
   dataDirectory: '<ABSOLUTE_FLOAT_TODO_DATA_DIRECTORY>',
 };
 
@@ -29,8 +27,8 @@ export function connectionConfig(context = {}) {
     missing: Object.keys(paths).filter(key => !paths[key]),
     config: { mcpServers: { 'float-todo': {
       type: 'stdio',
-      command: paths.nodePath || PLACEHOLDERS.nodePath,
-      args: [paths.serverPath || PLACEHOLDERS.serverPath],
+      command: paths.executablePath || PLACEHOLDERS.executablePath,
+      args: [],
       env: { FLOAT_TODO_DIR: paths.dataDirectory || PLACEHOLDERS.dataDirectory },
     } } },
   };
@@ -40,7 +38,7 @@ const copy = {
   zh: {
     title: '接入 Float Todo',
     service: '请为当前支持本地 stdio MCP 的客户端连接 Float Todo，用于读写待办、提醒和个人约定。若工具已可用，直接 read_protocol。',
-    prerequisites: '运行环境和 MCP 服务已随桌面 App 安装。只需配置连接，不要克隆仓库、下载源码、安装 Node 或依赖。',
+    prerequisites: '原生 MCP 程序已随桌面 App 安装，无需 Node。只需配置连接，不要克隆仓库、下载源码、安装 Node 或依赖。',
     paths: '以下路径由桌面 App 生成，只适用于这台电脑。只合并 float-todo 项，保留其他服务；同名项指向不同目录时先确认。移动或重装 App 后重新复制配置。',
     preview: '这是浏览器预览示例，含占位符，不能用于连接。请在已安装的桌面 App 中复制本机配置；缺项先询问用户，不猜路径或自行安装。',
     unavailable: '内置 MCP 尚未就绪，无法生成连接配置。请先在桌面 App 中检查安装，不要克隆项目或安装依赖。',
@@ -49,7 +47,7 @@ const copy = {
   en: {
     title: 'Connect Float Todo',
     service: 'Connect this client to an existing local stdio MCP server for Float Todo tasks, reminders and personal conventions. If its tools already work, call read_protocol directly.',
-    prerequisites: 'The runtime and MCP server are installed with the desktop app. Configure the connection only. Do not clone repositories, download source code, install Node or dependencies.',
+    prerequisites: 'The native MCP executable is installed with the desktop app and does not require Node. Configure the connection only. Do not clone repositories, download source code, install Node or dependencies.',
     paths: 'These paths come from the desktop app and apply only to this computer. Merge only float-todo, preserving other servers. Confirm before replacing an existing entry that points elsewhere. Copy a fresh configuration after moving or reinstalling the app.',
     preview: 'This browser preview contains placeholders and cannot be used to connect. Copy the device configuration from the installed desktop app. Ask the user about missing items; do not guess paths or install anything.',
     unavailable: 'Bundled MCP is not ready, so no connection configuration is available. Check the desktop app installation first; do not clone the project or install dependencies.',

@@ -10,6 +10,8 @@ import { createProtocol } from './protocol/controller.js';
 import { MAX_NOTES_LENGTH, parseProtocol } from './protocol/model.js';
 import { scheduleDay } from './schedule/model.js';
 import { createItemAction } from './todo/action-button.js';
+import { createGroupTitle } from './todo/group-title.js';
+import { parseGroupInput } from './todo/group-input.js';
 import { createReminderPicker } from './todo/reminder-picker.js';
 import { formatReminderTime } from './todo/reminder-time.js';
 import { defaultReminderTime } from './todo/reminder-default.js';
@@ -17,7 +19,7 @@ import { prepareInbox, remainingInbox } from './phone/inbox.js';
 import { createPhoneSync } from './phone/sync.js';
 import { createCaptureImporter } from './phone/importer.js';
 import {
-  emptyData, normalize, merge, newItem, touch, parse, NO_TAG,
+  emptyData, normalize, merge, newItem, touch, NO_TAG,
   visible, isActive, groupByTag, formatWhen, viewText,
 } from "./core.js";
 
@@ -190,11 +192,11 @@ function renderDate() {
 // ---- Adding ----
 $("add").addEventListener("submit", (e) => {
   e.preventDefault();
-  const parsed = parse(input.value);
+  const parsed = parseGroupInput(input);
   if (!parsed.text) return;
   data.items.push(newItem(parsed));
   // Keep the "#tag " so several items in a row go to the same group.
-  input.value = parsed.tag !== "其他" ? `#${parsed.tag} ` : "";
+  input.value = parsed.tag !== NO_TAG ? `#${parsed.tag} ` : "";
   tab = "todo";
   render();
 });
@@ -286,10 +288,7 @@ function render(save = true) {
   }
 
   for (const [tag, group] of groupByTag(shown)) {
-    const title = document.createElement("div");
-    title.className = "group-title";
-    title.textContent = tag === NO_TAG ? t("other") : tag;
-    list.appendChild(title);
+    list.appendChild(createGroupTitle({ tag, input }));
 
     for (const it of group) {
       const row = document.createElement("div");

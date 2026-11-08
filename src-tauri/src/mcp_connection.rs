@@ -12,27 +12,26 @@ use crate::storage::Storage;
 #[serde(rename_all = "camelCase")]
 pub struct McpConnectionInfo {
     available: bool,
-    node_path: Option<String>,
-    server_path: Option<String>,
+    executable_path: Option<String>,
     data_directory: String,
     reason: Option<&'static str>,
 }
 
-struct RuntimeLayout {
+struct BinaryLayout {
     directory: &'static str,
     executable: &'static str,
     unix_executable: bool,
 }
 
-fn runtime_layout(os: &str, arch: &str) -> Option<RuntimeLayout> {
+fn binary_layout(os: &str, arch: &str) -> Option<BinaryLayout> {
     let (directory, executable, unix_executable) = match (os, arch) {
-        ("macos", "aarch64") => ("darwin-arm64", "node", true),
-        ("macos", "x86_64") => ("darwin-x64", "node", true),
-        ("windows", "x86_64") => ("win-x64", "node.exe", false),
-        ("windows", "aarch64") => ("win-arm64", "node.exe", false),
+        ("macos", "aarch64") => ("darwin-arm64", "float-todo-mcp", true),
+        ("macos", "x86_64") => ("darwin-x64", "float-todo-mcp", true),
+        ("windows", "x86_64") => ("win-x64", "float-todo-mcp.exe", false),
+        ("windows", "aarch64") => ("win-arm64", "float-todo-mcp.exe", false),
         _ => return None,
     };
-    Some(RuntimeLayout { directory, executable, unix_executable })
+    Some(BinaryLayout { directory, executable, unix_executable })
 }
 
 fn absolute_string(path: &Path) -> Result<String, String> {
@@ -46,8 +45,7 @@ fn absolute_string(path: &Path) -> Result<String, String> {
 fn unavailable(data_directory: String, reason: &'static str) -> McpConnectionInfo {
     McpConnectionInfo {
         available: false,
-        node_path: None,
-        server_path: None,
+        executable_path: None,
         data_directory,
         reason: Some(reason),
     }
@@ -72,33 +70,28 @@ fn executable_file(path: &Path, require_unix_mode: bool) -> bool {
 }
 
 fn inspect_bundle(root: &Path, data_directory: String, os: &str, arch: &str) -> McpConnectionInfo {
-    let Some(layout) = runtime_layout(os, arch) else {
+    let Some(layout) = binary_layout(os, arch) else {
         return unavailable(data_directory, "unsupported_platform");
     };
-    let node = root.join("runtime").join(layout.directory).join(layout.executable);
-    let server = root.join("server.mjs");
-    if !nonempty_file(&node) {
-        return unavailable(data_directory, "runtime_missing");
+    let executable = root.join("bin").join(layout.directory).join(layout.executable);
+    if !nonempty_file(&executable) {
+        return unavailable(data_directory, "binary_missing");
     }
-    if !executable_file(&node, layout.unix_executable) {
-        return unavailable(data_directory, "runtime_not_executable");
+    if !executable_file(&executable, layout.unix_executable) {
+        return unavailable(data_directory, "binary_not_executable");
     }
-    if !nonempty_file(&server) {
-        return unavailable(data_directory, "server_missing");
-    }
-    let (Ok(node_path), Ok(server_path)) = (absolute_string(&node), absolute_string(&server)) else {
+    let Ok(executable_path) = absolute_string(&executable) else {
         return unavailable(data_directory, "invalid_resource_path");
     };
     McpConnectionInfo {
         available: true,
-        node_path: Some(node_path),
-        server_path: Some(server_path),
+        executable_path: Some(executable_path),
         data_directory,
         reason: None,
     }
 }
 
-/// Return checked absolute paths for the bundled runtime, entry point and desktop data.
+/// Return checked absolute paths for the bundled native executable and desktop data.
 /// This is read-only: it never starts a service, searches PATH or modifies MCP clients.
 #[tauri::command]
 pub fn mcp_connection_info(
@@ -139,22 +132,19 @@ mod tests {
             Self(root)
         }
 
-        fn runtime(&self, os: &str, arch: &str) -> PathBuf {
-            let layout = runtime_layout(os, arch).unwrap();
-            let node = self.0.join("runtime").join(layout.directory).join(layout.executable);
-            fs::create_dir_all(node.parent().unwrap()).unwrap();
-            fs::write(&node, "test runtime fixture; never executed").unwrap();
+        fn binary(&self, os: &str, arch: &str) -> PathBuf {
+            let layout = binary_layout(os, arch).unwrap();
+            let executable = self.0.join("bin").join(layout.directory).join(layout.executable);
+            fs::create_dir_all(executable.parent().unwrap()).unwrap();
+            fs::write(&executable, "test native executable fixture; never executed").unwrap();
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
-                fs::set_permissions(&node, fs::Permissions::from_mode(0o755)).unwrap();
+                fs::set_permissions(&executable, fs::Permissions::from_mode(0o755)).unwrap();
             }
-            node
+            executable
         }
 
-        fn server(&self) {
-            fs::write(self.0.join("server.mjs"), "// test fixture").unwrap();
-        }
     }
 
     impl Drop for Fixture {
@@ -165,17 +155,16 @@ mod tests {
     fn finds_both_mac_architectures_with_spaces_and_camel_case_fields() {
         for arch in ["aarch64", "x86_64"] {
             let fixture = Fixture::new();
-            let node = fixture.runtime("macos", arch);
-            fixture.server();
+            let executable = fixture.binary("macos", arch);
             let data = absolute_string(&fixture.0.join("Desktop Data")).unwrap();
             let info = inspect_bundle(&fixture.0, data.clone(), "macos", arch);
             assert!(info.available);
-            assert_eq!(info.node_path.as_deref(), Some(absolute_string(&node).unwrap().as_str()));
+            assert_eq!(info.executable_path.as_deref(), Some(absolute_string(&executable).unwrap().as_str()));
             assert_eq!(info.reason, None);
             let json = serde_json::to_value(info).unwrap();
             assert_eq!(json["dataDirectory"], data);
-            assert!(json["serverPath"].as_str().unwrap().ends_with("server.mjs"));
-            assert!(json.get("node_path").is_none());
+            assert!(json["executablePath"].as_str().unwrap().ends_with("float-todo-mcp"));
+            assert!(json.get("executable_path").is_none());
         }
     }
 
@@ -183,11 +172,10 @@ mod tests {
     fn windows_layout_uses_exe_for_x64_and_arm64() {
         for arch in ["x86_64", "aarch64"] {
             let fixture = Fixture::new();
-            fixture.runtime("windows", arch);
-            fixture.server();
+            fixture.binary("windows", arch);
             let info = inspect_bundle(&fixture.0, "data".into(), "windows", arch);
             assert!(info.available);
-            assert!(info.node_path.unwrap().ends_with("node.exe"));
+            assert!(info.executable_path.unwrap().ends_with("float-todo-mcp.exe"));
         }
     }
 
@@ -195,26 +183,23 @@ mod tests {
     fn missing_or_empty_files_never_expose_a_ready_configuration() {
         let fixture = Fixture::new();
         let missing = inspect_bundle(&fixture.0, "data".into(), "macos", "aarch64");
-        assert_eq!(missing.reason, Some("runtime_missing"));
-        assert!(missing.node_path.is_none() && missing.server_path.is_none());
-        let node = fixture.runtime("macos", "aarch64");
-        assert_eq!(inspect_bundle(&fixture.0, "data".into(), "macos", "aarch64").reason, Some("server_missing"));
-        fixture.server();
-        fs::write(&node, "").unwrap();
-        assert_eq!(inspect_bundle(&fixture.0, "data".into(), "macos", "aarch64").reason, Some("runtime_missing"));
+        assert_eq!(missing.reason, Some("binary_missing"));
+        assert!(missing.executable_path.is_none());
+        let executable = fixture.binary("macos", "aarch64");
+        fs::write(&executable, "").unwrap();
+        assert_eq!(inspect_bundle(&fixture.0, "data".into(), "macos", "aarch64").reason, Some("binary_missing"));
     }
 
     #[cfg(unix)]
     #[test]
-    fn mac_runtime_requires_execute_permission() {
+    fn mac_binary_requires_execute_permission() {
         use std::os::unix::fs::PermissionsExt;
         let fixture = Fixture::new();
-        let node = fixture.runtime("macos", "aarch64");
-        fixture.server();
-        fs::set_permissions(node, fs::Permissions::from_mode(0o644)).unwrap();
+        let executable = fixture.binary("macos", "aarch64");
+        fs::set_permissions(executable, fs::Permissions::from_mode(0o644)).unwrap();
         let info = inspect_bundle(&fixture.0, "data".into(), "macos", "aarch64");
         assert!(!info.available);
-        assert_eq!(info.reason, Some("runtime_not_executable"));
+        assert_eq!(info.reason, Some("binary_not_executable"));
     }
 
     #[test]

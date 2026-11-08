@@ -22,7 +22,7 @@ export function createMcpConnection({ invoke, preview }) {
         if (token !== generation) return false;
         if (info?.available !== true || connectionConfig(info).missing.length) throw new Error('bundle_unavailable');
         state = { status: 'ready', context: {
-          nodePath: info.nodePath, serverPath: info.serverPath, dataDirectory: info.dataDirectory,
+          executablePath: info.executablePath, dataDirectory: info.dataDirectory,
         } };
         return true;
       } catch {

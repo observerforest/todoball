@@ -38,10 +38,14 @@ jobs:
         run: npm ci --prefix mcp --ignore-scripts --no-audit --no-fund
       - name: Verify MCP behavior
         run: npm test --prefix mcp
-      - name: Prepare bundled MCP and pinned Node runtimes
+      - name: Compile bundled native MCP
         run: npm run prepare:mcp -- --target ${{ matrix.mcpTarget }}
       - name: Verify MCP without system Node or project dependencies
         run: npm run test:mcp-bundle
+      - name: Verify native MCP data compatibility
+        run: npm run test:mcp-native
+      - name: Verify native MCP domain and protocol rules
+        run: cargo test --locked --manifest-path mcp/native/Cargo.toml
       - name: Verify shortcut definitions
         run: python -m unittest discover -s scripts/shortcuts -p 'test_*.py'
       - name: Verify native storage and mirror models
@@ -66,6 +70,7 @@ jobs:
           if (!$manifest) { throw "Installer does not contain bundled MCP" }
           npm run test:mcp-bundle -- --resources $manifest.Directory.FullName
           if ($LASTEXITCODE -ne 0) { throw "Installed MCP smoke test failed" }
+          ./scripts/mcp/check-windows-imports.ps1 -Resources $manifest.Directory.FullName
       - uses: actions/upload-artifact@v4
         with:
           name: float-todo-${{ matrix.platform }}

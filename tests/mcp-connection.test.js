@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMcpConnection } from '../src/protocol/connection.js';
 
-const complete = { available: true, nodePath: '/Applications/Float Todo.app/node', serverPath: '/Applications/Float Todo.app/server.mjs', dataDirectory: '/example/Float Todo' };
+const complete = { available: true, executablePath: '/Applications/Float Todo.app/Contents/Resources/mcp/bin/darwin-arm64/float-todo-mcp', dataDirectory: '/example/Float Todo' };
 
 test('browser preview never probes native paths or presents a usable installed configuration', async () => {
   const connection = createMcpConnection({ preview: true, invoke: () => { throw new Error('must not call'); } });
@@ -15,7 +15,7 @@ test('native readiness requires verified available resources and all absolute pa
   const connection = createMcpConnection({ preview: false, invoke: async command => {
     assert.equal(command, 'mcp_connection_info'); return info;
   } });
-  for (const invalid of [info, { ...complete, nodePath: null }, { ...complete, serverPath: './server.mjs' }, { ...complete, dataDirectory: null }]) {
+  for (const invalid of [info, { ...complete, executablePath: null }, { ...complete, executablePath: './float-todo-mcp' }, { available: true, nodePath: '/old/node', serverPath: '/old/server.mjs', dataDirectory: complete.dataDirectory }, { ...complete, dataDirectory: null }]) {
     info = invalid;
     assert.equal(await connection.load(), false);
     assert.deepEqual(connection.snapshot(), { status: 'unavailable', context: {} });

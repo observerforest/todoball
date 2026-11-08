@@ -3,32 +3,59 @@ import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { runtimeTargets } from './targets.mjs';
-import { sha256 } from './runtime.mjs';
+import { mcpTargets } from './targets.mjs';
+import { sha256 } from './hash.mjs';
 import { createStdioClient } from './stdio-client.mjs';
 
 const args = process.argv.slice(2);
 if (args.length && (args.length !== 2 || args[0] !== '--resources')) throw new Error('Usage: smoke.mjs [--resources <mcp-resource-directory>]');
 const resources = args[1] ? path.resolve(args[1]) : fileURLToPath(new URL('../../src-tauri/resources/mcp', import.meta.url));
 const manifest = JSON.parse(await fs.readFile(path.join(resources, 'manifest.json'), 'utf8'));
-const key = runtimeTargets()[0];
-const runtime = manifest.runtimes[key];
-assert.ok(runtime, `Missing ${key} runtime`);
-assert.equal(sha256(await fs.readFile(path.join(resources, runtime.path))), runtime.sha256);
-assert.equal(sha256(await fs.readFile(path.join(resources, 'server.mjs'))), manifest.serverSha256);
-// The server gets only shipped files in a path with spaces, outside the checkout.
-const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'Float Todo bundled MCP '));
-const executable = path.join(temporary, key.startsWith('win-') ? 'node.exe' : 'node');
-const server = path.join(temporary, 'server.mjs');
+assert.equal(manifest.formatVersion, 2);
+assert.equal(manifest.implementation, 'native');
+assert.equal(manifest.nodeVersion, undefined);
+async function resourceFiles(directory, prefix = '') {
+  const files = [];
+  for (const entry of await fs.readdir(directory, { withFileTypes: true })) {
+    const relative = prefix + entry.name;
+    if (entry.isDirectory()) files.push(...await resourceFiles(path.join(directory, entry.name), relative + '/'));
+    else { assert.ok(entry.isFile(), `Unexpected resource type: ${relative}`); files.push(relative); }
+  }
+  return files;
+}
+for (const binary of Object.values(manifest.binaries)) {
+  assert.ok(!path.isAbsolute(binary.path) && !binary.path.split(/[\\/]/).includes('..'), 'Invalid binary path');
+  const bytes = await fs.readFile(path.join(resources, binary.path));
+  assert.equal(sha256(bytes), binary.sha256);
+  assert.equal(bytes.length, binary.size);
+}
+const rustLicenses = await fs.readdir(path.join(resources, 'rust-licenses'));
+assert.ok(rustLicenses.includes('MIT.txt') && rustLicenses.includes('Apache-2.0.txt'));
+assert.ok(rustLicenses.every(name => name.endsWith('.txt')));
+assert.deepEqual((await resourceFiles(resources)).sort(), [
+  'manifest.json', 'THIRD-PARTY-NOTICES.txt', 'RUST-THIRD-PARTY-NOTICES.html',
+  ...rustLicenses.map(name => `rust-licenses/${name}`), ...Object.values(manifest.binaries).map(binary => binary.path),
+].sort(), 'Only native executables, manifest and licenses may ship; no leftover Node runtime');
+const target = mcpTargets()[0];
+const key = target.key;
+const binary = manifest.binaries[key];
+assert.ok(binary, `Missing ${key} native executable`);
+// Ship only the native executable, without Node, source files or project dependencies.
+const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'Float Todo native MCP '));
+const executable = path.join(temporary, target.executable);
 const data = path.join(temporary, 'Desktop Data');
+const fixtureHome = path.join(temporary, 'Test Home');
 let client;
 try {
-  await fs.copyFile(path.join(resources, runtime.path), executable);
-  await fs.copyFile(path.join(resources, 'server.mjs'), server);
+  await fs.copyFile(path.join(resources, binary.path), executable);
   if (!key.startsWith('win-')) await fs.chmod(executable, 0o755);
   await fs.mkdir(data);
-  client = createStdioClient(executable, [server], {
-    cwd: temporary, env: { ...process.env, PATH: '', NODE_PATH: '', NODE_OPTIONS: '', FLOAT_TODO_DIR: data },
+  await fs.mkdir(fixtureHome);
+  const isolatedEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) =>
+    !['PATH', 'NODE_PATH', 'NODE_OPTIONS', 'HOME', 'USERPROFILE'].includes(name.toUpperCase())));
+  client = createStdioClient(executable, [], {
+    cwd: temporary, env: { ...isolatedEnv, PATH: '', NODE_PATH: '', NODE_OPTIONS: '',
+      HOME: fixtureHome, USERPROFILE: fixtureHome, FLOAT_TODO_DIR: data },
   });
   const initialized = await client.request('initialize', {
     protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'bundled-mcp-smoke', version: '1' },
@@ -47,7 +74,7 @@ try {
   const listed = await call('list_todos');
   assert.ok(listed.content[0].text.includes(path.join(data, 'todos.json')));
   assert.deepEqual(await fs.readdir(data), []);
-  await call('add_todo', { text: 'Bundled runtime acceptance', tag: 'test' });
+  await call('add_todo', { text: 'Native MCP acceptance', tag: 'test' });
   let tasks = JSON.parse(await fs.readFile(path.join(data, 'todos.json'), 'utf8'));
   assert.equal(tasks.items.length, 1);
   const id = tasks.items[0].id;
@@ -59,7 +86,7 @@ try {
   await call('delete_todo', { id });
   tasks = JSON.parse(await fs.readFile(path.join(data, 'todos.json'), 'utf8'));
   assert.equal(tasks.items[0].deleted, true);
-  console.log(`Bundled MCP passed: ${key}, six tools, shared data, isolated directory, empty PATH, no source/dependencies.`);
+  console.log(`Native MCP passed: ${key}, six tools, shared data, isolated directory, empty PATH, no Node, source or dependencies.`);
 } finally {
   // Keep evidence in place if a child cannot stop; never delete files beneath a live test process.
   if (client) await client.close();

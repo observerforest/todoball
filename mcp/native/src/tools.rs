@@ -1,0 +1,174 @@
+//! Six MCP tool definitions and argument validation; task and protocol storage remain separate modules.
+use rmcp::model::Tool;
+use serde_json::{Map, Value, json};
+use std::path::Path;
+
+pub fn definitions() -> Vec<Tool> {
+    let schema = |properties: Value, required: &[&str]| json!({"type":"object","properties":properties,"required":required,"additionalProperties":false});
+    let string = || json!({"type":"string"});
+    let text = || json!({"type":"string","minLength":1});
+    let status = || json!({"type":"string","enum":crate::domain::STATUSES});
+    let definitions = json!([
+        {"name":"list_todos","title":"查看待办","description":"列出用户的待办（浮签 Float Todo）。默认只列出待办和搁置中的。每条前面方括号里是 id，修改时要用。也会告诉你现在的本地时间。","inputSchema":schema(json!({"status":{"type":"string","enum":["active","all","todo","pending","done","cancelled"],"description":"active = 待办+搁置（默认）；all = 全部；或 todo / pending / done / cancelled"}}), &[])},
+        {"name":"add_todo","title":"添加待办","description":"给用户添加一条待办。tag 是分组（如 work、life），可不填。remind_at 是提醒时间，用本地时间 ISO 格式，如 2026-11-08T15:00；需要相对时间时先用 list_todos 看现在几点。","inputSchema":schema(json!({"text":text(),"tag":string(),"remind_at":string()}), &["text"])},
+        {"name":"update_todo","title":"修改待办","description":"修改一条待办：改内容、分组、状态（todo 待办 / pending 搁置 / done 完成 / cancelled 取消）或提醒时间。remind_at 传 null 表示取消提醒。只传要改的字段。","inputSchema":schema(json!({"id":string(),"text":text(),"tag":string(),"status":status(),"remind_at":{"type":["string","null"]}}), &["id"])},
+        {"name":"delete_todo","title":"删除待办","description":"彻底删除一条待办。如果只是做完了，用 update_todo 把状态改成 done 更合适。","inputSchema":schema(json!({"id":string()}), &["id"])},
+        {"name":"read_protocol","title":"读取协作协议","description":"开始协作时读取 Float Todo 内置说明和用户的个人约定。返回 personal_notes 和 revision；写约定前必须重新读取。不会包含待办列表。","inputSchema":schema(json!({"language":{"type":"string","enum":["zh","en"]}}), &[]),"annotations":{"readOnlyHint":true,"openWorldHint":false}},
+        {"name":"write_protocol","title":"更新个人协作约定","description":"仅在用户要求时更新个人约定，不改内置说明或待办。先 read_protocol，保留未涉及内容，再提交完整 personal_notes 和该次读取的 revision。空字符串清空约定；版本冲突需重读合并。","inputSchema":schema(json!({"personal_notes":{"type":"string","maxLength":8000,"description":"更新后的完整个人约定，最多 8000 字符；不是追加内容。空字符串清空。"},"expected_revision":{"type":["string","null"],"minLength":1,"maxLength":128,"description":"read_protocol 返回的 revision；首次尚无文件时为 null，不能省略。"}}), &["personal_notes","expected_revision"]),"annotations":{"readOnlyHint":false,"destructiveHint":true,"idempotentHint":false,"openWorldHint":false}}
+    ]);
+    serde_json::from_value(definitions).expect("static tool schemas")
+}
+
+fn required_string<'a>(args: &'a Map<String, Value>, key: &str, nonempty: bool) -> Result<&'a str, String> {
+    args.get(key).and_then(Value::as_str).filter(|s| !nonempty || !s.is_empty())
+        .ok_or_else(|| format!("invalid_arguments: {key} must be {}string", if nonempty { "a nonempty " } else { "a " }))
+}
+
+fn optional_string<'a>(args: &'a Map<String, Value>, key: &str, nonempty: bool) -> Result<Option<&'a str>, String> {
+    if !args.contains_key(key) { Ok(None) } else { required_string(args, key, nonempty).map(Some) }
+}
+
+fn text(message: String) -> Value { json!({"content":[{"type":"text","text":message}]}) }
+
+/// Enforce the advertised closed argument set before any file read or mutation.
+/// Deriving allowed names from the published schema prevents a second drifting allowlist.
+fn validate_keys(name: &str, args: &Map<String, Value>) -> Result<(), String> {
+    let definition = definitions().into_iter().find(|tool| tool.name == name)
+        .ok_or_else(|| format!("Unknown tool: {name}"))?;
+    let properties = definition.input_schema.get("properties").and_then(Value::as_object)
+        .ok_or("invalid tool schema")?;
+    if let Some(key) = args.keys().find(|key| !properties.contains_key(*key)) {
+        return Err(format!("invalid_arguments: unknown field {key} for {name}"));
+    }
+    Ok(())
+}
+
+fn run(name: &str, args: &Map<String, Value>, store: &crate::store::Store, home: &Path) -> Result<Value, String> {
+    validate_keys(name, args)?;
+    match name {
+        "list_todos" => {
+            let selected = optional_string(args, "status", false)?.unwrap_or("active");
+            if !["active", "all", "todo", "pending", "done", "cancelled"].contains(&selected) { return Err("invalid_arguments: unknown status".into()); }
+            let items = store.read()?;
+            let descriptions: Vec<_> = items.iter().filter(|item| crate::domain::visible(item)
+                && (selected == "all" || (selected == "active" && crate::domain::active(item)) || selected == crate::domain::status(item)))
+                .map(crate::domain::describe).collect();
+            let body = if descriptions.is_empty() { "（没有）".into() } else { descriptions.join("\n") };
+            Ok(text(format!("{}\n数据文件：{}\n\n{body}", crate::time::current_line(), store.directory.join("todos.json").display())))
+        }
+        "add_todo" => {
+            let content = required_string(args, "text", true)?;
+            let tag = optional_string(args, "tag", false)?.unwrap_or("");
+            let reminder = optional_string(args, "remind_at", false)?.map(crate::time::parse_time).transpose()?;
+            let result = store.update(|items| {
+                let item = crate::domain::new_item(content, tag, reminder, crate::time::now());
+                items.push(item.clone());
+                Ok(item)
+            })?;
+            Ok(text(format!("已添加：{}", crate::domain::describe(&result))))
+        }
+        "update_todo" => {
+            let id = required_string(args, "id", false)?;
+            let mut changes = Map::new();
+            if let Some(content) = optional_string(args, "text", true)? { changes.insert("text".into(), json!(content.trim())); }
+            if let Some(tag) = optional_string(args, "tag", false)? { changes.insert("tag".into(), json!(crate::domain::clean_tag(tag))); }
+            if let Some(status) = optional_string(args, "status", false)? {
+                if !crate::domain::STATUSES.contains(&status) { return Err("invalid_arguments: unknown status".into()); }
+                changes.insert("status".into(), json!(status));
+            }
+            if let Some(reminder) = args.get("remind_at") {
+                let at = if reminder.is_null() { None } else { Some(crate::time::parse_time(required_string(args, "remind_at", false)?)?) };
+                changes.insert("remindAt".into(), json!(at));
+                changes.insert("notified".into(), json!(false));
+            }
+            let result = store.update(|items| {
+                let item = crate::store::find_item(items, id)?;
+                crate::domain::touch(item, &changes, crate::time::now());
+                Ok(item.clone())
+            })?;
+            Ok(text(format!("已更新：{}", crate::domain::describe(&result))))
+        }
+        "delete_todo" => {
+            let id = required_string(args, "id", false)?;
+            let result = store.update(|items| {
+                let item = crate::store::find_item(items, id)?;
+                crate::domain::touch(item, json!({"deleted":true}).as_object().unwrap(), crate::time::now());
+                Ok(item.clone())
+            })?;
+            Ok(text(format!("已删除：{}", crate::domain::label(&result, "text"))))
+        }
+        "read_protocol" => {
+            let language = optional_string(args, "language", false)?.unwrap_or("zh");
+            if !["zh", "en"].contains(&language) { return Err("invalid_arguments: language must be zh or en".into()); }
+            crate::protocol::read_result(&store.directory, language).map_err(|error| crate::protocol::error_message(&error).into())
+        }
+        "write_protocol" => {
+            let notes = required_string(args, "personal_notes", false)?;
+            if notes.encode_utf16().count() > 8000 { return Err("invalid_arguments: personal_notes exceeds 8000 UTF-16 characters".into()); }
+            let expected = match args.get("expected_revision") {
+                Some(Value::Null) => None,
+                Some(Value::String(revision)) if !revision.is_empty() && revision.encode_utf16().count() <= 128 => Some(revision.as_str()),
+                _ => return Err("invalid_arguments: expected_revision must be supplied as null or a nonempty string of at most 128 characters".into()),
+            };
+            crate::protocol::write_result(&store.directory, home, notes, expected).map_err(|error| crate::protocol::error_message(&error).into())
+        }
+        _ => Err(format!("Unknown tool: {name}")),
+    }
+}
+
+pub fn execute(name: &str, args: &Map<String, Value>, store: &crate::store::Store, home: &Path) -> rmcp::model::CallToolResult {
+    let value = match run(name, args, store, home) {
+        Ok(value) => value,
+        Err(error) => json!({"isError":true,"content":[{"type":"text","text":error}]}),
+    };
+    serde_json::from_value(value).expect("valid tool content")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unsupported_fields_fail_before_creating_a_store_or_lock() {
+        let root = std::env::temp_dir().join(format!("float-native-invalid-{}", uuid::Uuid::new_v4()));
+        let store = crate::store::Store { directory: root.join("data") };
+        let home = root.join("home");
+        for (name, args) in [
+            ("add_todo", json!({"text":"Must not create a task","schedule":{"start":1,"end":2,"color":"blue"}})),
+            ("update_todo", json!({"id":"unused","schedule":null})),
+            ("delete_todo", json!({"id":"unused","permanent":true})),
+            ("write_protocol", json!({"personal_notes":"Must not write","expected_revision":null,"append":true})),
+            ("read_protocol", json!({"include_tasks":true})),
+            ("list_todos", json!({"statuses":["todo"]})),
+        ] {
+            let result = execute(name, args.as_object().unwrap(), &store, &home);
+            assert_eq!(result.is_error, Some(true), "{name}");
+            assert!(serde_json::to_string(&result).unwrap().contains("invalid_arguments: unknown field"), "{name}");
+            assert!(!root.exists(), "invalid {name} call must have no filesystem side effects");
+        }
+    }
+
+    #[test]
+    fn invalid_nulls_and_types_are_not_coerced_into_valid_arguments() {
+        let root = std::env::temp_dir().join(format!("float-native-types-{}", uuid::Uuid::new_v4()));
+        let store = crate::store::Store { directory: root.join("data") };
+        let home = root.join("home");
+        for (name, args) in [
+            ("add_todo", json!({"text":42})),
+            ("add_todo", json!({"text":"task","tag":null})),
+            ("add_todo", json!({"text":"task","remind_at":null})),
+            ("update_todo", json!({"id":"unused","remind_at":123})),
+            ("update_todo", json!({"id":"unused","text":null})),
+            ("delete_todo", json!({"id":false})),
+            ("list_todos", json!({"status":null})),
+            ("read_protocol", json!({"language":null})),
+            ("write_protocol", json!({"personal_notes":null,"expected_revision":null})),
+            ("write_protocol", json!({"personal_notes":"notes","expected_revision":false})),
+        ] {
+            let result = execute(name, args.as_object().unwrap(), &store, &home);
+            assert_eq!(result.is_error, Some(true), "{name}");
+            assert!(serde_json::to_string(&result).unwrap().contains("invalid_arguments:"), "{name}");
+            assert!(!root.exists(), "invalid {name} call must have no filesystem side effects");
+        }
+    }
+}

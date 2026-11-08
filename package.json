@@ -1,7 +1,7 @@
 {
   "name": "float-todo",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.4.1",
   "type": "module",
   "scripts": {
     "dev": "tauri dev",
@@ -9,10 +9,11 @@
     "preview": "node scripts/preview.mjs",
     "prepare:mcp": "node scripts/mcp/prepare.mjs",
     "test:mcp-bundle": "node scripts/mcp/smoke.mjs",
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "generate:mcp-protocol": "node scripts/mcp/protocol-content.mjs",
+    "test:mcp-native": "node scripts/mcp/verify.mjs"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2",
-    "esbuild": "0.28.2"
+    "@tauri-apps/cli": "^2"
   }
 }

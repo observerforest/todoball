@@ -40,6 +40,9 @@ FLOAT_TODO_DIR="$PWD/.dev-data" npm run dev
 npm test
 npm ci --prefix mcp --ignore-scripts
 npm test --prefix mcp
+npm run prepare:mcp
+npm run test:mcp-native
+cargo test --locked --manifest-path mcp/native/Cargo.toml
 cargo check --locked --manifest-path src-tauri/Cargo.toml
 cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
 python3 -m unittest discover -s scripts/shortcuts -p 'test_*.py'
@@ -78,28 +81,37 @@ npm run build
 | `src/shell/` | 悬浮球、展开收起、拖动、穿透自适应与预览 |
 | `src/settings/`、`src/shortcut/`、`src/i18n/` | 设置、快捷键和界面语言 |
 | `src-tauri/src/` | 原生窗口、通知、系统快捷键与文件同步 |
-| `mcp/server.mjs` | 本地 MCP 服务 |
+| `mcp/native/` | 随应用分发的独立 Rust MCP 服务 |
+| `mcp/server.mjs` | 旧 JavaScript 实现，保留为兼容性参照，不进入安装包 |
 
 构建工作流会在两个平台运行 JavaScript 测试、真实 stdio MCP 读写测试、快捷指令生成器契约测试和原生库测试；Mac 另外运行 EventKit 内存替身检查，再制作安装包。
 
-## 内置 MCP 的构建与验收
+## 原生 MCP 的构建与验收
 
-Tauri 的构建/开发前置步骤会执行 `npm run prepare:mcp`：使用 esbuild 将现有服务及依赖合并，下载固定版本的官方 Node 运行时，校验仓库内锁定的 SHA-256，并将程序与许可证放到生成的 `src-tauri/resources/mcp/`。首次构建需要联网；之后可复用经过再次校验的本地缓存。源码、开发依赖与缓存不进入安装包。
+Tauri 的构建/开发前置步骤会执行 `npm run prepare:mcp`：从桌面协议源文案生成编译输入，使用 Cargo 按锁定依赖构建 `mcp/native/`，将独立程序、SHA-256 清单和第三方许可证放到生成的 `src-tauri/resources/mcp/`。不下载或分发 Node；Node 仅用于开发、生成文案和驱动测试。
 
-- Mac 通用包包含 Apple Silicon 和 Intel 两套运行时；Windows 构建包含对应架构的 `.exe`。
-- 发布版仅从安装资源读取路径，不回退系统 Node，不搜索项目目录，不自动配置 Agent 客户端。
-- Node 固定版本与哈希在 `scripts/mcp/node-releases.json`，校验依据为 [Node 官方发布校验表](https://nodejs.org/download/release/v22.23.4/SHASUMS256.txt)。升级时须同步版本和每个平台的哈希。
-- 许可证保存在 MCP 资源目录的 `THIRD-PARTY-NOTICES.txt` 和各 Node 运行时旁的 `LICENSE`。
+- Mac 通用包含 Apple 芯片和 Intel 两个原生 MCP 程序；Windows 包含对应架构的 `.exe`。
+- Windows 原生 MCP 构建启用静态 C 运行库链接，安装包验收会检查实际 `.exe` 的 DLL 导入表，避免额外要求用户安装 VC++ 运行库。
+- 原生 MCP 默认通过 stdio 通信，无启动参数，不监听网络端口，不注册后台服务；客户端连接时启动，断开后退出。
+- 发布版只从安装资源读取 `executablePath`，不搜索系统 Node 或源码目录，不自动修改 Agent 客户端。
+- Rust 依赖锁定在 `mcp/native/Cargo.lock`；构建时按实际解析的依赖收集许可证到 `THIRD-PARTY-NOTICES.txt`。
+- `mcp/native/generated/protocol-content.json` 从 `src/protocol/content.js` 和对应语言文案生成，不含个人约定。它是被忽略的编译输入，随协议文字更新重新生成并编译，避免两种实现的内置说明漂移。
 
 ```bash
 npm run prepare:mcp
 npm run test:mcp-bundle
-# Mac 通用包准备两套运行时：
+npm run test:mcp-native
+# Mac 通用包：需已准备两个 Rust target
 npm run prepare:mcp -- --target universal-apple-darwin
+# 仅生成协议文案，再运行原生单元测试
+npm run generate:mcp-protocol
+cargo test --locked --manifest-path mcp/native/Cargo.toml
 ```
 
-独立验收会把安装所需文件复制到仓库之外的临时目录，清空子进程 PATH/NODE_PATH，用内置运行时连接六个工具，验证待办与协议读写。数据仅写临时测试目录。关闭时先发送 EOF，必要时仅向所创建的子进程发送 SIGTERM，不升级为强制终止。
+独立验收把原生程序复制到仓库外带空格的临时目录，清空子进程 PATH，用六个工具验证待办与协议读写，不提供 Node、源码或项目依赖。数据只写临时测试目录；关闭时先发送 EOF，必要时仅向所创建的子进程发送 SIGTERM，不升级为强制终止。
 
-GitHub 构建还会检查 Mac `.app` 资源和 Windows 安装器解出的资源，再运行同一套验收；通过后才上传安装包。
+`npm run test:mcp-native` 必须找到生成的原生程序，否则失败。测试覆盖工具参数、提醒和状态修改、日程与手机关联字段保留、合并和删除标记、协议限长、版本冲突、共享锁及损坏/未下载文件保护。直接运行测试文件时，需显式设置 `FLOAT_TODO_MCP_BINARY`；未设置会跳过，不能视为原生验收通过。
 
-需要调试源码 MCP 时，可在配置中将 command 指向本机 Node，args 指向项目 `mcp/server.mjs`，并设置 `FLOAT_TODO_DIR` 为隔离的开发数据目录。这一方式仅用于开发，不写入用户的首次接入说明。
+GitHub 在两个平台运行这些检查，另外检查 Mac `.app` 和 Windows 安装器解出的资源，再运行独立验收，通过后才上传安装包。
+
+旧 `mcp/server.mjs` 与 Node.js 只用于兼容性参照或开发调试，不作为用户的安装方式。测试旧服务时同样使用隔离的 `FLOAT_TODO_DIR`，不要操作个人生产数据。

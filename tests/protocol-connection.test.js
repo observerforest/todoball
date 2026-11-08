@@ -4,8 +4,7 @@ import { connectionConfig, connectionGuide } from '../src/protocol/connection-gu
 import { fullProtocolText, protocolText } from '../src/protocol/content.js';
 
 const sample = {
-  nodePath: '/example/bin/node',
-  serverPath: '/example/Project Space/float-todo/mcp/server.mjs',
+  executablePath: '/example/Float Todo.app/Contents/Resources/mcp/bin/darwin-arm64/float-todo-mcp',
   dataDirectory: '/example/iCloud/FloatTodo',
 };
 const parseExample = text => JSON.parse(text.match(/```json\n([\s\S]*?)\n```/)[1]).mcpServers['float-todo'];
@@ -13,15 +12,15 @@ const parseExample = text => JSON.parse(text.match(/```json\n([\s\S]*?)\n```/)[1
 test('desktop handoff refuses incomplete paths and copies only the complete installed configuration', () => {
   const context = { dataDirectory: sample.dataDirectory };
   const { config, missing } = connectionConfig(context);
-  assert.deepEqual(missing, ['nodePath', 'serverPath']);
+  assert.deepEqual(missing, ['executablePath']);
   assert.equal(config.mcpServers['float-todo'].env.FLOAT_TODO_DIR, sample.dataDirectory);
   for (const language of ['zh', 'en']) {
     assert.doesNotMatch(connectionGuide(language, context), /mcpServers/);
     const text = connectionGuide(language, sample);
     const entry = parseExample(text);
     assert.equal(entry.type, 'stdio');
-    assert.equal(entry.command, sample.nodePath);
-    assert.equal(entry.args[0], sample.serverPath);
+    assert.equal(entry.command, sample.executablePath);
+    assert.deepEqual(entry.args, []);
     assert.equal(entry.env.FLOAT_TODO_DIR, sample.dataDirectory);
     assert.match(text, /read_protocol/);
     assert.match(text, /list_todos/);
@@ -34,15 +33,14 @@ test('desktop handoff refuses incomplete paths and copies only the complete inst
 
 test('actual runtime paths round-trip through JSON without shell quoting, including Windows and Markdown punctuation', () => {
   for (const context of [sample, {
-    nodePath: 'C:\\Program Files\\nodejs\\node.exe',
-    serverPath: 'C:\\Users\\Example\\Project Space\\mcp\\server.mjs',
+    executablePath: 'C:\\Program Files\\Float Todo\\mcp\\bin\\win-x64\\float-todo-mcp.exe',
     dataDirectory: '\\\\server\\share\\FloatTodo',
   }, { ...sample, dataDirectory: '/example/odd "name"/```/FloatTodo' }]) {
     assert.deepEqual(connectionConfig(context).missing, []);
     const text = connectionGuide('en', context);
     const entry = parseExample(text);
-    assert.equal(entry.command, context.nodePath);
-    assert.deepEqual(entry.args, [context.serverPath]);
+    assert.equal(entry.command, context.executablePath);
+    assert.deepEqual(entry.args, []);
     assert.equal(entry.env.FLOAT_TODO_DIR, context.dataDirectory);
     assert.equal((text.match(/```/g) || []).length, 2);
   }
@@ -50,7 +48,7 @@ test('actual runtime paths round-trip through JSON without shell quoting, includ
 
 test('browser preview suppresses any desktop paths and explains its separate data', () => {
   const context = { ...sample, preview: true };
-  assert.equal(connectionConfig(context).missing.length, 3);
+  assert.equal(connectionConfig(context).missing.length, 2);
   for (const language of ['zh', 'en']) {
     const text = connectionGuide(language, context);
     assert.ok(!text.includes('/example/'));
@@ -61,8 +59,8 @@ test('browser preview suppresses any desktop paths and explains its separate dat
 
 test('relative paths, URLs and control characters cannot be presented as usable machine configuration', () => {
   for (const path of ['node', './server.mjs', '~/FloatTodo', 'C:relative', 'https://example.test/mcp', '/tmp/one\ntwo', '/tmp/one\0two']) {
-    const { missing } = connectionConfig({ nodePath: path, serverPath: path, dataDirectory: path });
-    assert.equal(missing.length, 3);
+    const { missing } = connectionConfig({ executablePath: path, dataDirectory: path });
+    assert.equal(missing.length, 2);
   }
   const guide = connectionGuide('en', sample);
   assert.match(guide, /reads only/);

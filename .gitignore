@@ -7,3 +7,5 @@ src-tauri/gen/
 src-tauri/resources/mcp/
 src-tauri/resources/.mcp-stage-*/
 src-tauri/resources/.mcp-previous/
+mcp/native/target/
+mcp/native/generated/

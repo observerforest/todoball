@@ -118,10 +118,17 @@ function parseReminder(raw, now) {
   return { at: null, rest: raw };
 }
 
-export function parse(raw, now = Date.now()) {
+/**
+ * Parse task text and an optional reminder, using a selected group or the first typed #tag.
+ * @param {string} raw Draft text; callers using selectedTag must first remove its displayed prefix.
+ * @param {number} [now=Date.now()] Reference timestamp for relative reminders.
+ * @param {string|null} [selectedTag=null] Complete group selected in the UI, including spaces; null uses typed-tag parsing.
+ * @returns {{tag: string, text: string, remindAt: number|null}} Task content with its group and reminder timestamp.
+ */
+export function parse(raw, now = Date.now(), selectedTag = null) {
   const { at, rest } = parseReminder(raw, now);
-  const m = rest.match(/(^|\s)#(\S+)/);
-  const tag = m ? m[2] : NO_TAG;
+  const m = selectedTag === null ? rest.match(/(^|\s)#(\S+)/) : null;
+  const tag = selectedTag ?? (m ? m[2] : NO_TAG);
   const text = (m ? rest.replace(m[0], " ") : rest).replace(/\s+/g, " ").trim();
   return { tag, text, remindAt: at };
 }
