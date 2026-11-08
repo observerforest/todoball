@@ -17,7 +17,7 @@ jobs:
             args: --target universal-apple-darwin
             mcpTarget: universal-apple-darwin
           - platform: windows-latest
-            args: ""
+            args: --bundles nsis
             mcpTarget: x86_64-pc-windows-msvc
     runs-on: ${{ matrix.platform }}
     steps:
