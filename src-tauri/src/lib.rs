@@ -1,5 +1,7 @@
 mod shell;
 mod storage;
+mod protocol;
+mod protocol_lock;
 mod language;
 mod shortcut;
 
@@ -95,6 +97,7 @@ pub fn run() {
             storage::storage_info,
             storage::read_text,
             storage::write_data,
+            protocol::write_protocol,
             storage::consume_inbox
         ])
         .setup(move |app| {

@@ -19,7 +19,7 @@ use tauri::{AppHandle, Emitter, Manager};
 pub const DATA_FILE: &str = "todos.json";
 pub const INBOX_FILE: &str = "inbox.txt";
 pub const VIEW_FILE: &str = "待办.txt";
-const WATCHED: [&str; 2] = [DATA_FILE, INBOX_FILE];
+const WATCHED: [&str; 3] = [DATA_FILE, INBOX_FILE, crate::protocol::FILE];
 
 pub struct Storage {
     pub dir: PathBuf,
@@ -75,7 +75,7 @@ impl Storage {
     }
 
     fn path(&self, name: &str) -> Result<PathBuf, String> {
-        if [DATA_FILE, INBOX_FILE, VIEW_FILE].contains(&name) {
+        if [DATA_FILE, INBOX_FILE, VIEW_FILE, crate::protocol::FILE].contains(&name) {
             Ok(self.dir.join(name))
         } else {
             Err(format!("unknown file {name}"))
@@ -126,6 +126,9 @@ pub fn read_text(storage: tauri::State<Storage>, name: String) -> Result<Option<
         Ok(s) => Ok(Some(s)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             request_download(&path);
+            if name == crate::protocol::FILE && path.with_file_name(".protocol.json.icloud").exists() {
+                return Err("protocol_not_ready".into());
+            }
             Ok(None)
         }
         Err(e) => Err(e.to_string()),
@@ -179,7 +182,7 @@ pub fn start_watcher(app: AppHandle) {
                 }
                 Err(_) => false,
             };
-            if changed && now.is_some() {
+            if changed && (now.is_some() || name == crate::protocol::FILE) {
                 let _ = app.emit("file-changed", name);
             }
         }

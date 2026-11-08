@@ -1,7 +1,7 @@
 /**
  * Switch between workspace pages with keyboard-accessible tab navigation.
  * @param {Record<string, () => void>} focusers Ordered page names and their focus callbacks.
- * @returns {{focus: () => void, show: (name: string) => void, prepareGhost: () => boolean}} Focus, programmatic navigation and a settings-to-tasks fallback before click-through mode.
+ * @returns {{focus: () => void, show: (name: string) => void, prepareGhost: () => boolean}} Focus, programmatic navigation and a tasks fallback from preferences or protocol before click-through mode.
  */
 export function createWorkspace(focusers) {
   const names = Object.keys(focusers);
@@ -34,7 +34,7 @@ export function createWorkspace(focusers) {
     focus,
     show: name => select(name),
     prepareGhost() {
-      if (page !== 'settings') return false;
+      if (!['settings', 'protocol'].includes(page)) return false;
       select('todo', false);
       return true;
     },

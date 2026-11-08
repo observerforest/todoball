@@ -1,0 +1,30 @@
+.protocol-page { padding: 14px 18px 18px; overflow-y: auto; gap: 8px; }
+.protocol-page > * { flex-shrink: 0; }
+.protocol-heading h2 { font-size: 14px; font-weight: 600; }
+.protocol-heading p, .protocol-help, .protocol-builtin > p { color: var(--muted); font-size: 11px; line-height: 1.6; }
+.protocol-heading p { margin-top: 5px; }
+.protocol-label { margin-top: 9px; font-size: 12px; font-weight: 600; }
+.protocol-page textarea { flex: none; width: 100%; min-height: 105px; resize: vertical; max-height: 260px; border: 1px solid var(--line); border-radius: 8px; padding: 9px; font: inherit; font-size: 12px; line-height: 1.6; color: var(--ink); background: var(--soft); user-select: text; -webkit-user-select: text; }
+.protocol-page textarea::placeholder { color: var(--muted); }
+.protocol-page textarea:focus-visible { outline: 1px solid var(--accent); }
+.protocol-page textarea:disabled { opacity: .65; }
+.protocol-count { margin-top: -3px; color: var(--muted); font-size: 10px; text-align: right; font-variant-numeric: tabular-nums; }
+.protocol-actions { display: flex; gap: 8px; }
+.protocol-page button { font-size: 11px; padding: 7px 9px; border-radius: 7px; background: var(--soft); }
+.protocol-actions button { flex: 1; min-width: 0; }
+.protocol-page button:hover:not(:disabled) { background: var(--line); }
+.protocol-page button:disabled { opacity: .45; cursor: default; }
+.protocol-page button:focus-visible, .protocol-builtin summary:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+.protocol-message { min-height: 16px; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.protocol-message.error { color: #c0583f; }
+.protocol-builtin { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 10px 0; }
+.protocol-builtin summary { cursor: pointer; font-size: 12px; font-weight: 500; }
+.protocol-builtin > p { margin-top: 8px; }
+.protocol-page pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 11px; line-height: 1.7; user-select: text; -webkit-user-select: text; }
+.protocol-builtin pre { margin-top: 10px; }
+.protocol-conflict { padding: 9px; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; font-size: 11px; }
+.protocol-conflict pre { max-height: 120px; overflow-y: auto; margin: 6px 0; }
+.protocol-conflict button { margin: 4px 4px 0 0; border: 1px solid var(--line); }
+.protocol-connection { margin-top: 3px; }
+.protocol-page [hidden] { display: none; }
+body.ghost .protocol-page { display: none; }

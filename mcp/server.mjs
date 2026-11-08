@@ -8,6 +8,7 @@ import path from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
+import { registerProtocolTools } from './protocol-tools.mjs';
 import {
   emptyData, normalize, merge, newItem, touch, visible, isActive,
   viewText, formatLocal, STATUSES,
@@ -88,7 +89,10 @@ function findItem(data, id) {
 }
 
 // ---- Server ----
-const server = new McpServer({ name: "float-todo", version: "0.2.0" });
+const server = new McpServer({ name: "float-todo", version: "0.3.0" }, {
+  instructions: 'Start by calling read_protocol for the Float Todo app instructions and the user’s current personal conventions. Use write_protocol only when the user asks to update those conventions, passing the revision from a fresh read. Then use list_todos for the current tasks and local time.',
+});
+registerProtocolTools(server, DIR);
 
 server.registerTool(
   "list_todos",

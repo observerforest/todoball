@@ -6,6 +6,8 @@ import { createWorkspace } from "./workspace.js";
 import { createTimers } from "./timer/controller.js";
 import { createShell } from "./shell/controller.js";
 import { createSchedule } from './schedule/controller.js';
+import { createProtocol } from './protocol/controller.js';
+import { parseProtocol } from './protocol/model.js';
 import { scheduleDay } from './schedule/model.js';
 import { createItemAction } from './todo/action-button.js';
 import { createReminderPicker } from './todo/reminder-picker.js';
@@ -26,9 +28,15 @@ const fakeFiles = {
     localStorage.setItem("file:todos.json", json);
     localStorage.setItem("file:待办.txt", view);
   },
+  write_protocol: ({ json, expectedRevision }) => {
+    const current = parseProtocol(localStorage.getItem('file:protocol.json'));
+    if (current.revision !== expectedRevision) throw new Error('protocol_conflict');
+    parseProtocol(json);
+    localStorage.setItem('file:protocol.json', json);
+  },
   consume_inbox: () => localStorage.removeItem("file:inbox.txt"),
 };
-const invoke = (cmd, args) =>
+const invoke = async (cmd, args) =>
   T ? T.core.invoke(cmd, args) : Promise.resolve(fakeFiles[cmd]?.(args));
 const listen = (ev, fn) => (T ? T.event.listen(ev, fn) : Promise.resolve());
 
@@ -101,7 +109,8 @@ async function importInbox() {
   }
 }
 
-listen("file-changed", (e) => (e.payload === "inbox.txt" ? importInbox() : reload()));
+listen("file-changed", (e) => e.payload === 'protocol.json' ? protocol.reload() : (e.payload === "inbox.txt" ? importInbox() : reload()));
+window.addEventListener('storage', event => { if (!T && event.key === 'file:protocol.json') protocol.reload(); });
 
 // ---- Elements ----
 const $ = (id) => document.getElementById(id);
@@ -138,7 +147,8 @@ const schedule = createSchedule({
   },
   onRemove(id) { change(id, { schedule: null }); },
 });
-const workspace = createWorkspace({ todo: () => input.focus(), schedule: () => schedule.focus(), timer: () => timers.focus(), settings: () => preferences.focus() });
+const protocol = createProtocol({ root: $('protocol-page'), invoke, preview: !T });
+const workspace = createWorkspace({ todo: () => input.focus(), schedule: () => schedule.focus(), timer: () => timers.focus(), protocol: () => protocol.focus(), settings: () => preferences.focus() });
 function editSchedule(id) { workspace.show('schedule'); schedule.edit(id); }
 
 function renderDate() {
@@ -357,6 +367,7 @@ function applyLanguage() {
   timers.refreshLanguage();
   preferences.refresh();
   schedule.refreshLanguage();
+  protocol.refreshLanguage();
   refreshShortcutHints();
   render(false);
   invoke("set_language", { language: getLanguage() }).catch(console.error);
@@ -409,6 +420,7 @@ async function start() {
   }
 
   render(false);
+  await protocol.reload();
   await importInbox();
 }
 start();

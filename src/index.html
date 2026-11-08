@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="timer/style.css" />
     <link rel="stylesheet" href="settings/style.css" />
     <link rel="stylesheet" href="schedule/style.css" />
+    <link rel="stylesheet" href="protocol/style.css" />
     <link rel="stylesheet" href="scrollbar.css" />
   </head>
   <body>
@@ -39,6 +40,7 @@
         <button id="todo-tab" type="button" role="tab" aria-selected="true" aria-controls="todo-page"><span data-i18n="list">清单</span></button>
         <button id="schedule-tab" type="button" role="tab" aria-selected="false" aria-controls="schedule-page"><span data-i18n="schedule">日程</span></button>
         <button id="timer-tab" type="button" role="tab" aria-selected="false" aria-controls="timer-page"><span data-i18n="timer">计时</span><span id="timer-dot" class="timer-dot" hidden></span></button>
+        <button id="protocol-tab" type="button" role="tab" aria-selected="false" aria-controls="protocol-page"><span data-i18n="protocol">协议</span></button>
         <button id="settings-tab" type="button" role="tab" aria-selected="false" aria-controls="settings-page"><span data-i18n="settings">设置</span></button>
       </nav>
       <section id="todo-page" class="workspace-page" role="tabpanel" aria-labelledby="todo-tab">
@@ -62,6 +64,7 @@
       <section id="timer-page" class="workspace-page timer-page" role="tabpanel" aria-labelledby="timer-tab" hidden></section>
       <section id="schedule-page" class="workspace-page schedule-page" role="tabpanel" aria-labelledby="schedule-tab" hidden></section>
       <section id="settings-page" class="workspace-page settings-page" role="tabpanel" aria-labelledby="settings-tab" hidden></section>
+      <section id="protocol-page" class="workspace-page protocol-page" role="tabpanel" aria-labelledby="protocol-tab" hidden></section>
 
       <div class="ghost-hint" id="ghost-hint"></div>
     </div>

@@ -1,7 +1,7 @@
 @import url('./task-select.css');
 
-.workspace-nav { display: flex; gap: 20px; padding: 2px 18px 0; border-bottom: 1px solid var(--line); }
-.workspace-nav button { position: relative; padding: 8px 1px; color: var(--muted); font-size: 12px; }
+.workspace-nav { display: flex; justify-content: space-between; gap: 8px; padding: 2px 18px 0; border-bottom: 1px solid var(--line); }
+.workspace-nav button { position: relative; flex: none; padding: 8px 1px; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .workspace-nav button[aria-selected="true"] { color: var(--ink); border-bottom: 2px solid var(--accent); font-weight: 600; }
 .workspace-nav .timer-dot { display: inline-block; width: 5px; height: 5px; margin: 0 0 2px 5px; border-radius: 50%; background: #7c957c; }
 .workspace-nav .timer-dot.finished { background: #c0583f; }

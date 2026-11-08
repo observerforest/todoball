@@ -27,6 +27,16 @@ jobs:
         with:
           targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
       - run: npm install
+      - name: Verify app behavior
+        run: npm test
+      - name: Install MCP test dependencies
+        run: npm ci --prefix mcp --ignore-scripts --no-audit --no-fund
+      - name: Verify MCP behavior
+        run: npm test --prefix mcp
+      - name: Compile native protocol lock tests
+        run: rustc --edition=2021 --test src-tauri/src/protocol_lock.rs -o protocol-lock-tests.exe
+      - name: Verify native protocol lock on this platform
+        run: ./protocol-lock-tests.exe
       - run: npx tauri build ${{ matrix.args }}
       - uses: actions/upload-artifact@v4
         with:

@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorkspace } from '../src/workspace.js';
 
-test('all four tabs support clicks, arrows, Home, End, programmatic scheduling and ghost fallback', () => {
-  const names = ['todo', 'schedule', 'timer', 'settings'];
+test('all five tabs support keyboard navigation, programmatic scheduling and ghost fallback', () => {
+  const names = ['todo', 'schedule', 'timer', 'protocol', 'settings'];
   let focused = '';
   const elements = {};
   for (const name of names) {
@@ -44,4 +44,10 @@ test('all four tabs support clicks, arrows, Home, End, programmatic scheduling a
   assert.equal(elements['schedule-page'].hidden, false);
   assert.equal(workspace.prepareGhost(), false);
   assert.equal(elements['schedule-page'].hidden, false);
+  workspace.show('protocol');
+  assert.equal(focused, 'protocol');
+  assert.equal(elements['protocol-page'].hidden, false);
+  assert.equal(workspace.prepareGhost(), true);
+  assert.equal(elements['todo-page'].hidden, false);
+  assert.equal(elements['protocol-page'].hidden, true);
 });

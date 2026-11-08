@@ -1,0 +1,58 @@
+import { MAX_NOTES_LENGTH, parseProtocol } from './model.js';
+
+/**
+ * Preserve local drafts while shared conventions load, save or change elsewhere.
+ * @param {{read: () => Promise<object>, save: (notes: string, revision: string|null) => Promise<object>}} repository Shared storage access.
+ * @returns {object} Observable editor state with load, edit, save and conflict resolution actions.
+ */
+export function createProtocolEditor(repository) {
+  let base = parseProtocol(null), draft = '', latest = null;
+  let loaded = false, loading = false, saving = false, message = '', generation = 0;
+  const listeners = new Set();
+  const snapshot = () => ({ base: { ...base }, draft, latest: latest && { ...latest }, loaded, loading, saving,
+    dirty: draft !== base.notes, message, valid: draft.length <= MAX_NOTES_LENGTH });
+  const emit = () => listeners.forEach(listener => listener(snapshot()));
+  async function load() {
+    if (saving) return false;
+    const token = ++generation;
+    loading = true; emit();
+    try {
+      const value = await repository.read();
+      if (token !== generation) return false;
+      if (loaded && draft !== base.notes && value.revision !== base.revision) {
+        latest = value; message = 'protocolConflict';
+      } else {
+        if (!loaded || draft === base.notes) draft = value.notes;
+        base = value; latest = null; message = draft === base.notes ? '' : 'protocolDirty';
+      }
+      loaded = true; return true;
+    } catch { if (token === generation) message = 'protocolLoadFailed'; return false; }
+    finally { if (token === generation) { loading = false; emit(); } }
+  }
+  return {
+    snapshot, load,
+    subscribe(listener) { listeners.add(listener); listener(snapshot()); return () => listeners.delete(listener); },
+    edit(notes) { if (!loaded || saving) return; draft = notes; message = latest ? 'protocolConflict' : 'protocolDirty'; emit(); },
+    async save() {
+      if (!loaded || loading || saving || latest || draft === base.notes) return false;
+      if (draft.length > MAX_NOTES_LENGTH) { message = 'protocolLimit'; emit(); return false; }
+      generation++; saving = true; message = 'protocolSaving'; emit();
+      try {
+        base = await repository.save(draft, base.revision);
+        draft = base.notes; message = 'protocolSaved'; return true;
+      } catch (error) {
+        message = String(error).includes('protocol_conflict') ? 'protocolConflict' : 'protocolSaveFailed';
+        if (message === 'protocolConflict') {
+          try { latest = await repository.read(); } catch { message = 'protocolLoadFailed'; }
+        }
+        return false;
+      } finally { saving = false; emit(); }
+    },
+    resolve(keepDraft) {
+      if (!latest || saving) return;
+      base = latest; latest = null;
+      if (!keepDraft) draft = base.notes;
+      message = draft === base.notes ? '' : 'protocolDirty'; emit();
+    },
+  };
+}
