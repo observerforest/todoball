@@ -17,6 +17,10 @@ export function acquireProtocolLock(directory = path.join(os.homedir(), '.float-
   try {
     fs.writeFileSync(path.join(candidate, owner), '');
     for (let attempt = 0; attempt < 2; attempt++) {
+      let existing;
+      try { existing = fs.lstatSync(directory); }
+      catch (error) { if (error.code !== 'ENOENT') throw error; }
+      if (existing && !existing.isDirectory()) throw new Error('protocol_busy');
       try {
         fs.renameSync(candidate, directory);
         return () => {

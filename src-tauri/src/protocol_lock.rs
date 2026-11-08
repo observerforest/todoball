@@ -60,6 +60,11 @@ pub fn acquire(home: &Path) -> Result<ProtocolLock, String> {
     let result = (|| {
         fs::write(candidate.join(&owner), "").map_err(|e| e.to_string())?;
         for _ in 0..2 {
+            match fs::symlink_metadata(&directory) {
+                Ok(metadata) if !metadata.file_type().is_dir() => return Err("protocol_busy".into()),
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.to_string()),
+                _ => {},
+            }
             match fs::rename(&candidate, &directory) {
                 Ok(()) => return Ok(ProtocolLock { directory: directory.clone(), owner: owner.clone() }),
                 Err(error) if !directory.exists() => return Err(error.to_string()),
@@ -115,6 +120,16 @@ mod tests {
         fs::create_dir(&directory).unwrap();
         drop(acquire(&home).unwrap());
         assert!(!directory.exists());
+        fs::remove_dir_all(home).unwrap();
+    }
+    #[test]
+    fn unexpected_file_at_lock_path_is_never_replaced() {
+        let home = home();
+        let directory = home.join(".float-todo/locks/protocol");
+        fs::create_dir_all(directory.parent().unwrap()).unwrap();
+        fs::write(&directory, "unexpected file").unwrap();
+        assert!(acquire(&home).is_err());
+        assert_eq!(fs::read_to_string(directory).unwrap(), "unexpected file");
         fs::remove_dir_all(home).unwrap();
     }
 }

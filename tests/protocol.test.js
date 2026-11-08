@@ -111,6 +111,7 @@ test('file writes check revisions under a shared lock, preserve unrelated files 
   assert.equal(fs.existsSync(lock), false);
   fs.writeFileSync(lock, 'busy');
   assert.throws(() => a.write('占用时写入', first.revision), /protocol_busy/);
+  assert.equal(fs.readFileSync(lock, 'utf8'), 'busy');
   fs.unlinkSync(lock);
   b.write('最新', first.revision);
   assert.equal(a.read().notes, '最新');
