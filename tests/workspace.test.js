@@ -5,6 +5,7 @@ import { createWorkspace } from '../src/workspace.js';
 test('all five tabs support keyboard navigation, programmatic scheduling and ghost fallback', () => {
   const names = ['todo', 'schedule', 'timer', 'protocol', 'settings'];
   let focused = '';
+  const shown = [];
   const elements = {};
   for (const name of names) {
     elements[`${name}-page`] = {};
@@ -16,7 +17,9 @@ test('all five tabs support keyboard navigation, programmatic scheduling and gho
     };
   }
   globalThis.document = { getElementById: id => elements[id] };
-  const workspace = createWorkspace(Object.fromEntries(names.map(name => [name, () => { focused = name; }])));
+  const workspace = createWorkspace(Object.fromEntries(names.map(name => [name, () => { focused = name; }])), {
+    onShow(name) { assert.equal(elements[`${name}-page`].hidden, false); shown.push(name); },
+  });
   const key = (name, key) => elements[`${name}-tab`].handlers.keydown({ key, preventDefault() {} });
   key('todo', 'ArrowLeft');
   assert.equal(focused, 'settings-tab');
@@ -39,6 +42,11 @@ test('all five tabs support keyboard navigation, programmatic scheduling and gho
   elements['timer-tab'].handlers.click();
   assert.equal(workspace.prepareGhost(), false);
   assert.equal(elements['timer-page'].hidden, false);
+  key('timer', 'ArrowLeft');
+  assert.equal(focused, 'schedule-tab');
+  key('schedule', 'ArrowRight');
+  assert.equal(focused, 'timer-tab');
+  assert.equal(shown.at(-1), 'timer');
   workspace.show('schedule');
   assert.equal(focused, 'schedule');
   assert.equal(elements['schedule-page'].hidden, false);

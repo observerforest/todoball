@@ -1,0 +1,19 @@
+.setting-phone { display: block; }
+.phone-settings > summary { font-size: 12px; font-weight: 500; cursor: pointer; padding: 3px 0; }
+.phone-settings button, .phone-settings a { display: inline-block; max-width: 100%; margin-top: 10px; padding: 8px 10px; border-radius: 9px; background: var(--soft); color: var(--ink); font-size: 11px; text-decoration: none; }
+.phone-settings button:hover, .phone-settings a:hover { background: var(--line); }
+.phone-settings button:disabled { opacity: .45; cursor: default; }
+.phone-settings :is(button, a, select, summary):focus-visible { outline: 1px solid var(--accent); outline-offset: 3px; }
+.phone-settings [hidden] { display: none !important; }
+.phone-settings label { display: block; font-size: 11px; margin: 12px 0 6px; }
+.phone-settings select { appearance: none; box-sizing: border-box; width: 100%; min-width: 0; padding: 8px 30px 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%238b8277' stroke-width='1.5'%3E%3Cpath d='m1 1 5 5 5-5'/%3E%3C/svg%3E") right 10px center / 12px 8px no-repeat; color: var(--ink); font: inherit; font-size: 11px; text-overflow: ellipsis; }
+.phone-settings option { background: var(--bg); color: var(--ink); }
+.phone-create { margin-top: 12px; font-size: 11px; color: var(--muted); }
+.phone-create summary { cursor: pointer; }
+.phone-source-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.phone-create select { margin-top: 8px; }
+.phone-buttons { display: flex; gap: 7px; flex-wrap: wrap; }
+.phone-boundary { padding-top: 8px; }
+.phone-capture { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.phone-settings .phone-error { color: #bd5b43; }
+.phone-settings .setting-help { overflow-wrap: anywhere; }

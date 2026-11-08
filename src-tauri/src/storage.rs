@@ -126,8 +126,8 @@ pub fn read_text(storage: tauri::State<Storage>, name: String) -> Result<Option<
         Ok(s) => Ok(Some(s)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             request_download(&path);
-            if name == crate::protocol::FILE && path.with_file_name(".protocol.json.icloud").exists() {
-                return Err("protocol_not_ready".into());
+            if path.with_file_name(format!(".{}.icloud", name)).exists() {
+                return Err("file_not_ready".into());
             }
             Ok(None)
         }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { initialTimers, changeClock, advanceTimers } from '../src/timer/model.js';
+import { initialTimers, changeClock, advanceTimers, acknowledgeCountdown } from '../src/timer/model.js';
 import { timerPresentation } from '../src/timer/presentation.js';
 
 const run = (state, kind, now = 1000) => changeClock(state, kind, 'start', now, 'countdown:ring');
@@ -60,6 +60,15 @@ test('a completed countdown shows a complete ring and zero', () => {
   assert.equal(display.label, '00:00');
   assert.equal(display.progress, 1);
   assert.equal(display.caption, '时间到');
+});
+test('viewed completion gives the ball back to task counts or the independent stopwatch', () => {
+  let state = acknowledgeCountdown(advanceTimers(run(initialTimers(), 'countdown'), 9000000));
+  assert.equal(timerPresentation(state, 9000000), null);
+  state = run(state, 'stopwatch', 9000000);
+  const display = timerPresentation(state, 9005000);
+  assert.equal(display.kind, 'stopwatch');
+  assert.equal(display.label, '00:05');
+  assert.equal(display.status, 'running');
 });
 test('long timers keep hours instead of silently wrapping minutes', () => {
   const state = run(initialTimers(), 'stopwatch');

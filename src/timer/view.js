@@ -1,5 +1,5 @@
 import { t, translatePage } from '../i18n/index.js';
-import { clockValue, formatClock } from './model.js';
+import { clockValue, formatClock, hasUnseenCountdown } from './model.js';
 import { createTaskSelect } from './task-select.js';
 import { isLinkableTask } from './task-link.js';
 
@@ -71,7 +71,7 @@ export function createTimerView(root) {
         controls.seconds.value = seconds % 60;
         durationKey = key;
       }
-      controls.finished.hidden = state.countdown.status !== 'finished' || kind === 'countdown';
+      controls.finished.hidden = !hasUnseenCountdown(state) || kind === 'countdown';
       setText(get('timer-note'), t({ idle: 'noteIdle', running: 'noteRunning', paused: 'notePaused', finished: 'noteFinished' }[clock.status]));
     },
     tasks(items, selected) {

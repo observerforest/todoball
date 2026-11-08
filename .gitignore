@@ -4,3 +4,6 @@ src-tauri/gen/
 .DS_Store
 
 .dev-data/
+src-tauri/resources/mcp/
+src-tauri/resources/.mcp-stage-*/
+src-tauri/resources/.mcp-previous/

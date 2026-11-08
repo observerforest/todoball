@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { initialTimers, restoreTimers, clockValue, changeClock, advanceTimers, formatClock, countdownReminder } from '../src/timer/model.js';
+import { initialTimers, restoreTimers, clockValue, changeClock, advanceTimers, formatClock, countdownReminder, acknowledgeCountdown, hasUnseenCountdown } from '../src/timer/model.js';
 
 const start = (state, kind, now = 1000, id = 'countdown:first') => changeClock(state, kind, 'start', now, id);
 test('stopwatch includes time spent hidden and excludes pauses', () => {
@@ -73,4 +73,39 @@ test('paused countdown survives reopening without counting the closed interval',
   state = changeClock(state, 'countdown', 'pause', 3000);
   const restored = restoreTimers(JSON.parse(JSON.stringify(state)));
   assert.equal(clockValue(restored, 'countdown', 9000000), state.countdown.remainingMs);
+});
+
+test('viewing a finished countdown clears only its unread cue and persists across restarts', () => {
+  let state = advanceTimers(start(start(initialTimers(), 'stopwatch'), 'countdown'), 9000000);
+  state.countdown.task = { id: 'one', text: '读书' };
+  const reminder = countdownReminder(state);
+  const stopwatch = state.stopwatch;
+  assert.equal(hasUnseenCountdown(state), true);
+  state = acknowledgeCountdown(state);
+  assert.equal(hasUnseenCountdown(state), false);
+  assert.equal(state.countdown.status, 'finished');
+  assert.equal(state.countdown.remainingMs, 0);
+  assert.equal(state.countdown.task.text, '读书');
+  assert.equal(state.stopwatch, stopwatch);
+  assert.deepEqual(countdownReminder(state), reminder);
+  assert.equal(hasUnseenCountdown(restoreTimers(JSON.parse(JSON.stringify(state)))), false);
+  assert.equal(acknowledgeCountdown(state), state);
+  // A late OS delivery receipt must not resurrect the cue.
+  assert.equal(hasUnseenCountdown({ ...state, countdown: { ...state.countdown, notified: true } }), false);
+});
+
+test('older finished states remain unread and a new run gets a fresh unread completion', () => {
+  const finished = advanceTimers(start(initialTimers(), 'countdown'), 9000000);
+  delete finished.countdown.acknowledged;
+  let state = restoreTimers(finished);
+  assert.equal(hasUnseenCountdown(state), true);
+  state = acknowledgeCountdown(state);
+  state = start(state, 'countdown', 9000000, 'countdown:next');
+  assert.equal(acknowledgeCountdown(state), state);
+  assert.equal(state.countdown.acknowledged, false);
+  state = advanceTimers(state, 18000000);
+  assert.equal(hasUnseenCountdown(state), true);
+  state = changeClock(acknowledgeCountdown(state), 'countdown', 'reset', 18000000);
+  assert.equal(state.countdown.acknowledged, false);
+  assert.equal(hasUnseenCountdown(state), false);
 });

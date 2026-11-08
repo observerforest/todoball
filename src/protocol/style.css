@@ -16,7 +16,7 @@
 .protocol-page button:disabled { opacity: .45; cursor: default; }
 .protocol-page button:focus-visible, .protocol-builtin summary:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
 .protocol-message { min-height: 16px; color: var(--muted); font-size: 11px; line-height: 1.5; }
-.protocol-message.error { color: #c0583f; }
+.protocol-message.error, .protocol-count.error { color: #c0583f; }
 .protocol-builtin { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 10px 0; }
 .protocol-builtin summary { cursor: pointer; font-size: 12px; font-weight: 500; }
 .protocol-builtin > p { margin-top: 8px; }

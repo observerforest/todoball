@@ -1,15 +1,17 @@
 export const PROTOCOL_FILE = 'protocol.json';
-export const MAX_NOTES_LENGTH = 16000;
+export const MAX_NOTES_LENGTH = 8000;
+// Keep older saved text readable so users can shorten it without losing content.
+const LEGACY_NOTES_LENGTH = 16000;
 
 /**
- * Read personal conventions without treating invalid or unreadable data as empty.
+ * Read personal conventions, including older text over the current write limit.
  * @param {string|null} raw File contents; null means a missing file.
  * @returns {{version: number, notes: string, revision: string|null, updatedAt: number|null}} Valid persisted state or the initial empty state.
  */
 export function parseProtocol(raw) {
   if (raw === null) return { version: 1, notes: '', revision: null, updatedAt: null };
   const value = JSON.parse(raw);
-  if (value?.version !== 1 || typeof value.notes !== 'string' || value.notes.length > MAX_NOTES_LENGTH
+  if (value?.version !== 1 || typeof value.notes !== 'string' || value.notes.length > LEGACY_NOTES_LENGTH
     || typeof value.revision !== 'string' || !value.revision || value.revision.length > 128
     || !Number.isSafeInteger(value.updatedAt) || value.updatedAt < 0) throw new Error('invalid_protocol');
   return { version: 1, notes: value.notes, revision: value.revision, updatedAt: value.updatedAt };
@@ -23,5 +25,6 @@ export function parseProtocol(raw) {
  * @returns {{version: number, notes: string, revision: string, updatedAt: number}} Valid next state; throws if it exceeds the limit or is invalid.
  */
 export function nextProtocol(notes, now = Date.now(), revision = crypto.randomUUID()) {
+  if (typeof notes !== 'string' || notes.length > MAX_NOTES_LENGTH) throw new Error('invalid_protocol');
   return parseProtocol(JSON.stringify({ version: 1, notes, revision, updatedAt: now }));
 }

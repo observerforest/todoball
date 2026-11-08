@@ -4,6 +4,10 @@ mod protocol;
 mod protocol_lock;
 mod language;
 mod shortcut;
+mod apple_reminders;
+mod phone_shortcut;
+mod phone_captures;
+mod mcp_connection;
 
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -74,6 +78,7 @@ pub fn run() {
     tauri::Builder::default()
         .manage(shell::ShellState::default())
         .manage(Reminders::default())
+        .manage(apple_reminders::AppleRemindersState::default())
         .manage(shortcut::ShortcutStateData::default())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_positioner::init())
@@ -94,7 +99,18 @@ pub fn run() {
             shell::prepare_shell,
             shell::finish_shell,
             set_reminders,
+            apple_reminders::apple_reminders_status,
+            apple_reminders::apple_reminders_connect,
+            apple_reminders::apple_reminders_enable,
+            apple_reminders::apple_reminders_create_list,
+            apple_reminders::apple_reminders_pause,
+            apple_reminders::apple_reminders_sync,
+            phone_shortcut::prepare_phone_shortcut,
+            phone_shortcut::export_phone_shortcut,
+            phone_captures::read_phone_captures,
+            phone_captures::ack_phone_capture,
             storage::storage_info,
+            mcp_connection::mcp_connection_info,
             storage::read_text,
             storage::write_data,
             protocol::write_protocol,
@@ -103,6 +119,7 @@ pub fn run() {
         .setup(move |app| {
             app.manage(storage::Storage::init(app.handle()));
             storage::start_watcher(app.handle().clone());
+            phone_captures::start_watcher(app.handle().clone());
 
             // Mac: no Dock icon, live only in the menu bar.
             #[cfg(target_os = "macos")]

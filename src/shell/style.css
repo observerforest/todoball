@@ -30,7 +30,7 @@
 .shell[data-mode="collapsed"].due .bubble { box-shadow: inset 0 0 0 1px #c0583f; }
 .shell[data-busy] { will-change: width, height, top, left, border-radius; }
 header { touch-action: none; }
-body.preview { background: #e9e5df; }
+body.preview { background: #ededed; }
 .preview-window { position: fixed; }
 .preview-note {
   position: fixed;

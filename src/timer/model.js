@@ -10,7 +10,7 @@ const idleClock = () => ({ status: 'idle', elapsedMs: 0, startedAt: null, task: 
 export function initialTimers() {
   return { mode: 'stopwatch', stopwatch: idleClock(), countdown: {
     status: 'idle', durationMs: DEFAULT_DURATION, remainingMs: DEFAULT_DURATION,
-    deadline: null, runId: null, notified: false, task: null,
+    deadline: null, runId: null, notified: false, acknowledged: false, task: null,
   } };
 }
 const finite = (value) => typeof value === 'number' && Number.isFinite(value) && value >= 0;
@@ -39,7 +39,7 @@ export function restoreTimers(raw) {
     const validRun = typeof count.runId === 'string' && count.runId.startsWith('countdown:') && finite(count.deadline);
     if (count.status === 'running' && validRun) Object.assign(clock, { status: 'running', deadline: count.deadline, runId: count.runId });
     else if (count.status === 'paused' && finite(count.remainingMs) && count.remainingMs > 0 && count.remainingMs <= count.durationMs) Object.assign(clock, { status: 'paused', remainingMs: count.remainingMs });
-    else if (count.status === 'finished' && validRun) Object.assign(clock, { status: 'finished', remainingMs: 0, deadline: count.deadline, runId: count.runId, notified: !!count.notified });
+    else if (count.status === 'finished' && validRun) Object.assign(clock, { status: 'finished', remainingMs: 0, deadline: count.deadline, runId: count.runId, notified: !!count.notified, acknowledged: count.acknowledged === true });
   }
   return state;
 }
@@ -71,12 +71,12 @@ export function changeClock(state, kind, action, now, runId = '') {
   const clock = { ...next[kind] };
   if (action === 'reset') {
     if (kind === 'stopwatch') Object.assign(clock, idleClock(), { task: clock.task });
-    else Object.assign(clock, { status: 'idle', remainingMs: clock.durationMs, deadline: null, runId: null, notified: false });
+    else Object.assign(clock, { status: 'idle', remainingMs: clock.durationMs, deadline: null, runId: null, notified: false, acknowledged: false });
   } else if (action === 'start' && clock.status !== 'running') {
     if (kind === 'stopwatch') Object.assign(clock, { status: 'running', startedAt: now });
     else {
       const remaining = clock.status === 'paused' ? clock.remainingMs : clock.durationMs;
-      Object.assign(clock, { status: 'running', remainingMs: remaining, deadline: now + remaining, runId, notified: false });
+      Object.assign(clock, { status: 'running', remainingMs: remaining, deadline: now + remaining, runId, notified: false, acknowledged: false });
     }
   } else if (action === 'pause' && clock.status === 'running') {
     if (kind === 'stopwatch') Object.assign(clock, { status: 'paused', elapsedMs: clockValue(next, kind, now), startedAt: null });
@@ -94,6 +94,26 @@ export function changeClock(state, kind, action, now, runId = '') {
 export function advanceTimers(state, now) {
   if (state.countdown.status !== 'running' || state.countdown.deadline > now) return state;
   return { ...state, countdown: { ...state.countdown, status: 'finished', remainingMs: 0 } };
+}
+
+/**
+ * Keep the unread completion cue separate from the countdown's finished result.
+ * @param {object} state Current timer state, including states from older versions.
+ * @returns {boolean} Whether the finished countdown still needs to be viewed.
+ */
+export function hasUnseenCountdown(state) {
+  return state.countdown.status === 'finished' && state.countdown.acknowledged !== true;
+}
+
+/**
+ * Acknowledge a viewed result without resetting either clock or claiming OS delivery.
+ * @param {object} state Current timer state.
+ * @returns {object} State with the completion cue dismissed; unrelated state is preserved.
+ */
+export function acknowledgeCountdown(state) {
+  return hasUnseenCountdown(state)
+    ? { ...state, countdown: { ...state.countdown, acknowledged: true } }
+    : state;
 }
 
 /**

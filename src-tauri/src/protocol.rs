@@ -7,11 +7,14 @@ use tauri::Manager;
 use crate::storage::Storage;
 
 pub const FILE: &str = "protocol.json";
+const MAX_NOTES_LENGTH: usize = 8000;
+// Read legacy notes without truncation; only new writes use the lower limit.
+const LEGACY_NOTES_LENGTH: usize = 16000;
 
-fn validate(raw: &str) -> Result<serde_json::Value, String> {
+fn validate(raw: &str, max_notes_length: usize) -> Result<serde_json::Value, String> {
     let value: serde_json::Value = serde_json::from_str(raw).map_err(|_| "invalid_protocol")?;
     let valid = value["version"].as_u64() == Some(1)
-        && value["notes"].as_str().is_some_and(|s| s.encode_utf16().count() <= 16000)
+        && value["notes"].as_str().is_some_and(|s| s.encode_utf16().count() <= max_notes_length)
         && value["revision"].as_str().is_some_and(|s| !s.is_empty() && s.encode_utf16().count() <= 128)
         && value["updatedAt"].as_u64().is_some_and(|n| n <= 9_007_199_254_740_991);
     if !valid { return Err("invalid_protocol".into()); }
@@ -20,7 +23,7 @@ fn validate(raw: &str) -> Result<serde_json::Value, String> {
 
 fn read_revision(path: &Path) -> Result<Option<String>, String> {
     match fs::read_to_string(path) {
-        Ok(raw) => Ok(validate(&raw)?["revision"].as_str().map(str::to_owned)),
+        Ok(raw) => Ok(validate(&raw, LEGACY_NOTES_LENGTH)?["revision"].as_str().map(str::to_owned)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             if path.with_file_name(".protocol.json.icloud").exists() { return Err("protocol_not_ready".into()); }
             Ok(None)
@@ -33,7 +36,7 @@ fn read_revision(path: &Path) -> Result<Option<String>, String> {
 /// A local per-user lock is shared with MCP; it is not synced through iCloud.
 #[tauri::command]
 pub fn write_protocol(app: tauri::AppHandle, storage: tauri::State<Storage>, json: String, expected_revision: Option<String>) -> Result<(), String> {
-    let value = validate(&json)?;
+    let value = validate(&json, MAX_NOTES_LENGTH)?;
     let home = app.path().home_dir().map_err(|e| e.to_string())?;
     let _guard = crate::protocol_lock::acquire(&home)?;
     let path = storage.dir.join(FILE);
@@ -44,4 +47,20 @@ pub fn write_protocol(app: tauri::AppHandle, storage: tauri::State<Storage>, jso
     let result = fs::write(&temporary, json).and_then(|_| fs::rename(&temporary, &path));
     if result.is_err() { let _ = fs::remove_file(temporary); }
     result.map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_limit_preserves_legacy_reads_and_counts_utf16_like_the_editor() {
+        let raw = |notes: &str| serde_json::json!({ "version": 1, "notes": notes, "revision": "r1", "updatedAt": 1 }).to_string();
+        assert!(validate(&raw(&"a".repeat(8000)), MAX_NOTES_LENGTH).is_ok());
+        assert!(validate(&raw(&"a".repeat(8001)), MAX_NOTES_LENGTH).is_err());
+        assert!(validate(&raw(&"a".repeat(16000)), LEGACY_NOTES_LENGTH).is_ok());
+        assert!(validate(&raw(&"a".repeat(16001)), LEGACY_NOTES_LENGTH).is_err());
+        assert!(validate(&raw(&"😀".repeat(4000)), MAX_NOTES_LENGTH).is_ok());
+        assert!(validate(&raw(&"😀".repeat(4001)), MAX_NOTES_LENGTH).is_err());
+    }
 }

@@ -74,7 +74,7 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
         await ghostLayout.restore();
         const box = await adapter.prepare(target);
         const ball = small(box.x, box.y, box.width, box.height);
-        const panel = { left: '8px', top: '8px', width: `${box.width - 16}px`, height: `${box.height - 16}px`, borderRadius: '14px' };
+        const panel = { left: '8px', top: '8px', width: `${box.width - 16}px`, height: `${box.height - 16}px`, borderRadius: '24px' };
         const from = target ? ball : panel;
         const to = target ? panel : ball;
         card.style.width = `${box.width - 18}px`;

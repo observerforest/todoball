@@ -38,6 +38,8 @@ export function normalize(data) {
         notified: !!it.notified,
         deleted: !!it.deleted,
         schedule: normalizeSchedule(it.schedule),
+        ...(it.appleReminder === true ? { appleReminder: true } : {}),
+        ...(it.appleReminder === true && Number.isFinite(it.phoneReminderAt) ? { phoneReminderAt: it.phoneReminderAt } : {}),
       })),
   };
 }
@@ -59,6 +61,9 @@ export function newItem({ text, tag, remindAt, schedule }, now = Date.now()) {
 
 /** Change an item and bump its updatedAt so the change wins when merging. */
 export function touch(item, changes, now = Date.now()) {
+  if (Object.prototype.hasOwnProperty.call(changes, 'remindAt') || changes.deleted || ['done', 'cancelled'].includes(changes.status)) {
+    delete item.phoneReminderAt;
+  }
   Object.assign(item, changes);
   item.updatedAt = Math.max(now, (item.updatedAt || 0) + 1);
   return item;

@@ -34,7 +34,7 @@ export function registerProtocolTools(server, directory) {
     title: '更新个人协作约定',
     description: '仅在用户要求时更新个人约定，不改内置说明或待办。先 read_protocol，保留未涉及内容，再提交完整 personal_notes 和该次读取的 revision。空字符串清空约定；版本冲突需重读合并。',
     inputSchema: {
-      personal_notes: z.string().max(MAX_NOTES_LENGTH).describe('更新后的完整个人约定；不是追加内容。空字符串清空。'),
+      personal_notes: z.string().max(MAX_NOTES_LENGTH).describe('更新后的完整个人约定，最多 8000 字符；不是追加内容。空字符串清空。'),
       expected_revision: z.string().min(1).max(128).nullable().describe('read_protocol 返回的 revision；首次尚无文件时为 null，不能省略。'),
     },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },

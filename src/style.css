@@ -1,10 +1,10 @@
 :root {
-  --bg: rgba(246, 241, 233, 0.97);
+  --bg: #ffffff;
   --ink: #3b352e;
-  --muted: #9a9086;
-  --line: rgba(60, 50, 40, 0.1);
-  --soft: rgba(60, 50, 40, 0.06);
-  --item-hover-bg: #ebe6dd;
+  --muted: #696969;
+  --line: rgba(0, 0, 0, 0.12);
+  --soft: rgba(0, 0, 0, 0.04);
+  --item-hover-bg: #eeeeee;
   --accent: #6b5a48;
   --ghost-opacity: 0.35;
 }

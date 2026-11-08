@@ -33,6 +33,35 @@ test('complete protocols preserve personal text in either language and state act
   }
 });
 
+test('8000-character writes allow intact legacy reads and shortening, without silently truncating drafts', async () => {
+  assert.equal(MAX_NOTES_LENGTH, 8000);
+  assert.equal(nextProtocol('a'.repeat(8000)).notes.length, 8000);
+  assert.throws(() => nextProtocol('a'.repeat(8001)));
+  assert.equal(nextProtocol('😀'.repeat(4000)).notes.length, 8000);
+  assert.throws(() => nextProtocol('😀'.repeat(4001)));
+  const legacy = { version: 1, notes: '旧'.repeat(16000), revision: 'legacy', updatedAt: 1 };
+  assert.equal(parseProtocol(JSON.stringify(legacy)).notes, legacy.notes);
+  assert.throws(() => parseProtocol(JSON.stringify({ ...legacy, notes: 'a'.repeat(16001) })));
+  let stored = legacy, writes = 0;
+  const editor = createProtocolEditor({
+    read: async () => stored,
+    save: async (notes, revision) => {
+      assert.equal(revision, 'legacy'); writes++;
+      return stored = nextProtocol(notes);
+    },
+  });
+  await editor.load();
+  assert.equal(editor.snapshot().draft, legacy.notes);
+  assert.equal(editor.snapshot().valid, false);
+  editor.edit('a'.repeat(8001));
+  assert.equal(await editor.save(), false);
+  assert.equal(writes, 0);
+  assert.equal(editor.snapshot().draft.length, 8001);
+  editor.edit('a'.repeat(8000));
+  assert.equal(await editor.save(), true);
+  assert.equal(stored.notes.length, 8000);
+});
+
 function repository() {
   let value = parseProtocol(null);
   return {

@@ -1,5 +1,5 @@
 import { t } from '../i18n/index.js';
-import { clockValue, formatClock } from './model.js';
+import { clockValue, formatClock, hasUnseenCountdown } from './model.js';
 
 const STOPWATCH_RING_MS = 30 * 60_000;
 
@@ -16,7 +16,7 @@ export function timerPresentation(state, now) {
     kind = ['countdown', 'stopwatch'].find(name => state[name].status === status);
     if (kind) break;
   }
-  if (!kind && state.countdown.status === 'finished') kind = 'countdown';
+  if (!kind && hasUnseenCountdown(state)) kind = 'countdown';
   if (!kind) return null;
   const clock = state[kind];
   const value = clockValue(state, kind, now);

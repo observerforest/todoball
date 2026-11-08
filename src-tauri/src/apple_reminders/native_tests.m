@@ -1,0 +1,164 @@
+// The real reconciliation function runs against in-memory doubles here. No
+// EventKit store is constructed, permissions are not requested, and no user's
+// calendars or reminders are read or changed.
+#import <Foundation/Foundation.h>
+#import <EventKit/EventKit.h>
+#include <assert.h>
+
+@interface FTFakeSource : NSObject
+@property EKSourceType sourceType;
+@property BOOL isDelegate;
+@end
+@implementation FTFakeSource
+@end
+
+@interface FTFakeCalendar : NSObject
+@property BOOL allowsContentModifications;
+@property EKEntityMask allowedEntityTypes;
+@property(strong) FTFakeSource *source;
+@end
+@implementation FTFakeCalendar
+@end
+
+@interface FTFakeReminder : NSObject
+@property(strong) NSString *title;
+@property(strong) NSURL *URL;
+@property(strong) NSString *notes;
+@property(getter=isCompleted) BOOL completed;
+@property(strong) NSDateComponents *startDateComponents;
+@property(strong) NSDateComponents *dueDateComponents;
+@property(strong) NSArray *alarms;
+@property(strong) FTFakeCalendar *calendar;
+@end
+@implementation FTFakeReminder
+@end
+
+@interface FTFakeStore : NSObject
+@property(strong) FTFakeCalendar *calendar;
+@property(strong) NSMutableArray<FTFakeReminder *> *reminders;
+@property NSUInteger saves;
+@property NSUInteger removals;
+@property BOOL failSave;
+@end
+@implementation FTFakeStore
+- (id)calendarWithIdentifier:(NSString *)identifier { return [identifier isEqual:@"test-list"] ? self.calendar : nil; }
+- (NSPredicate *)predicateForRemindersInCalendars:(NSArray *)calendars { (void)calendars; return [NSPredicate predicateWithValue:YES]; }
+- (id)fetchRemindersMatchingPredicate:(NSPredicate *)predicate completion:(void (^)(NSArray *))completion {
+    (void)predicate; completion([self.reminders copy]); return @"synthetic-fetch";
+}
+- (BOOL)saveReminder:(FTFakeReminder *)reminder commit:(BOOL)commit error:(NSError **)error {
+    (void)commit; (void)error; if (self.failSave) return NO;
+    self.saves++; if (![self.reminders containsObject:reminder]) [self.reminders addObject:reminder]; return YES;
+}
+- (BOOL)removeReminder:(FTFakeReminder *)reminder commit:(BOOL)commit error:(NSError **)error {
+    (void)commit; (void)error; if (self.failSave) return NO;
+    self.removals++; [self.reminders removeObject:reminder]; return YES;
+}
+@end
+
+#define FT_NEW_REMINDER(store) ((EKReminder *)[[FTFakeReminder alloc] init])
+#include "native.m"
+
+static FTFakeStore *FTTestStore(void) {
+    FTFakeStore *store = [[FTFakeStore alloc] init];
+    store.reminders = [NSMutableArray array]; store.calendar = [[FTFakeCalendar alloc] init];
+    store.calendar.allowsContentModifications = YES; store.calendar.allowedEntityTypes = EKEntityMaskReminder;
+    store.calendar.source = [[FTFakeSource alloc] init]; store.calendar.source.sourceType = EKSourceTypeCalDAV;
+    return store;
+}
+
+static NSDictionary *FTTestItem(NSString *identifier, NSNumber *at) {
+    return @{@"id":identifier,@"text":@"Synthetic reminder",@"remindAt":at ?: NSNull.null,
+        @"status":@"todo",@"deleted":@NO,@"appleReminder":@NO};
+}
+
+static NSString *FTSignature(NSDictionary *item) {
+    return [[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:item options:NSJSONWritingSortedKeys error:nil] encoding:NSUTF8StringEncoding];
+}
+
+static NSDictionary *FTRun(FTFakeStore *store, NSDictionary *item, NSString *previous, BOOL managed) {
+    return FTSync((EKEventStore *)store, @{@"calendarId":@"test-list",@"entries":@[@{
+        @"item":item,@"signature":FTSignature(item),@"previousSignature":previous ?: NSNull.null,@"previouslyManaged":@(managed)}]});
+}
+
+int main(void) {
+    @autoreleasepool {
+        NSNumber *future = @((NSDate.date.timeIntervalSince1970 + 3600) * 1000);
+        NSNumber *later = @(future.doubleValue + 3600000);
+        NSDictionary *item = FTTestItem(@"synthetic-id", future);
+        FTFakeStore *store = FTTestStore();
+        NSDictionary *first = FTRun(store, item, nil, NO);
+        assert(store.reminders.count == 1 && store.saves == 1);
+        assert([first[@"managedReminders"] count] == 1);
+        assert([store.reminders[0].URL.absoluteString isEqual:@"floattodo://task/synthetic-id"]);
+
+        FTRun(store, item, FTSignature(item), YES);
+        assert(store.saves == 1); // A periodic pass neither rearms nor duplicates.
+        FTRun(store, item, nil, NO);
+        assert(store.reminders.count == 1); // A lost cache still locates the stable URL.
+
+        NSMutableDictionary *changed = [item mutableCopy]; changed[@"remindAt"] = later;
+        FTRun(store, changed, FTSignature(item), YES);
+        assert(store.reminders.count == 1 && FTHasMatchingAlarm((EKReminder *)store.reminders[0], later));
+        NSMutableDictionary *cleared = [changed mutableCopy]; cleared[@"remindAt"] = NSNull.null;
+        NSDictionary *clearResult = FTRun(store, cleared, FTSignature(changed), YES);
+        assert(store.reminders[0].alarms.count == 0 && store.reminders[0].dueDateComponents == nil);
+        assert([clearResult[@"managedReminders"] count] == 0);
+
+        NSMutableDictionary *done = [changed mutableCopy]; done[@"status"] = @"done";
+        FTRun(store, done, FTSignature(cleared), NO);
+        assert(store.reminders[0].completed && store.reminders[0].alarms.count == 0);
+        FTRun(store, changed, FTSignature(done), NO);
+        assert(!store.reminders[0].completed && store.reminders[0].alarms.count == 1);
+
+        store.reminders[0].completed = YES; NSUInteger before = store.saves;
+        FTRun(store, changed, FTSignature(changed), YES);
+        assert(store.reminders[0].completed && store.saves == before); // Phone completion untouched.
+
+        FTFakeReminder *unrelated = [[FTFakeReminder alloc] init]; unrelated.title = @"Synthetic reminder";
+        [store.reminders addObject:unrelated];
+        NSMutableDictionary *deleted = [changed mutableCopy]; deleted[@"deleted"] = @YES;
+        FTRun(store, deleted, FTSignature(changed), YES);
+        assert(store.reminders.count == 1 && store.reminders[0] == unrelated && store.removals == 1);
+
+        NSMutableDictionary *phone = [item mutableCopy]; phone[@"appleReminder"] = @YES;
+        NSDictionary *waiting = FTRun(store, phone, nil, NO);
+        assert([waiting[@"pendingIds"] count] == 1 && store.reminders.count == 1);
+        phone[@"status"] = @"done";
+        waiting = FTRun(store, phone, nil, NO);
+        assert([waiting[@"pendingIds"] count] == 1); // Completion waits for delayed phone delivery.
+        FTFakeReminder *delivered = [[FTFakeReminder alloc] init]; delivered.notes = @"floattodo://task/synthetic-id";
+        [store.reminders addObject:delivered];
+        FTRun(store, phone, nil, NO);
+        assert(delivered.completed && delivered.alarms.count == 0 && delivered.URL != nil);
+
+        FTFakeReminder *duplicate = [[FTFakeReminder alloc] init]; duplicate.URL = delivered.URL;
+        [store.reminders addObject:duplicate]; before = store.saves;
+        NSDictionary *conflict = FTRun(store, phone, nil, NO);
+        assert([conflict[@"errors"] count] == 1 && store.saves == before);
+
+        FTFakeStore *failing = FTTestStore(); failing.failSave = YES;
+        NSDictionary *failed = FTRun(failing, item, nil, NO);
+        assert([failed[@"applied"] count] == 0 && [failed[@"managedReminders"] count] == 0);
+        assert([failed[@"errors"] count] == 1);
+
+        NSDictionary *past = FTTestItem(@"past", @1);
+        FTFakeStore *pastStore = FTTestStore();
+        FTRun(pastStore, past, nil, NO);
+        assert(pastStore.reminders.count == 0); // An old task is never newly armed.
+        NSDictionary *owned = FTRun(pastStore, past, FTSignature(past), YES);
+        assert([owned[@"managedReminders"] count] == 1); // Already-delivered ownership stays stable.
+        NSMutableDictionary *pastPhone = [past mutableCopy]; pastPhone[@"appleReminder"] = @YES;
+        FTFakeReminder *alreadyFired = [[FTFakeReminder alloc] init];
+        alreadyFired.URL = [NSURL URLWithString:FTItemURL(@"past")];
+        alreadyFired.alarms = @[[EKAlarm alarmWithAbsoluteDate:[NSDate dateWithTimeIntervalSince1970:0.001]]];
+        [pastStore.reminders addObject:alreadyFired];
+        NSDictionary *firstAfterDue = FTRun(pastStore, pastPhone, nil, NO);
+        assert([firstAfterDue[@"managedReminders"] count] == 1 && alreadyFired.alarms.count == 0);
+        NSDictionary *afterDueAgain = FTRun(pastStore, pastPhone, FTSignature(pastPhone), YES);
+        assert([afterDueAgain[@"managedReminders"] count] == 1);
+        assert([FTItemURL(@"a/b #?") isEqual:@"floattodo://task/a%2Fb%20%23%3F"]);
+        puts("Apple Reminders reconciliation: synthetic create, update, clear, complete, restore, delete, dedup, delayed phone, failure and delivered-alarm checks passed.");
+    }
+    return 0;
+}

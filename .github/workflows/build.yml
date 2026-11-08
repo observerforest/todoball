@@ -15,29 +15,57 @@ jobs:
         include:
           - platform: macos-latest
             args: --target universal-apple-darwin
+            mcpTarget: universal-apple-darwin
           - platform: windows-latest
             args: ""
+            mcpTarget: x86_64-pc-windows-msvc
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
-      - run: npm install
+      - run: npm ci
       - name: Verify app behavior
         run: npm test
       - name: Install MCP test dependencies
         run: npm ci --prefix mcp --ignore-scripts --no-audit --no-fund
       - name: Verify MCP behavior
         run: npm test --prefix mcp
-      - name: Compile native protocol lock tests
-        run: rustc --edition=2021 --test src-tauri/src/protocol_lock.rs -o protocol-lock-tests.exe
-      - name: Verify native protocol lock on this platform
-        run: ./protocol-lock-tests.exe
+      - name: Prepare bundled MCP and pinned Node runtimes
+        run: npm run prepare:mcp -- --target ${{ matrix.mcpTarget }}
+      - name: Verify MCP without system Node or project dependencies
+        run: npm run test:mcp-bundle
+      - name: Verify shortcut definitions
+        run: python -m unittest discover -s scripts/shortcuts -p 'test_*.py'
+      - name: Verify native storage and mirror models
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
+      - name: Verify Apple reminder reconciliation without personal data
+        if: runner.os == 'macOS'
+        run: bash scripts/test-apple-reminders.sh
       - run: npx tauri build ${{ matrix.args }}
+      - name: Verify MCP inside the Mac app
+        if: runner.os == 'macOS'
+        run: npm run test:mcp-bundle -- --resources "src-tauri/target/universal-apple-darwin/release/bundle/macos/Float Todo.app/Contents/Resources/mcp"
+      - name: Verify MCP extracted from the Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem src-tauri/target/release/bundle/nsis/*.exe | Select-Object -First 1
+          if (!$installer) { throw "Windows installer is missing" }
+          $inspection = Join-Path $env:RUNNER_TEMP "float-todo-installer-check"
+          & 7z x $installer.FullName "-o$inspection" -y
+          if ($LASTEXITCODE -ne 0) { throw "Could not inspect Windows installer" }
+          $manifest = Get-ChildItem $inspection -Recurse -Filter manifest.json | Where-Object { $_.Directory.Name -eq "mcp" } | Select-Object -First 1
+          if (!$manifest) { throw "Installer does not contain bundled MCP" }
+          npm run test:mcp-bundle -- --resources $manifest.Directory.FullName
+          if ($LASTEXITCODE -ne 0) { throw "Installed MCP smoke test failed" }
       - uses: actions/upload-artifact@v4
         with:
           name: float-todo-${{ matrix.platform }}

@@ -1,10 +1,12 @@
 import { scheduleMessages } from '../schedule/messages.js';
 import { protocolMessages } from '../protocol/messages.js';
+import { phoneMessages } from '../phone/messages.js';
 
 export const messages = {
   zh: {
     ...scheduleMessages.zh,
     ...protocolMessages.zh,
+    ...phoneMessages.zh,
     languageTitle: 'Switch to English',
     settings: '设置', hoverExpand: '悬停自动展开', hoverExpandHelp: '鼠标移到悬浮球上时展开卡片',
     languageSetting: '界面语言', languageHelp: '点击切换中文 / English',
@@ -51,6 +53,7 @@ export const messages = {
   en: {
     ...scheduleMessages.en,
     ...protocolMessages.en,
+    ...phoneMessages.en,
     languageTitle: '切换为中文',
     settings: 'Settings', hoverExpand: 'Expand on hover', hoverExpandHelp: 'Open the card when the pointer rests on the bubble',
     languageSetting: 'Language', languageHelp: 'Click to switch 中文 / English',

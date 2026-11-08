@@ -1,4 +1,4 @@
-.task-select { --task-select-bg: #f6f1e9; --task-select-ink: #3b352e; position: relative; width: 100%; min-width: 0; flex: none; }
+.task-select { --task-select-bg: #ffffff; --task-select-ink: #3b352e; position: relative; width: 100%; min-width: 0; flex: none; }
 @media (prefers-color-scheme: dark) {
   .task-select { --task-select-bg: #262320; --task-select-ink: #ece6dd; }
 }

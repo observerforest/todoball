@@ -7,14 +7,17 @@ import { createTimers } from "./timer/controller.js";
 import { createShell } from "./shell/controller.js";
 import { createSchedule } from './schedule/controller.js';
 import { createProtocol } from './protocol/controller.js';
-import { parseProtocol } from './protocol/model.js';
+import { MAX_NOTES_LENGTH, parseProtocol } from './protocol/model.js';
 import { scheduleDay } from './schedule/model.js';
 import { createItemAction } from './todo/action-button.js';
 import { createReminderPicker } from './todo/reminder-picker.js';
 import { formatReminderTime } from './todo/reminder-time.js';
 import { defaultReminderTime } from './todo/reminder-default.js';
+import { prepareInbox, remainingInbox } from './phone/inbox.js';
+import { createPhoneSync } from './phone/sync.js';
+import { createCaptureImporter } from './phone/importer.js';
 import {
-  emptyData, normalize, merge, newItem, touch, parse, parseInbox, NO_TAG,
+  emptyData, normalize, merge, newItem, touch, parse, NO_TAG,
   visible, isActive, groupByTag, formatWhen, viewText,
 } from "./core.js";
 
@@ -31,10 +34,11 @@ const fakeFiles = {
   write_protocol: ({ json, expectedRevision }) => {
     const current = parseProtocol(localStorage.getItem('file:protocol.json'));
     if (current.revision !== expectedRevision) throw new Error('protocol_conflict');
-    parseProtocol(json);
+    if (parseProtocol(json).notes.length > MAX_NOTES_LENGTH) throw new Error('invalid_protocol');
     localStorage.setItem('file:protocol.json', json);
   },
-  consume_inbox: () => localStorage.removeItem("file:inbox.txt"),
+  consume_inbox: ({ processed }) => localStorage.setItem('file:inbox.txt', remainingInbox(localStorage.getItem('file:inbox.txt') || '', processed)),
+  read_phone_captures: () => [],
 };
 const invoke = async (cmd, args) =>
   T ? T.core.invoke(cmd, args) : Promise.resolve(fakeFiles[cmd]?.(args));
@@ -73,13 +77,17 @@ async function readDisk() {
 // so changes made meanwhile by the MCP server or another computer are kept.
 let writing = Promise.resolve();
 function persist() {
-  writing = writing.then(async () => {
-    data = merge(await readDisk(), data);
+  writing = writing.catch(() => {}).then(async () => {
+    const disk = await readDisk();
+    if (!disk) throw new Error('Task data is not ready to merge');
+    data = merge(disk, data);
     await invoke("write_data", { json: JSON.stringify(data, null, 1), view: viewText(data) });
     dataLoaded = true;
     timers.updateTasks(data.items, true);
     schedule.updateItems(data.items);
-  }).catch((e) => console.error("save failed", e));
+    phoneSync.setDataReady(true);
+    void phoneSync.sync();
+  });
   return writing;
 }
 
@@ -90,6 +98,8 @@ async function reload() {
   data = merge(data, disk);
   dataLoaded = true;
   render(false);
+  phoneSync.setDataReady(true);
+  void phoneSync.sync();
 }
 
 // Lines added on the phone: turn them into items, then remove them from the inbox.
@@ -98,12 +108,20 @@ async function importInbox() {
   if (importing) return;
   importing = true;
   try {
-    const content = await invoke("read_text", { name: "inbox.txt" });
-    if (!content || !content.trim()) return;
-    for (const e of parseInbox(content)) data.items.push(newItem(e, e.createdAt));
-    await persist();
-    await invoke("consume_inbox", { processed: content });
-    render(false);
+    let previous = '';
+    for (let pass = 0; pass < 5; pass++) {
+      const content = await invoke("read_text", { name: "inbox.txt" });
+      if (!content || !content.trim() || content === previous) return;
+      previous = content;
+      const batch = prepareInbox(content, data.items);
+      if (!batch.processed) return;
+      data.items.push(...batch.items);
+      await persist();
+      await invoke("consume_inbox", { processed: batch.processed });
+      render(false);
+    }
+  } catch (error) {
+    console.error('Phone inbox is retained until it can be saved', error);
   } finally {
     importing = false;
   }
@@ -116,9 +134,11 @@ window.addEventListener('storage', event => { if (!T && event.key === 'file:prot
 const $ = (id) => document.getElementById(id);
 const list = $("list"), input = $("input"), pinBtn = $("pin"), ghostBtn = $("ghost");
 const shortcuts = createShortcuts({ invoke, listen });
+const phoneSync = createPhoneSync({ invoke, preview: !T });
 const shell = createShell({ isPinned: () => settings.pinned, isHoverEnabled: () => settings.hoverExpand === true, matchesShortcut: event => shortcuts.matches(event), onExpanded: () => workspace.focus() });
 const timers = createTimers({
   root: $("timer-page"),
+  isVisible: () => !document.hidden && !$("timer-page").hidden && $("shell").dataset.mode === 'expanded' && !document.body.classList.contains('ghost'),
   onChange: () => syncReminders(),
   onIndicator({ running, finished, display }) {
     $("timer-dot").hidden = !running && !finished;
@@ -129,7 +149,7 @@ const timers = createTimers({
 });
 const preferences = createSettings({
   root: $("settings-page"),
-  shortcuts, preview: !T,
+  shortcuts, preview: !T, phoneSync, invoke,
   isHoverEnabled: () => settings.hoverExpand === true,
   onHoverChange(enabled) { settings.hoverExpand = enabled; saveSettings(); },
   getOpacity: () => settings.ghostOpacity,
@@ -147,8 +167,18 @@ const schedule = createSchedule({
   },
   onRemove(id) { change(id, { schedule: null }); },
 });
-const protocol = createProtocol({ root: $('protocol-page'), invoke, preview: !T });
-const workspace = createWorkspace({ todo: () => input.focus(), schedule: () => schedule.focus(), timer: () => timers.focus(), protocol: () => protocol.focus(), settings: () => preferences.focus() });
+const protocol = createProtocol({
+  root: $('protocol-page'), invoke, preview: !T,
+});
+const workspace = createWorkspace(
+  { todo: () => input.focus(), schedule: () => schedule.focus(), timer: () => timers.focus(), protocol: () => protocol.focus(), settings: () => preferences.focus() },
+  { onShow: page => { if (page === 'timer') timers.show(); } },
+);
+const captures = createCaptureImporter({
+  invoke, items: () => data.items, append: items => data.items.push(...items), persist,
+  changed: () => render(false), report: issue => phoneSync.setCaptureIssue(issue),
+});
+listen('phone-captures-changed', () => { if (dataLoaded) void captures.request(); });
 function editSchedule(id) { workspace.show('schedule'); schedule.edit(id); }
 
 function renderDate() {
@@ -197,7 +227,7 @@ const ACTIONS = {
 function syncReminders() {
   if (!remindersReady) return;
   const list = visible(data)
-    .filter((it) => isActive(it) && it.remindAt && !it.notified)
+    .filter((it) => isActive(it) && it.remindAt && !it.notified && it.phoneReminderAt !== it.remindAt && !phoneSync.manages(it))
     .map((it) => ({ id: it.id, text: it.text, at: it.remindAt }));
   const countdown = timers.reminder();
   if (countdown) list.push(countdown);
@@ -207,6 +237,7 @@ function syncReminders() {
 const reminderListener = listen("reminder-fired", (e) => {
   if (!timers.handleReminder(e.payload)) change(e.payload, { notified: true });
 });
+phoneSync.subscribe(syncReminders);
 
 function picker(it) {
   return createReminderPicker({
@@ -234,7 +265,7 @@ function updateBall(items) {
 // ---- Rendering ----
 // save=false when only redrawing (e.g. after loading from disk).
 function render(save = true) {
-  if (save) persist();
+  if (save) persist().catch(error => console.error('Save failed', error));
   syncReminders();
 
   const items = visible(data);
@@ -358,6 +389,11 @@ document.addEventListener("keydown", (e) => {
 
 window.addEventListener("focus", () => { renderDate(); render(false); workspace.focus(); });
 setInterval(() => render(false), 60e3); // refresh "due" highlighting
+// A single coalesced request checks for delayed iCloud records while the app is open.
+setInterval(() => {
+  if (!dataLoaded) return;
+  void phoneSync.sync(); void captures.request(); void importInbox();
+}, 30e3);
 
 function applyLanguage() {
   document.documentElement.lang = getLanguage() === "en" ? "en" : "zh-CN";
@@ -391,7 +427,9 @@ async function start() {
   applyPin();
   applyOpacity();
   await shell.ready();
+  preferences.initialize();
   await shortcuts.initialize();
+  await phoneSync.initialize();
   await reminderListener;
   remindersReady = true;
   syncReminders();
@@ -409,7 +447,7 @@ async function start() {
   }
 
   const disk = await readDisk();
-  if (disk) { data = disk; dataLoaded = true; }
+  if (disk) { data = disk; dataLoaded = true; phoneSync.setDataReady(true); }
 
   // One-time move of items saved by v0.1 (inside the app) into the file.
   const legacy = loadLocal(LEGACY_KEY, null);
@@ -422,5 +460,7 @@ async function start() {
   render(false);
   await protocol.reload();
   await importInbox();
+  if (dataLoaded) await captures.request();
+  if (dataLoaded) void phoneSync.sync();
 }
 start();
