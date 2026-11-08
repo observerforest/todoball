@@ -1,0 +1,32 @@
+{
+  "cliVersion": "2.12.4",
+  "archive": {
+    "repository": "tauri-apps/binary-releases",
+    "assetId": 623832696,
+    "name": "nsis-3.13.zip",
+    "directory": "nsis-3.13",
+    "sha256": "ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8"
+  },
+  "plugin": {
+    "repository": "tauri-apps/nsis-tauri-utils",
+    "assetId": 345882097,
+    "name": "nsis_tauri_utils.dll",
+    "sha256": "5ba143b5db4a87d32d6e7802e033330aae56cbceabe0d1e3ba41948385ad4709"
+  },
+  "nsisExecutableSha1": "6d45d4e8ccf18fe1fdac9164058f356102a2ecf2",
+  "requiredFiles": [
+    "makensis.exe",
+    "Bin/makensis.exe",
+    "Stubs/lzma-x86-unicode",
+    "Stubs/lzma_solid-x86-unicode",
+    "Plugins/x86-unicode/additional/nsis_tauri_utils.dll",
+    "Include/MUI2.nsh",
+    "Include/FileFunc.nsh",
+    "Include/x64.nsh",
+    "Include/nsDialogs.nsh",
+    "Include/WinMessages.nsh",
+    "Include/Win/COM.nsh",
+    "Include/Win/Propkey.nsh",
+    "Include/Win/RestartManager.nsh"
+  ]
+}

@@ -32,6 +32,11 @@ jobs:
         with:
           targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
       - run: npm ci
+      - name: Prepare verified Windows installer tools
+        if: runner.os == 'Windows'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/windows/prepare-bundler.mjs --cache-dir "$env:LOCALAPPDATA\tauri"
       - name: Verify app behavior
         run: npm test
       - name: Install MCP test dependencies
