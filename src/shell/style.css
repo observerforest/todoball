@@ -13,7 +13,7 @@
   max-width: calc(100% - 12px);
   max-height: calc(100% - 12px);
 }
-.shell[data-mode="collapsed"].due { border-color: #c0583f; }
+.shell[data-mode="collapsed"].due:not(.just-saved) { border-color: #c0583f; }
 .shell .card { visibility: hidden; opacity: 0; }
 .bubble {
   position: absolute;
@@ -30,7 +30,7 @@
 }
 .bubble:hover { background: var(--soft); }
 .bubble:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
-.shell[data-mode="collapsed"].due .bubble { box-shadow: inset 0 0 0 1px #c0583f; }
+.shell[data-mode="collapsed"].due:not(.just-saved) .bubble { box-shadow: inset 0 0 0 1px #c0583f; }
 .shell[data-busy] { will-change: width, height, top, left, border-radius; }
 header { touch-action: none; }
 body.preview { background: var(--preview-bg); }
