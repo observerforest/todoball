@@ -15,28 +15,41 @@ import { createAutoCollect } from './auto-collect.js';
  */
 export function createProtocol({ root, invoke, preview }) {
   root.innerHTML = `
-    <div class="protocol-heading"><h2 data-i18n="protocolTitle"></h2><p data-i18n="protocolIntro"></p></div>
-    <p id="protocol-connection-status" class="protocol-help" role="status" aria-live="polite"></p>
-    <button type="button" id="protocol-copy" data-i18n="protocolCopy" disabled></button>
-    <button type="button" id="protocol-mcp-retry" data-i18n="protocolRetry" hidden></button>
-    <p id="protocol-copy-message" class="protocol-message" role="status" aria-live="polite" hidden></p>
-    <textarea id="protocol-copy-text" rows="6" data-i18n-label="protocolCopyText" readonly hidden></textarea>
-    <div id="protocol-auto-collect-setting"></div>
-    <label class="protocol-label" for="protocol-notes" data-i18n="protocolNotes"></label>
-    <p class="protocol-help" id="protocol-notes-help" data-i18n="protocolNotesHelp"></p>
-    <textarea id="protocol-notes" rows="5" aria-describedby="protocol-notes-help" data-i18n-placeholder="protocolPlaceholder" spellcheck="false" disabled></textarea>
-    <div class="protocol-count" id="protocol-count"></div>
+    <p class="protocol-intro protocol-help" data-i18n="protocolIntro"></p>
+    <section class="preference-group protocol-connection" aria-labelledby="protocol-connection-label">
+      <div class="setting-row">
+        <div class="setting-copy">
+          <h3 id="protocol-connection-label" class="setting-title" data-i18n="protocolConnection"></h3>
+          <p id="protocol-connection-status" class="setting-help" role="status" aria-live="polite"></p>
+        </div>
+        <button type="button" id="protocol-copy" class="protocol-primary" data-i18n="protocolCopy" disabled></button>
+      </div>
+      <div class="protocol-connection-feedback">
+        <button type="button" id="protocol-mcp-retry" data-i18n="protocolRetry" hidden></button>
+        <p id="protocol-copy-message" class="protocol-message" role="status" aria-live="polite" hidden></p>
+        <textarea id="protocol-copy-text" rows="6" data-i18n-label="protocolCopyText" readonly hidden></textarea>
+      </div>
+    </section>
+    <div id="protocol-auto-collect-setting" class="preference-group"></div>
+    <div class="protocol-notes-heading">
+      <label class="protocol-label" for="protocol-notes" data-i18n="protocolNotes"></label>
+      <p class="protocol-help" id="protocol-notes-help" data-i18n="protocolNotesHelp"></p>
+    </div>
+    <div class="preference-group protocol-editor">
+      <textarea id="protocol-notes" rows="5" aria-describedby="protocol-notes-help protocol-count" data-i18n-placeholder="protocolPlaceholder" spellcheck="false" disabled></textarea>
+      <div class="protocol-editor-footer">
+        <div class="protocol-count" id="protocol-count"></div>
+        <button type="button" id="protocol-save" class="protocol-primary" data-i18n="protocolSave" disabled></button>
+      </div>
+    </div>
     <div id="protocol-conflict" class="protocol-conflict" hidden>
       <p data-i18n="protocolLatest"></p><pre id="protocol-latest"></pre>
       <button type="button" id="protocol-use-latest" data-i18n="protocolUseLatest"></button>
       <button type="button" id="protocol-keep-draft" data-i18n="protocolKeepDraft"></button>
     </div>
-    <div class="protocol-actions">
-      <button type="button" id="protocol-save" data-i18n="protocolSave" disabled></button>
-    </div>
     <p id="protocol-message" class="protocol-message" role="status" aria-live="polite"></p>
     <button type="button" id="protocol-retry" data-i18n="protocolRetry" hidden></button>
-    <details class="protocol-builtin"><summary data-i18n="protocolBuiltin"></summary><pre id="protocol-builtin-text"></pre></details>
+    <details class="preference-group protocol-builtin"><summary data-i18n="protocolBuiltin"></summary><pre id="protocol-builtin-text"></pre></details>
     <p id="protocol-storage-help" class="protocol-help" data-i18n="protocolStorage"></p>
   `;
   const find = id => root.querySelector(`#protocol-${id}`);
