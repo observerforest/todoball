@@ -2,7 +2,7 @@
 
 Draft prepared: 2026-11-10
 
-Pre-release draft: the website is still being built. Website logs, feedback retention and service configuration remain to be confirmed. This is not an effective global compliance statement.
+Pre-release draft: the website is still being built. Website logs and service configuration remain to be confirmed. This is not an effective global compliance statement.
 
 Find your storage location, keep your own copies and understand disconnecting or deleting data.
 
@@ -28,6 +28,8 @@ Uninstalling the app does not mean all local and cloud data has been erased. Con
 ## Requests to the developer
 
 Contact lyra.opensource@tideprobe.com with the type of request, such as access to or deletion of feedback you sent, and enough information to locate it. The developer can handle only data actually received and controlled, cannot remotely access your local tasks, and cannot directly erase all copies independently held by Apple, email providers or AI clients.
+
+Feedback emails, including attachments, are retained for 6 months after the corresponding issue is resolved, then deleted. You can request earlier deletion at any time.
 
 For requests subject to the GDPR, a response is normally due within one month, with extensions explained where legally permitted for complex requests. Other requests follow applicable local deadlines and procedures. Identity checks should be proportionate to the request; identity documents are not requested by default.
 

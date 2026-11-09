@@ -2,13 +2,13 @@
 
 Draft prepared: 2026-11-10
 
-Pre-release draft: the website is still being built. Website logs, feedback retention and service configuration remain to be confirmed. This is not an effective global compliance statement.
+Pre-release draft: the website is still being built. Website logs and service configuration remain to be confirmed. This is not an effective global compliance statement.
 
 How the desktop app handles data, distinguishing the developer from sync services and the Agent you choose.
 
 ## Who maintains TodoBall
 
-TodoBall is maintained by observerforest, an individual developer based in Shanghai, China, not a company. Contact lyra.opensource@tideprobe.com for privacy questions and data rights requests.
+TodoBall is maintained by observerforest, an individual developer, not a company. Contact lyra.opensource@tideprobe.com for privacy questions and data rights requests.
 
 ## The information you record
 
@@ -34,13 +34,15 @@ Your client may send tool results to its AI provider. Review that client’s dat
 
 ## Contacting the developer and visiting the website
 
-Email you send to lyra.opensource@tideprobe.com gives the developer and email service providers your message, sender address and any attachments for handling your request. Include only information needed to explain the issue. The in-app feedback template does not automatically attach tasks, personal conventions, file paths or screenshots.
+Email you send to lyra.opensource@tideprobe.com gives the developer and email service providers your message, sender address and any attachments for handling your request. Include only information needed to explain the issue. The in-app feedback template does not automatically attach tasks, personal conventions, file paths or screenshots. Feedback emails, including attachments, are retained for 6 months after the corresponding issue is resolved, then deleted. You can request earlier deletion at any time.
 
-Cloudflare is planned for the website. This repository has no connected website feedback form, usage analytics or automatic crash reporting. Actual website logging, providers, processing locations and feedback retention must be confirmed before the website opens publicly. Absence of an analytics plug-in does not establish absence of access logs.
+Cloudflare is planned for the website. This repository has no connected website feedback form, usage analytics or automatic crash reporting. Actual website logging, providers and processing locations must be confirmed before the website opens publicly. Absence of an analytics plug-in does not establish absence of access logs.
 
 ## Retention and deletion
 
 Records remain in your data directory until you change, delete or clear them. Task deletion initially creates a deletion marker for synchronization. The current merge logic prunes deleted records older than 30 days on subsequent runs; it does not guarantee scheduled erasure on day 30. Local timer state, reminder caches and third-party backups may retain copies. Uninstalling the app does not necessarily delete all copies.
+
+Feedback emails, including attachments, are retained for 6 months after the corresponding issue is resolved, then deleted. You can request earlier deletion at any time.
 
 There is currently no single action that erases all local and cloud data. See “Data and your rights” for backup, copy management, disconnecting integrations and requesting deletion of feedback received by the developer.
 

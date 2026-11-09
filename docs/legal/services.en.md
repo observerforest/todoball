@@ -2,7 +2,7 @@
 
 Draft prepared: 2026-11-10
 
-Pre-release draft: the website is still being built. Website logs, feedback retention and service configuration remain to be confirmed. This is not an effective global compliance statement.
+Pre-release draft: the website is still being built. Website logs and service configuration remain to be confirmed. This is not an effective global compliance statement.
 
 External services are distinguished by how they are connected. Open-source dependency licenses are listed separately.
 
@@ -28,7 +28,7 @@ The repository remains private before publication. Download availability depends
 
 ## Contact email and email providers
 
-When you send feedback, the sending and receiving email providers process addresses, message content and attachments. The contact address is lyra.opensource@tideprobe.com. Its domain alone does not identify the underlying provider. The receiving provider, processing region and feedback retention must be checked before publication.
+When you send feedback, the sending and receiving email providers process addresses, message content and attachments. The contact address is lyra.opensource@tideprobe.com. Incoming email is handled by Alibaba Cloud Enterprise Mail; the sending provider depends on the email service you use. Alibaba Cloud Legal Statement and Privacy Policy: https://terms.aliyun.com/legal-agreement/terms/suit_bu1_ali_cloud/suit_bu1_ali_cloud202107091605_49213.html.
 
 ## Cloudflare (planned)
 

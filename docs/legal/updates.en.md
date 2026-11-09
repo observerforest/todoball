@@ -2,7 +2,7 @@
 
 Draft prepared: 2026-11-10
 
-Pre-release draft: the website is still being built. Website logs, feedback retention and service configuration remain to be confirmed. This is not an effective global compliance statement.
+Pre-release draft: the website is still being built. Website logs and service configuration remain to be confirmed. This is not an effective global compliance statement.
 
 Updates are downloaded and installed manually. There is no background update check, download or automatic installation.
 
