@@ -5,9 +5,12 @@ import { helpMessages } from '../help/messages.js';
 import { notificationMessages } from '../notifications/messages.js';
 import { navigationMessages } from '../navigation/messages.js';
 
+import { interactionMessages } from '../todo/interaction-messages.js';
+
 export const messages = {
   zh: {
     ...navigationMessages.zh,
+    ...interactionMessages.zh,
     ...scheduleMessages.zh,
     ...protocolMessages.zh,
     ...phoneMessages.zh,
@@ -67,6 +70,7 @@ export const messages = {
   },
   en: {
     ...navigationMessages.en,
+    ...interactionMessages.en,
     ...scheduleMessages.en,
     ...protocolMessages.en,
     ...phoneMessages.en,

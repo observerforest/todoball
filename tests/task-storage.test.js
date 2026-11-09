@@ -72,6 +72,45 @@ test('conflicts are bounded, failed saves stay pending and can be flushed after 
   assert.equal(f.repository.hasPending(), false);
 });
 
+test('undo patches the latest item and preserves concurrent text, schedule and receipt edits', async () => {
+  const original = { ...item('undo'), status: 'pending', appleReminder: true };
+  const f = fixture({ items: [original] });
+  let raced = false;
+  f.beforeWrite = async () => {
+    if (raced) return; raced = true;
+    f.raw = JSON.stringify({ items: [touch({ ...original }, {
+      text: 'Agent edited this', schedule: { start: 1000, end: 2000, color: 'rose' }, phoneReminderAt: 3000,
+    }, original.updatedAt + 10), item('other')] });
+  };
+  assert.equal(await f.repository.patchIf('undo', { status: 'pending', deleted: false }, { status: 'todo' }), true);
+  const saved = JSON.parse(f.raw).items;
+  assert.equal(saved.length, 2);
+  const undone = saved.find(item => item.id === 'undo');
+  assert.equal(undone.text, 'Agent edited this'); assert.equal(undone.status, 'todo');
+  assert.equal(undone.schedule.color, 'rose'); assert.equal(undone.phoneReminderAt, 3000);
+});
+
+test('undo refuses changed status or deletion instead of reviving another agent update', async () => {
+  const original = { ...item('undo'), status: 'pending' };
+  for (const edit of [{ status: 'done' }, { deleted: true }]) {
+    const f = fixture({ items: [original] });
+    f.beforeWrite = async () => { f.raw = JSON.stringify({ items: [touch({ ...original }, edit, original.updatedAt + 10)] }); };
+    assert.equal(await f.repository.patchIf('undo', { status: 'pending', deleted: false }, { status: 'todo' }), false);
+    assert.deepEqual(JSON.parse(f.raw).items[0].status, edit.status ?? 'pending');
+  }
+});
+
+test('undo waits for an in-flight save and does not restore discarded phone receipts', async () => {
+  const original = { ...item('undo'), appleReminder: true, phoneReminderAt: 1234 };
+  const f = fixture({ items: [original] });
+  touch(f.data.items[0], { deleted: true });
+  const saved = f.repository.save();
+  const undone = f.repository.patchIf('undo', { deleted: true, status: 'todo' }, { deleted: false });
+  await saved; assert.equal(await undone, true);
+  assert.equal(JSON.parse(f.raw).items[0].deleted, false);
+  assert.equal(JSON.parse(f.raw).items[0].phoneReminderAt, undefined);
+});
+
 test('partial files are never treated as empty or overwritten; a missing file is a valid empty snapshot', async () => {
   for (const raw of ['', '{"items":', '{}', 'null']) {
     const f = fixture(); f.raw = raw; f.data.items.push(item('local'));

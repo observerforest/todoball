@@ -14,6 +14,8 @@ import { MAX_NOTES_LENGTH, parseProtocol } from './protocol/model.js';
 import { scheduleDay } from './schedule/model.js';
 import { createTodoRow } from './todo/row.js';
 import { createStatusMenu } from './todo/status-menu.js';
+import { createUndo } from './todo/undo.js';
+import { createCompletion } from './todo/completion.js';
 import { createGroupTitle } from './todo/group-title.js';
 import { parseGroupInput } from './todo/group-input.js';
 import { createReminderPicker } from './todo/reminder-picker.js';
@@ -230,11 +232,28 @@ function change(id, changes) {
   if (it) touch(it, changes);
   render();
 }
+const completion = createCompletion({ find, patch: (...args) => repository.patchIf(...args), render: () => render(false),
+  delay: () => window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 400 });
+const completing = completion.active;
+const undo = createUndo({ root: $('undo-toast'), undo: token => repository.patchIf(token.id, token.expected, token.changes) });
 const statusMenu = createStatusMenu({ root: $('status-context'), onSelect(status) { tab = status; render(false); } });
-const setStatus = (id, status) => change(id, { status });
-const remove = (id) => change(id, { deleted: true });
+function reversibleChange(id, changes, label) {
+  const item = find(id);
+  if (!item || item.deleted) return;
+  const previous = Object.fromEntries(Object.keys(changes).map(key => [key, item[key]]));
+  change(id, changes);
+  undo.offer({ id, expected: { status: item.status, deleted: item.deleted }, changes: previous }, t(label));
+}
+function setStatus(id, status) {
+  if (status === 'pending' || status === 'cancelled') {
+    reversibleChange(id, { status }, status === 'pending' ? 'undoPending' : 'undoCancelled'); return;
+  }
+  if (status === 'done') completion.complete(id);
+  else change(id, { status });
+}
+const remove = id => reversibleChange(id, { deleted: true }, 'undoDeleted');
 function taskAction(id, action) {
-  if (!dataLoaded) return;
+  if (!dataLoaded || completing.has(id)) return;
   if (action === 'schedule') editSchedule(id);
   else if (action === 'editReminder' || action === 'remind') { editing = id; reminderDraft = null; render(false); }
   else if (action === 'clearReminder') setReminder(id, null);
@@ -325,7 +344,7 @@ function render(save = true) {
     list.appendChild(createGroupTitle({ tag, input }));
 
     for (const it of group) {
-      list.append(createTodoRow({ item: it, onAction: taskAction }));
+      list.append(createTodoRow({ item: it, completing: completing.has(it.id), onAction: taskAction }));
       if (editing === it.id) list.appendChild(picker(it));
     }
   }

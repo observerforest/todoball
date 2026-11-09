@@ -1,4 +1,4 @@
-import { emptyData, normalize, merge, viewText } from '../core.js';
+import { emptyData, normalize, merge, viewText, touch } from '../core.js';
 
 /**
  * Read parsed tasks and the exact file version used by compare-and-swap.
@@ -18,7 +18,7 @@ export async function readTaskSnapshot(invoke) {
  * Serialize local saves and retry changed disk versions without losing in-flight edits.
  * Failed edits remain pending in memory only; callers must keep the app open for recovery.
  * @param {{invoke: Function, getData: Function, setData: Function, onSaved?: Function, onUnavailable?: Function, wait?: Function, attempts?: number}} options Data access, lifecycle callbacks and bounded retry controls.
- * @returns {{read: Function, save: Function, flush: Function, hasPending: Function}} save marks an edit; flush retries pending edits. Both reject on failure.
+ * @returns {{read: Function, save: Function, flush: Function, patchIf: Function, hasPending: Function}} patchIf applies a guarded field patch to the latest disk version, serialized with ordinary saves. Failed writes reject.
  */
 export function createTaskRepository({ invoke, getData, setData, onSaved = () => {}, onUnavailable = () => {},
   wait = ms => new Promise(resolve => setTimeout(resolve, ms)), attempts = 5 }) {
@@ -54,10 +54,34 @@ export function createTaskRepository({ invoke, getData, setData, onSaved = () =>
     queue = queue.catch(() => {}).then(commit);
     return queue;
   }
+  async function patch(id, expected, changes) {
+    await commit();
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      const snapshot = await readTaskSnapshot(invoke);
+      const candidate = merge(snapshot.data, getData());
+      const item = candidate.items.find(item => item.id === id);
+      if (!item || Object.entries(expected).some(([key, value]) => item[key] !== value)) {
+        setData(candidate); onSaved(); return false;
+      }
+      touch(item, changes);
+      try {
+        await invoke('write_data_if_unchanged', { json: JSON.stringify(candidate, null, 1), view: viewText(candidate), expected: snapshot.raw });
+      } catch (error) {
+        if (!['data_conflict', 'data_busy'].some(code => String(error).includes(code)) || attempt + 1 === attempts) throw error;
+        await wait(25 * (attempt + 1)); continue;
+      }
+      setData(merge(candidate, getData())); onSaved(); return true;
+    }
+    return false;
+  }
   return {
     read: () => readTaskSnapshot(invoke),
     save() { requested++; return flush(); },
     flush,
+    patchIf(id, expected, changes) {
+      const result = queue.catch(() => {}).then(() => patch(id, expected, changes));
+      queue = result; return result;
+    },
     hasPending: () => requested > saved,
   };
 }
