@@ -22,6 +22,18 @@ fn main() {
         println!("cargo:rerun-if-changed=src/notification_settings/native.h");
         println!("cargo:rerun-if-changed=src/notification_settings/service.h");
         println!("cargo:rerun-if-changed=src/notification_settings/completion.h");
+        cc::Build::new()
+            .files([
+                "src/desktop_notifications/native.m",
+                "src/desktop_notifications/service.m",
+                "src/desktop_notifications/delegate.m",
+            ])
+            .flag("-fobjc-arc")
+            .flag("-fblocks")
+            .compile("todoball_desktop_notifications");
+        println!("cargo:rerun-if-changed=src/desktop_notifications/native.h");
+        println!("cargo:rerun-if-changed=src/desktop_notifications/service.h");
+        println!("cargo:rerun-if-changed=src/desktop_notifications/delegate.h");
     }
     tauri_build::build()
 }

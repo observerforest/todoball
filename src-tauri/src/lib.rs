@@ -10,6 +10,7 @@ mod phone_captures;
 mod mcp_connection;
 mod help;
 mod notification_settings;
+mod desktop_notifications;
 
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -21,7 +22,6 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle, Emitter, Manager, WindowEvent,
 };
-use tauri_plugin_notification::NotificationExt;
 
 /// A pending reminder, sent over from the panel. `at` is a Unix time in milliseconds.
 #[derive(Deserialize, Clone)]
@@ -64,13 +64,10 @@ fn start_reminder_loop(app: AppHandle) {
             due
         };
         for r in due {
-            let _ = app
-                .notification()
-                .builder()
-                .title(app.state::<language::LanguageState>().reminder_title())
-                .body(&r.text)
-                .sound("default")
-                .show();
+            let _ = desktop_notifications::send(
+                &app, &format!("{}:{}", r.id, r.at),
+                app.state::<language::LanguageState>().reminder_title(), &r.text,
+            );
             let _ = app.emit("reminder-fired", r.id);
         }
     });
@@ -129,6 +126,9 @@ pub fn run() {
             storage::consume_inbox
         ])
         .setup(move |app| {
+            if let Err(error) = desktop_notifications::initialize(app.handle()) {
+                eprintln!("Desktop notifications unavailable: {error}");
+            }
             app.manage(storage::Storage::init(app.handle()));
             storage::start_watcher(app.handle().clone());
             phone_captures::start_watcher(app.handle().clone());
