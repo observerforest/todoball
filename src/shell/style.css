@@ -5,11 +5,11 @@
   background: var(--bg);
   color: var(--ink);
   border: 1px solid var(--line);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, .16);
+  /* Keep the shadow inside the smallest (6px) native window inset, even while morphing. */
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .16);
   overflow: hidden;
   isolation: isolate;
 }
-.shell[data-mode="expanded"] { box-shadow: 0 8px 24px rgba(0, 0, 0, .18); }
 .shell[data-mode="collapsed"].due { border-color: #c0583f; }
 .shell .card { visibility: hidden; opacity: 0; }
 .bubble {
@@ -31,7 +31,8 @@
 .shell[data-busy] { will-change: width, height, top, left, border-radius; }
 header { touch-action: none; }
 body.preview { background: var(--preview-bg); }
-.preview-window { position: fixed; }
+/* Match native viewport clipping so the preview exposes overflow at window edges. */
+.preview-window { position: fixed; overflow: hidden; }
 .preview-note {
   position: fixed;
   left: 32px;
