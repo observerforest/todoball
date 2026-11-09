@@ -40,6 +40,12 @@ struct Entry {
 pub struct Queue {
     entries: BTreeMap<String, Entry>,
     generation: u64,
+    // One stopwatch is active at a time. Keep its accepted stop across pause
+    // cancellation until the frontend can persist the receipt. A new stop has a new ID.
+    accepted_stop: Option<Receipt>,
+    // A missing callback may still mean the OS showed it. Pause must not turn
+    // that uncertainty into a second send, nor into a fabricated success receipt.
+    uncertain_stop: Option<String>,
 }
 
 impl Queue {
@@ -70,7 +76,10 @@ impl Queue {
     pub fn due(&mut self, now: i64) -> Vec<Attempt> {
         let mut due = Vec::new();
         for entry in self.entries.values_mut() {
-            if !entry.accepted && !entry.in_flight &&
+            let stop_accepted = self.accepted_stop.as_ref()
+                .is_some_and(|receipt| receipt.id == entry.reminder.id);
+            let stop_uncertain = self.uncertain_stop.as_ref().is_some_and(|id| id == &entry.reminder.id);
+            if !entry.accepted && !stop_accepted && !stop_uncertain && !entry.in_flight &&
                 entry.next_attempt.is_some_and(|at| at <= now) {
                 entry.in_flight = true;
                 entry.attempts += 1;
@@ -87,6 +96,14 @@ impl Queue {
     }
 
     pub fn complete(&mut self, attempt: &Attempt, outcome: Outcome, now: i64) {
+        // An already accepted stop must not be lost when pause/resume replaces
+        // its queue generation. Ordinary task/countdown cancellation is unchanged.
+        if attempt.reminder.id.starts_with("stop-point:") && matches!(outcome, Outcome::Accepted) {
+            self.accepted_stop = Some(Receipt { id: attempt.reminder.id.clone(), at: attempt.reminder.at });
+        }
+        if attempt.reminder.id.starts_with("stop-point:") && matches!(outcome, Outcome::Unknown) {
+            self.uncertain_stop = Some(attempt.reminder.id.clone());
+        }
         if !self.is_current(attempt) { return; }
         let entry = self.entries.get_mut(&attempt.reminder.id).unwrap();
         entry.in_flight = false;
@@ -105,11 +122,19 @@ impl Queue {
     /// Repeat the receipt until the frontend removes it from its pending list;
     /// a lost page event must not cause another system notification.
     pub fn receipts(&self) -> Vec<Receipt> {
-        self.entries.values().filter(|entry| entry.accepted)
-            .map(|entry| Receipt { id: entry.reminder.id.clone(), at: entry.reminder.at }).collect()
+        let mut receipts: Vec<_> = self.entries.values().filter(|entry| entry.accepted)
+            .map(|entry| Receipt { id: entry.reminder.id.clone(), at: entry.reminder.at }).collect();
+        if let Some(stop) = &self.accepted_stop {
+            if !receipts.iter().any(|receipt| receipt.id == stop.id) { receipts.push(stop.clone()); }
+        }
+        receipts
     }
 }
 
 #[cfg(test)]
 #[path = "queue_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "stop_point_tests.rs"]
+mod stop_point_tests;
