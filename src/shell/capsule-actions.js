@@ -12,7 +12,7 @@ export function createCapsuleActions({ host, onExtend, onEnd }) {
   const extend = document.createElement('button');
   extend.type = 'button'; extend.setAttribute('data-capsule-action', 'extend');
   extend.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-    <path d="M20 6a9 9 0 1 0 1 6M20 2v4h-4" />
+    <path d="M21 12A9 9 0 1 1 18.364 5.636L21 8M21 3v5h-5" />
     <text x="12" y="15.5" text-anchor="middle">15</text>
   </svg>`;
   const end = document.createElement('button');
