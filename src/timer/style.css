@@ -1,36 +1,69 @@
 @import url('./task-select.css');
 
-.workspace-nav { display: flex; justify-content: space-between; gap: 8px; padding: 2px 18px 0; border-bottom: 1px solid var(--line); }
-.workspace-nav button { position: relative; flex: none; padding: 8px 1px; color: var(--muted); font-size: 12px; white-space: nowrap; }
-.workspace-nav button[aria-selected="true"] { color: var(--ink); border-bottom: 2px solid var(--accent); font-weight: 600; }
-.workspace-nav .timer-dot { display: inline-block; width: 5px; height: 5px; margin: 0 0 2px 5px; border-radius: 50%; background: #7c957c; }
-.workspace-nav .timer-dot.finished { background: #c0583f; }
-.workspace-nav .timer-dot[hidden] { display: none; }
-.workspace-page { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-.workspace-page[hidden] { display: none; }
-.timer-page { padding: 14px 18px 10px; overflow-y: auto; scrollbar-width: thin; }
-.timer-modes { display: flex; gap: 4px; padding: 3px; border-radius: 9px; background: var(--soft); margin-bottom: 15px; }
-.timer-modes button { flex: 1; padding: 5px 8px; color: var(--muted); border-radius: 7px; font-size: 12px; }
-.timer-modes button[aria-pressed="true"] { background: var(--bg); color: var(--ink); box-shadow: 0 1px 3px #0001; }
-.timer-task-label { font-size: 11px; color: var(--muted); margin-bottom: 5px; }
-.timer-task-label .optional { opacity: .65; margin-left: 3px; }
-.timer-dial { text-align: center; padding: 21px 0 15px; }
-.timer-status { font-size: 11px; color: var(--muted); margin-bottom: 6px; letter-spacing: .1em; }
-.timer-display { display: block; font-variant-numeric: tabular-nums; font-size: 40px; font-weight: 400; letter-spacing: -.04em; line-height: 1.25; }
-.timer-context { color: var(--muted); font-size: 11px; margin-top: 9px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.timer-page[data-status="finished"] .timer-status, .timer-page[data-status="finished"] .timer-display { color: #c0583f; }
-.timer-duration { display: flex; justify-content: center; gap: 9px; padding: 0; border: 0; }
-.timer-duration[hidden] { display: none; }
-.timer-duration legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.timer-duration label { display: flex; gap: 4px; align-items: center; color: var(--muted); font-size: 11px; }
-.timer-duration input { width: 44px; padding: 5px 3px; text-align: center; font: inherit; font-variant-numeric: tabular-nums; color: var(--ink); border: 1px solid var(--line); border-radius: 7px; background: var(--soft); }
-.timer-duration input:disabled { opacity: .55; }
-.timer-error { min-height: 17px; font-size: 10px; color: #c0583f; margin: 5px 0; }
-.timer-actions { display: flex; justify-content: center; gap: 8px; }
-.timer-actions button { padding: 9px 16px; min-width: 90px; border-radius: 8px; font-size: 12px; }
-.timer-primary { background: var(--accent); color: var(--bg); }
-.timer-secondary { background: var(--soft); }
-.timer-actions button:disabled { opacity: .35; cursor: default; }
-.timer-note { color: var(--muted); text-align: center; font-size: 10px; margin-top: auto; padding-top: 14px; }
-.timer-finished { margin-top: 12px; padding: 7px; border-radius: 7px; background: var(--soft); color: #c0583f; font-size: 11px; }
-body.ghost .workspace-nav, body.ghost .timer-modes, body.ghost .timer-actions, body.ghost .timer-duration, body.ghost .timer-task-label, body.ghost #timer-task { display: none; }
+#timer-overlay {
+  --focus-color: #49dc83;
+  --focus-glow: #2cad79;
+  --ink: #f4f8f7;
+  --muted: #a8b7b4;
+  --line: #ffffff24;
+  --soft: #ffffff12;
+  --solid-bg: #172725;
+  --accent: var(--focus-color);
+  color: var(--ink);
+  background: radial-gradient(ellipse at 50% 42%, #16332e, #0b1517 76%);
+  overflow: hidden;
+  color-scheme: dark;
+}
+#timer-overlay[data-mode="countdown"] {
+  --focus-color: #72d3ff;
+  --focus-glow: #278bc7;
+  --solid-bg: #172430;
+  background: radial-gradient(ellipse at 50% 42%, #153047, #0b131d 76%);
+}
+#timer-overlay[data-status="finished"] { --focus-color: #f6ce71; --focus-glow: #d1a647; }
+#timer-overlay .overlay-heading { position: relative; z-index: 1; }
+#timer-overlay .overlay-heading h2 { color: var(--muted); font-size: 13px; letter-spacing: .12em; }
+#timer-overlay .overlay-heading button { color: #e8efed; font-size: 12px; }
+.timer-page { position: relative; isolation: isolate; align-items: center; gap: 12px; padding: 6px 22px 16px; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; }
+.timer-page > :not(.timer-glow) { position: relative; flex-shrink: 0; }
+.timer-glow { position: absolute; z-index: -1; pointer-events: none; width: 220px; height: 220px; left: calc(50% - 110px); top: 70px; border-radius: 50%; background: var(--focus-glow); filter: blur(55px); opacity: .15; }
+.timer-page[data-status="running"] .timer-glow { animation: timer-breathe 5s ease-in-out infinite; }
+.timer-modes { display: flex; padding: 3px; border-radius: 999px; background: #ffffff0d; }
+.timer-modes button { position: relative; padding: 6px 20px; border-radius: 999px; font-size: 12px; line-height: 18px; color: #aebdb9; }
+.timer-modes button[aria-pressed="true"] { color: #fff; background: #ffffff20; }
+.timer-mode-dot { position: absolute; right: 8px; top: calc(50% - 2px); width: 4px; height: 4px; border-radius: 50%; background: #49dc83; }
+.timer-mode-dot[hidden] { display: none; }
+.timer-dial { width: min(100%, 240px); aspect-ratio: 1; margin: 2px 0; }
+.timer-ring { width: 100%; height: 100%; overflow: visible; }
+.timer-ring circle { fill: none; stroke-width: 7; }
+.timer-ring-track { stroke: #ffffff13; }
+.timer-ring-progress { stroke: var(--focus-color); stroke-linecap: round; }
+.timer-dial-content { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 8px; padding: 22px; text-align: center; }
+.timer-display { display: block; color: var(--focus-color); font-size: 48px; line-height: 1.15; font-weight: 300; font-variant-numeric: tabular-nums; letter-spacing: -.04em; white-space: nowrap; }
+.timer-display[data-long="true"] { font-size: 35px; }
+.timer-status { min-height: 18px; color: var(--muted); font-size: 12px; line-height: 18px; }
+.timer-page[data-status="finished"] .timer-status { color: var(--focus-color); }
+.timer-duration { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 11px; color: var(--muted); }
+.timer-duration button { width: 28px; height: 28px; border-radius: 50%; background: #ffffff12; color: #e7eeec; font-size: 20px; line-height: 1; }
+.timer-presets { display: flex; justify-content: center; gap: 6px; width: 100%; margin-top: -8px; }
+.timer-presets button { padding: 5px 8px; border: 1px solid transparent; border-radius: 999px; background: #ffffff0b; color: #acbfca; font-size: 10px; white-space: nowrap; }
+.timer-presets button[aria-pressed="true"] { border-color: #72d3ff5c; color: var(--focus-color); }
+.timer-task-link { width: min(100%, 260px); }
+.timer-task-label { display: block; text-align: center; font-size: 10px; color: var(--muted); margin-bottom: 6px; }
+.timer-page .task-select-trigger { padding: 8px 13px; border-radius: 18px; border-color: transparent; background: #ffffff12; }
+.timer-page .task-select-options { max-height: 120px; }
+.timer-error { width: 100%; color: #ffb4a4; font-size: 10px; text-align: center; }
+.timer-error:empty { display: none; }
+.timer-actions { display: flex; align-items: center; justify-content: center; gap: 22px; margin-top: auto; padding-top: 8px; }
+.timer-actions button { border-radius: 50%; text-align: center; font-size: 12px; font-weight: 600; }
+.timer-primary { width: 66px; height: 66px; color: #101816; background: #f3f8f6; }
+.timer-page[data-status="running"] .timer-primary { background: #ffffff20; color: #fff; }
+.timer-secondary { width: 46px; height: 46px; color: #d1dcd8; background: #ffffff12; }
+.timer-page button:disabled { opacity: .3; cursor: default; }
+.timer-page button:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 3px; }
+.timer-note { color: var(--muted); text-align: center; font-size: 10px; }
+.timer-finished { padding: 6px 10px; border-radius: 8px; color: #f6ce71; background: #f6ce7112; font-size: 11px; }
+.timer-duration[hidden], .timer-presets[hidden], .timer-finished[hidden], .timer-status[hidden] { display: none; }
+body.ghost .timer-modes, body.ghost .timer-actions, body.ghost .timer-duration, body.ghost .timer-presets, body.ghost .timer-task-link { display: none; }
+@keyframes timer-breathe { 0%, 100% { opacity: .12; transform: scale(.94); } 50% { opacity: .28; transform: scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { .timer-page[data-status="running"] .timer-glow { animation: none; } }

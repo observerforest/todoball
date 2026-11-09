@@ -28,16 +28,27 @@ test('countdown gets both text and ring priority when both clocks run', () => {
   assert.equal(display.label, '00:30');
   assert.equal(display.progress, .5);
 });
-test('countdown progress includes elapsed time before a pause', () => {
+test('countdown ring preserves its remaining fraction while paused and drains after resume', () => {
   let state = run(initialTimers(), 'countdown');
   state = changeClock(state, 'countdown', 'pause', 301000);
   const paused = timerPresentation(state, 901000);
   assert.equal(paused.label, '20:00');
   assert.equal(paused.caption, '已暂停');
-  assert.ok(Math.abs(paused.progress - .2) < 1e-12);
+  assert.ok(Math.abs(paused.progress - .8) < 1e-12);
   assert.deepEqual(timerPresentation(state, 1801000), paused);
   state = run(state, 'countdown', 1801000);
-  assert.ok(timerPresentation(state, 2101000).progress > .39);
+  assert.ok(Math.abs(timerPresentation(state, 2101000).progress - .6) < 1e-12);
+});
+test('capsule task names follow the same running and paused priority as the clock', () => {
+  let state = initialTimers();
+  state.stopwatch.task = { id: 'watch', text: 'Write' };
+  state.countdown.task = { id: 'count', text: 'Read' };
+  state = run(run(state, 'stopwatch'), 'countdown');
+  assert.equal(timerPresentation(state, 2000).taskName, 'Read');
+  state = changeClock(state, 'countdown', 'pause', 2000);
+  assert.equal(timerPresentation(state, 3000).taskName, 'Write');
+  state.stopwatch.task = null;
+  assert.equal(timerPresentation(state, 3000).taskName, '');
 });
 test('running stopwatch takes over from paused or finished countdown', () => {
   let state = run(run(initialTimers(), 'stopwatch'), 'countdown');

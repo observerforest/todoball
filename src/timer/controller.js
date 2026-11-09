@@ -1,17 +1,20 @@
 import { getLanguage, t } from '../i18n/index.js';
 import { timerPresentation } from './presentation.js';
-import { initialTimers, restoreTimers, changeClock, advanceTimers, countdownReminder, acknowledgeCountdown, hasUnseenCountdown, MAX_DURATION } from './model.js';
+import { initialTimers, restoreTimers, changeClock, advanceTimers, countdownReminder, acknowledgeCountdown, hasUnseenCountdown } from './model.js';
 import { createTimerView } from './view.js';
 import { isLinkableTask, reconcileTaskLinks } from './task-link.js';
 
 const KEY = 'todoball.timers.v1';
+const KINDS = ['stopwatch', 'countdown'];
+const MIN_EDIT_DURATION = 5 * 60_000;
+const MAX_EDIT_DURATION = 180 * 60_000;
 
 /**
  * Connect independent clocks to local persistence, optional todos and the desktop scheduler.
- * @param {{root: HTMLElement, onChange: () => void, onIndicator: (state: {running: boolean, finished: boolean, display: object|null}) => void, isVisible: () => boolean}} options View host, actual page visibility and integration callbacks. Finished indicators represent unseen results.
- * @returns {object} Controls to refresh task choices, focus the page and deliver reminders.
+ * @param {{root: HTMLElement, onChange: () => void, onIndicator: (state: {running: boolean, finished: boolean, display: object|null}) => void, isVisible: () => boolean, onCollapse?: () => void}} options View host, actual page visibility and integration callbacks. Finished indicators represent unseen results; collapse is delegated to the shell.
+ * @returns {object} Task choices, reminder delivery, isolated snapshots and controls for either independent clock.
  */
-export function createTimers({ root, onChange, onIndicator, isVisible }) {
+export function createTimers({ root, onChange, onIndicator, isVisible, onCollapse = () => {} }) {
   let state = initialTimers();
   try { state = restoreTimers(JSON.parse(localStorage.getItem(KEY))); } catch {}
   state = advanceTimers(state, Date.now());
@@ -34,6 +37,7 @@ export function createTimers({ root, onChange, onIndicator, isVisible }) {
   }
   function changed() { save(); render(); onChange(); }
   function showMode(mode) {
+    if (!KINDS.includes(mode)) return;
     state = { ...state, mode };
     error = '';
     view.tasks(tasks, state[mode].task);
@@ -47,32 +51,45 @@ export function createTimers({ root, onChange, onIndicator, isVisible }) {
     state = { ...state, [state.mode]: { ...clock, task: item ? { id: item.id, text: item.text } : null } };
     changed();
   });
-  function readDuration() {
-    const inputs = [view.hours, view.minutes, view.seconds];
-    const values = inputs.map(input => Number(input.value));
-    if (inputs.some(input => input.value.trim() === '' || !input.checkValidity()) || values.some(value => !Number.isInteger(value))) {
-      error = 'durationError';
-      return false;
-    }
-    const durationMs = (values[0] * 3600 + values[1] * 60 + values[2]) * 1000;
-    if (durationMs < 1000 || durationMs > MAX_DURATION) { error = 'minimumDuration'; return false; }
+  function setDuration(requested) {
+    const clock = state.countdown;
+    if (state.mode !== 'countdown' || ['running', 'paused'].includes(clock.status) || !Number.isFinite(requested)) return;
+    // Bounds apply only to explicit edits. Restored durations remain untouched,
+    // including second-level values from the previous duration editor.
+    const durationMs = Math.max(MIN_EDIT_DURATION, Math.min(MAX_EDIT_DURATION, requested));
     state = { ...state, countdown: { ...state.countdown, durationMs, remainingMs: durationMs, status: 'idle', deadline: null, runId: null, notified: false, acknowledged: false } };
     error = '';
-    return true;
+    changed();
   }
-  view.toggle.addEventListener('click', () => {
-    const kind = state.mode;
+  view.less.addEventListener('click', () => setDuration(state.countdown.durationMs - MIN_EDIT_DURATION));
+  view.more.addEventListener('click', () => setDuration(state.countdown.durationMs + MIN_EDIT_DURATION));
+  view.presets.forEach(button => button.addEventListener('click', () => setDuration(Number(button.dataset.durationMinutes) * 60_000)));
+  /**
+   * Toggle one clock while preserving the other clock and any saved duration.
+   * @param {'stopwatch'|'countdown'} kind Target clock; defaults to the selected mode.
+   * @returns {void} Persists and publishes the updated clock.
+   */
+  function toggle(kind = state.mode) {
+    if (!KINDS.includes(kind)) return;
     const status = state[kind].status;
-    if (kind === 'countdown' && (status === 'idle' || status === 'finished') && !readDuration()) { render(); return; }
     error = '';
     state = changeClock(state, kind, status === 'running' ? 'pause' : 'start', Date.now(), `countdown:${crypto.randomUUID()}`);
     changed();
-  });
-  view.reset.addEventListener('click', () => {
-    state = changeClock(state, state.mode, 'reset', Date.now());
+  }
+  /**
+   * End one clock without clearing its associated task or changing the other clock.
+   * @param {'stopwatch'|'countdown'} kind Target clock; defaults to the selected mode.
+   * @returns {void} Persists and publishes the idle clock.
+   */
+  function reset(kind = state.mode) {
+    if (!KINDS.includes(kind)) return;
+    state = changeClock(state, kind, 'reset', Date.now());
     error = '';
     changed();
-  });
+  }
+  view.toggle.addEventListener('click', () => toggle());
+  view.reset.addEventListener('click', () => reset());
+  view.collapse.addEventListener('click', onCollapse);
   view.finished.addEventListener('click', () => showMode('countdown'));
   function tick() {
     if (state.stopwatch.status !== 'running' && state.countdown.status !== 'running') {
@@ -97,6 +114,37 @@ export function createTimers({ root, onChange, onIndicator, isVisible }) {
   }
   return {
     show,
+    /** @returns {object} Detached timer state, safe for callers to inspect without mutating active clocks. */
+    snapshot() { return structuredClone(state); },
+    toggle,
+    reset,
+    /**
+     * Select either clock without pausing or resetting it.
+     * @param {'stopwatch'|'countdown'} kind Mode to display after the host opens the page.
+     * @returns {void} Updates the selected mode; only an actually visible result is acknowledged.
+     */
+    openMode(kind) { showMode(kind); },
+    /**
+     * Start a todo on an idle stopwatch, preserving any occupied stopwatch.
+     * @param {string} id Identifier of an undeleted todo in the loaded task list.
+     * @returns {{result: 'started'|'existing'|'busy'|'unavailable', kind: 'stopwatch', status: string, taskId: string|null}} Outcome and current stopwatch identity. Existing and busy clocks are opened without resuming or replacing them.
+     */
+    startTask(id) {
+      const item = tasks.find(item => item.id === id && isLinkableTask(item));
+      let result = 'unavailable';
+      if (item) {
+        const clock = state.stopwatch;
+        if (clock.status === 'running' || clock.status === 'paused') {
+          result = clock.task?.id === id ? 'existing' : 'busy';
+        } else {
+          state = { ...state, stopwatch: { ...clock, task: { id: item.id, text: item.text } } };
+          state = changeClock(state, 'stopwatch', 'start', Date.now());
+          result = 'started';
+        }
+        showMode('stopwatch');
+      }
+      return { result, kind: 'stopwatch', status: state.stopwatch.status, taskId: state.stopwatch.task?.id || null };
+    },
     focus() { show(); view.toggle.focus(); },
     updateTasks(items, ready = true) {
       tasks = items;

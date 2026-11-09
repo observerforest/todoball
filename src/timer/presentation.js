@@ -1,14 +1,13 @@
 import { t } from '../i18n/index.js';
 import { clockValue, formatClock, hasUnseenCountdown } from './model.js';
-
-const STOPWATCH_RING_MS = 30 * 60_000;
+import { focusRingProgress } from './focus-ring.js';
 
 /**
  * Choose the clock shown on the collapsed ball, independently of the open timer tab.
  * Running clocks take precedence over paused clocks; countdown wins within each group.
  * @param {object} state Both clock states.
  * @param {number} now Current Unix milliseconds.
- * @returns {{kind: string, status: string, label: string, caption: string, description: string, progress: number}|null} Time text and clockwise progress, or null when idle.
+ * @returns {{kind: string, status: string, label: string, caption: string, taskName: string, description: string, progress: number}|null} Time text, optional task name and filled ring fraction, or null when idle.
  */
 export function timerPresentation(state, now) {
   let kind;
@@ -28,9 +27,8 @@ export function timerPresentation(state, now) {
     status: clock.status,
     label: fullTime.startsWith('00:') ? fullTime.slice(3) : fullTime,
     caption,
+    taskName: clock.task?.text || '',
     description: `${name} ${fullTime}${clock.status === 'paused' ? t('pausedSuffix') : clock.status === 'finished' ? t('finishedSuffix') : ''}`,
-    progress: kind === 'countdown'
-      ? Math.max(0, Math.min(1, 1 - value / clock.durationMs))
-      : (value % STOPWATCH_RING_MS) / STOPWATCH_RING_MS,
+    progress: focusRingProgress(state, kind, now),
   };
 }

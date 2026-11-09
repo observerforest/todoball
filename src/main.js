@@ -4,6 +4,7 @@ import { createShortcuts } from './shortcut/controller.js';
 import { formatShortcut } from './shortcut/model.js';
 import { createWorkspace } from "./workspace.js";
 import { navigationDate } from './navigation/date-label.js';
+import { createFocusNavigation } from './navigation/focus.js';
 import { createTimers } from "./timer/controller.js";
 import { createShell } from "./shell/controller.js";
 import { createWindowLayer } from './shell/window-layer.js';
@@ -121,9 +122,14 @@ const windowLayer = createWindowLayer({
   read: () => settings.alwaysOnTop === true,
   save(enabled) { settings.alwaysOnTop = enabled; saveSettings(); },
 });
-const shell = createShell({ isPinned: () => settings.pinned, isHoverEnabled: () => settings.hoverExpand === true, matchesShortcut: event => shortcuts.matches(event), onExpanded: () => workspace.focus() });
+let expandingTimerMode = null;
+const shell = createShell({ isPinned: () => settings.pinned, isHoverEnabled: () => settings.hoverExpand === true, matchesShortcut: event => shortcuts.matches(event), onTimerOpen: kind => { expandingTimerMode = kind; }, onExpanded: () => {
+  if (expandingTimerMode) { const kind = expandingTimerMode; expandingTimerMode = null; openTimer(kind); }
+  else workspace.focus();
+} });
 const timers = createTimers({
   root: $("timer-page"),
+  onCollapse: () => shell.collapse(),
   isVisible: () => !document.hidden && !$("timer-page").hidden && $("shell").dataset.mode === 'expanded' && !document.body.classList.contains('ghost'),
   onChange: () => syncReminders(),
   onIndicator({ running, finished, display }) {
@@ -133,6 +139,7 @@ const timers = createTimers({
     shell.updateTimer({ running, finished, display });
   },
 });
+const focusNavigation = createFocusNavigation({ timers, control: $('timer-toggle'), showPage: () => workspace.show('timer', false) });
 const preferences = createSettings({
   root: $("settings-page"),
   shortcuts, preview: !T, phoneSync, invoke, windowLayer, theme,
@@ -159,9 +166,11 @@ const protocol = createProtocol({
   root: $('protocol-page'), invoke, preview: !T,
 });
 const workspace = createWorkspace(
-  { todo: () => input.focus(), schedule: () => schedule.focus(), timer: () => timers.focus(), protocol: () => protocol.focus(), settings: () => preferences.focus() },
-  { onShow: page => { if (page === 'timer') timers.show(); queueMicrotask(renderDate); } },
+  { todo: () => input.focus(), schedule: () => schedule.focus(), timer: () => focusNavigation.focus(), protocol: () => protocol.focus(), settings: () => preferences.focus() },
+  { onShow: page => { if (page === 'timer') focusNavigation.onShow(); queueMicrotask(renderDate); } },
 );
+function openTimer(kind) { focusNavigation.open(kind); }
+$('focus-collapse').addEventListener('click', () => shell.collapse());
 const captures = createCaptureImporter({
   invoke, items: () => data.items, append: items => data.items.push(...items), persist,
   changed: () => render(false), report: issue => phoneSync.setCaptureIssue(issue),
