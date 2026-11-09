@@ -5,6 +5,7 @@ import { createPreview } from './preview.js';
 import { bindDrag } from './drag.js';
 import { createGhostLayout } from './ghost-layout.js';
 import { collapsedGeometry, collapsedSurface } from './geometry.js';
+import { createMinimizeControls } from './minimize-controls.js';
 
 const POSITION_KEY = 'todoball.ball.position';
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
@@ -12,7 +13,7 @@ const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
 /**
  * Own the ball/card lifecycle and serialize transitions, including rapid toggles.
  * @param {{isPinned: () => boolean, isHoverEnabled?: () => boolean, matchesShortcut?: (event: KeyboardEvent) => boolean, onExpanded: () => void, onTimerOpen?: (kind: string) => void}} options Local preferences, preview shortcut matcher, focus callback and optional timer-mode navigation.
- * @returns {{ready: () => Promise<void>, collapse: () => void, updateCount: (state: {done: number, count: number, due: boolean}) => void, updateTimer: (state: object) => void}} Shell controls for the todo UI.
+ * @returns {{ready: () => Promise<void>, collapse: () => void, minimize: () => void, updateCount: (state: {done: number, count: number, due: boolean}) => void, updateTimer: (state: object) => void}} Shell controls for the todo UI. Minimize preserves the current page and running timers.
  */
 export function createShell({ isPinned, isHoverEnabled = () => false, matchesShortcut = () => false, onExpanded, onTimerOpen = () => {} }) {
   const host = document.getElementById('shell');
@@ -20,7 +21,7 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
   const bubble = document.getElementById('bubble');
   const T = window.__TAURI__;
   const win = T?.window.getCurrentWindow();
-  const preview = !T && createPreview(host);
+  const preview = !T && createPreview(host, { onRestore: () => request(true) });
   const invoke = (command, args) => T.core.invoke(command, args);
   const adapter = preview || {
     async ready(geometry) {
@@ -31,6 +32,7 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
     prepare: (expanded, geometry) => invoke('plan_shell', { expanded, geometry }),
     begin: (expanded) => invoke('prepare_shell', { expanded }),
     fitGhost: (height) => invoke('fit_ghost', { height }),
+    setMinimized: minimized => invoke('set_minimized', { minimized }),
     async finish(expanded, geometry) {
       const position = await invoke('finish_shell', { expanded, geometry });
       if (!expanded) localStorage.setItem(POSITION_KEY, JSON.stringify(position));
@@ -39,6 +41,8 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
   const bubbleView = createBubble(bubble, host);
   let expanded = false;
   let desired = false;
+  let minimized = false;
+  let wantsMinimized = false;
   let running = false;
   let dragging = false;
   let ready = false;
@@ -47,10 +51,11 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
   let appliedGeometry = collapsedGeometry(null);
   const desiredGeometry = () => collapsedGeometry(timer.display);
   const shapeChanged = () => appliedGeometry.width !== desiredGeometry().width;
+  const minimizeControls = createMinimizeControls({ button: document.getElementById('minimize'), card, minimize });
   Object.assign(host.style, collapsedSurface(appliedGeometry));
   const ghostLayout = createGhostLayout({
     card, host,
-    canResize: () => ready && expanded && !running,
+    canResize: () => ready && expanded && !running && !minimized && !wantsMinimized,
     fit: height => adapter.fitGhost(height),
     apply(box) {
       host.style.width = `${box.width - 16}px`;
@@ -65,7 +70,21 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
     running = true;
     host.dataset.busy = 'true';
     try {
-      while (expanded !== desired || (!expanded && shapeChanged())) {
+      while (minimized !== wantsMinimized || (!minimized && (expanded !== desired || (!expanded && shapeChanged())))) {
+        if (minimized !== wantsMinimized) {
+          const target = wantsMinimized;
+          try {
+            await adapter.setMinimized(target);
+            minimized = target;
+            if (minimized) host.dataset.minimized = 'true';
+            else delete host.dataset.minimized;
+          } catch (error) {
+            wantsMinimized = minimized;
+            console.error('Window visibility change failed', error);
+            minimizeControls.fail();
+          }
+          continue;
+        }
         if (!expanded && expanded === desired) {
           const geometry = desiredGeometry();
           await adapter.finish(false, geometry);
@@ -120,8 +139,10 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
         bubble.disabled = target;
         bubble.setAttribute('aria-expanded', String(target));
       }
-      if (expanded) onExpanded();
-      else bubble.focus({ preventScroll: true });
+      if (!minimized) {
+        if (expanded) onExpanded();
+        else bubble.focus({ preventScroll: true });
+      }
     } catch (error) {
       animations.forEach((animation) => animation.cancel());
       console.error('Window transition failed; restoring the ball', error);
@@ -146,10 +167,17 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
       ghostLayout.refresh();
     }
   }
-  function request(open) { hoverExpand.pause(); desired = open; void drain(); }
+  function request(open) {
+    hoverExpand.pause();
+    if (open) { wantsMinimized = false; minimizeControls.clear(); }
+    desired = open; void drain();
+  }
+  function minimize() {
+    hoverExpand.pause(); minimizeControls.clear(); wantsMinimized = true; void drain();
+  }
   const collapse = () => request(false);
   function drag(dx, dy) {
-    if (running) return;
+    if (running || minimized || wantsMinimized) return;
     if (preview) preview.drag(dx, dy);
     else if (!dragging) {
       dragging = true;
@@ -158,11 +186,11 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
   }
   const autoCollapse = bindAutoCollapse({
     host, document, collapse,
-    canCollapse: () => expanded && !running && !dragging && !isPinned() && document.body.dataset?.shortcutRecording !== 'true' && !document.body.classList.contains('ghost'),
+    canCollapse: () => expanded && !running && !minimized && !wantsMinimized && !dragging && !isPinned() && document.body.dataset?.shortcutRecording !== 'true' && !document.body.classList.contains('ghost'),
   });
   const hoverExpand = bindHoverExpand({
     bubble,
-    canExpand: () => ready && isHoverEnabled() && !expanded && !running && !dragging,
+    canExpand: () => ready && isHoverEnabled() && !expanded && !running && !minimized && !wantsMinimized && !dragging,
     expand: () => request(true),
   });
   bindDrag(bubble, drag, () => request(!desired));
@@ -174,12 +202,12 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
     if (preview && !event.defaultPrevented && matchesShortcut(event)) {
       event.preventDefault();
       if (document.body.classList.contains('ghost')) document.body.classList.remove('ghost');
-      else request(!desired);
+      else request(minimized || wantsMinimized ? true : !desired);
     }
   });
   if (preview) {
     document.addEventListener('pointerdown', (event) => {
-      if (expanded && !running && !isPinned() && !host.contains(event.target) && !document.body.classList.contains('ghost')) collapse();
+      if (expanded && !running && !minimized && !wantsMinimized && !isPinned() && !host.contains(event.target) && !document.body.classList.contains('ghost')) collapse();
     });
     window.addEventListener('resize', () => { if (!running) preview.resize(); });
   }
@@ -199,6 +227,7 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
       if (desired || shapeChanged()) void drain();
     },
     collapse,
+    minimize,
     updateTimer(state) {
       timer = state;
       bubbleView.updateTimer(state);

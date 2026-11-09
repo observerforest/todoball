@@ -1,4 +1,5 @@
 mod shell;
+mod minimize;
 mod storage;
 mod protocol;
 mod protocol_lock;
@@ -22,6 +23,7 @@ use tauri::{
 pub fn run() {
     tauri::Builder::default()
         .manage(shell::ShellState::default())
+        .manage(minimize::MinimizeState::default())
         .manage(reminders::Reminders::default())
         .manage(apple_reminders::AppleRemindersState::default())
         .manage(shortcut::ShortcutStateData::default())
@@ -48,6 +50,7 @@ pub fn run() {
             shell::plan_shell,
             shell::prepare_shell,
             shell::finish_shell,
+            minimize::set_minimized,
             reminders::set_reminders,
             apple_reminders::apple_reminders_status,
             apple_reminders::apple_reminders_connect,

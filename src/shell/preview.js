@@ -4,9 +4,10 @@ import { BALL_SIZE, clampPosition, collapsedGeometry, panelGeometry } from './ge
 /**
  * Simulate native window bounds inside the browser without accessing desktop data.
  * @param {HTMLElement} host Element containing the morphing surface.
- * @returns {object} Preview window adapter with prepare, finish, drag and ready methods.
+ * @param {{onRestore?: () => void}} options Callback for the preview's tray substitute.
+ * @returns {object} Preview window adapter with prepare, finish, minimize, drag and ready methods.
  */
-export function createPreview(host) {
+export function createPreview(host, { onRestore = () => {} } = {}) {
   document.body.classList.add('preview');
   const frame = document.createElement('div');
   frame.className = 'preview-window';
@@ -17,6 +18,11 @@ export function createPreview(host) {
   note.dataset.i18n = 'preview';
   note.textContent = t('preview');
   document.body.append(note);
+  const restore = document.createElement('button');
+  restore.type = 'button'; restore.className = 'preview-restore'; restore.hidden = true;
+  restore.dataset.i18n = 'restorePreview'; restore.textContent = t('restorePreview');
+  restore.addEventListener('click', onRestore);
+  document.body.append(restore);
   let position = { x: Math.max(0, innerWidth - 112), y: Math.max(0, (innerHeight - BALL_SIZE) / 2) };
   let offset = { x: 0, y: 0 };
   let expanded = false;
@@ -31,6 +37,12 @@ export function createPreview(host) {
   }
   place(BALL_SIZE, BALL_SIZE);
   return {
+    async setMinimized(minimized) {
+      frame.hidden = minimized;
+      frame.inert = minimized;
+      restore.hidden = !minimized;
+      if (minimized) restore.focus({ preventScroll: true });
+    },
     async ready(geometry = collapsed) {
       collapsed = geometry;
       if (panelPlaced) {

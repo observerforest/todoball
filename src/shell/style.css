@@ -45,3 +45,7 @@ body.preview { background: var(--preview-bg); }
   white-space: pre-line;
   pointer-events: none;
 }
+.preview-restore { position: fixed; left: 32px; top: 110px; z-index: 20; padding: 9px 14px; background: var(--action-blue); color: var(--action-blue-ink); border-radius: 18px; font-size: 12px; }
+.preview-restore[hidden], .minimize-error[hidden] { display: none; }
+.preview-restore:focus-visible { outline: 2px solid var(--action-blue); outline-offset: 3px; }
+.minimize-error { position: absolute; z-index: 20; left: 14px; right: 14px; bottom: 64px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--solid-bg); color: #bd5b43; font-size: 11px; box-shadow: 0 3px 12px #0002; }

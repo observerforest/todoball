@@ -55,7 +55,7 @@ function previewFixture() {
   globalThis.innerHeight = 600;
   let frame;
   const element = () => ({
-    style: {}, dataset: {}, append() {},
+    style: {}, dataset: {}, append() {}, addEventListener() {}, focus() {},
     get clientWidth() { return parseFloat(this.style.width) || 0; },
     get clientHeight() { return parseFloat(this.style.height) || 0; },
   });

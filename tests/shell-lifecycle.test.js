@@ -4,7 +4,8 @@ import { createShell } from '../src/shell/controller.js';
 
 function element() {
   return {
-    style: { setProperty() {} }, dataset: {}, handlers: {}, attributes: {}, classList: { toggle() {} },
+    style: { setProperty() {} }, dataset: {}, handlers: {}, attributes: {}, children: [], classList: { toggle() {} },
+    append(child) { this.children.push(child); },
     addEventListener(name, fn) { this.handlers[name] = fn; },
     setAttribute(name, value) { this.attributes[name] = value; },
     focus() {}, removeAttribute() {},
@@ -14,13 +15,13 @@ function element() {
   };
 }
 async function setup(failCommand, onTimerOpen = () => {}) {
-  const elements = Object.fromEntries(['shell', 'card', 'bubble', 'collapse', 'header'].map((id) => [id, element()]));
+  const elements = Object.fromEntries(['shell', 'card', 'bubble', 'collapse', 'minimize', 'header'].map((id) => [id, element()]));
   const events = {};
   const calls = [];
   let fail = failCommand;
   globalThis.document = {
     getElementById: (id) => elements[id], querySelector: (id) => elements[id],
-    querySelectorAll: () => [], addEventListener() {},
+    querySelectorAll: () => [], addEventListener() {}, createElement: element,
     body: { classList: { contains: () => false, remove() {} } },
   };
   globalThis.localStorage = { getItem: () => null, setItem() {} };
@@ -43,7 +44,7 @@ async function setup(failCommand, onTimerOpen = () => {}) {
     for (let i = 0; i < 50 && elements.shell.dataset.busy; i++) await new Promise(setImmediate);
     assert.equal(elements.shell.dataset.busy, undefined, 'transition must settle');
   };
-  return { shell, elements, calls, request, settled };
+  return { shell, elements, calls, request, settled, failNext(command) { fail = command; } };
 }
 test('timer display resizes the collapsed native window, opens its mode, and reset restores the ball', async () => {
   const opened = [];
@@ -100,3 +101,70 @@ for (const failure of ['plan_shell', 'prepare_shell', 'finish_shell']) {
     assert.equal(elements.card.inert, false);
   });
 }
+
+test('minimize hides the expanded window without collapsing it or changing timer data', async () => {
+  const { shell, elements, calls, request, settled } = await setup();
+  request(true); await settled();
+  const before = calls.length;
+  shell.minimize(); await settled();
+  assert.deepEqual(calls.slice(before), [{ command: 'set_minimized', args: { minimized: true } }]);
+  assert.equal(elements.shell.dataset.mode, 'expanded');
+  assert.equal(elements.shell.dataset.minimized, 'true');
+  shell.updateTimer({ display: { kind: 'countdown', status: 'running', label: '24:59', description: '倒计时', progress: .1 } });
+  shell.collapse(); await settled();
+  assert.equal(calls.length, before + 1, 'hidden timer and collapse updates must not resize or show the native window');
+  request(true); await settled();
+  assert.deepEqual(calls.at(-1), { command: 'set_minimized', args: { minimized: false } });
+  assert.equal(elements.shell.dataset.minimized, undefined);
+  assert.equal(elements.shell.dataset.mode, 'expanded');
+});
+
+test('minimize waits for an opening transition and a later restore request wins', async () => {
+  const { shell, elements, calls, request, settled } = await setup();
+  request(true); shell.minimize(); await settled();
+  assert.equal(elements.shell.dataset.minimized, 'true');
+  assert.deepEqual(calls.at(-1), { command: 'set_minimized', args: { minimized: true } });
+  request(true); shell.minimize(); request(true); await settled();
+  assert.equal(elements.shell.dataset.minimized, undefined);
+  assert.equal(elements.shell.dataset.mode, 'expanded');
+});
+
+test('a failed minimize leaves the card usable and permits retry without resetting the shell', async () => {
+  const { shell, elements, calls, request, settled } = await setup('set_minimized');
+  request(true); await settled();
+  const log = console.error; console.error = () => {};
+  try { shell.minimize(); await settled(); } finally { console.error = log; }
+  assert.equal(elements.shell.dataset.mode, 'expanded');
+  assert.equal(elements.shell.dataset.minimized, undefined);
+  assert.equal(elements.card.inert, false);
+  assert.equal(calls.filter(call => call.command === 'shell_ready').length, 1);
+  assert.equal(elements.card.children[0].hidden, false, 'failure must be visible');
+  shell.minimize(); await settled();
+  assert.equal(elements.shell.dataset.minimized, 'true');
+});
+
+test('a hidden ball ignores timer geometry changes until explicitly restored', async () => {
+  const { shell, elements, calls, request, settled } = await setup();
+  shell.minimize(); await settled();
+  const count = calls.length;
+  shell.updateTimer({ display: { kind: 'stopwatch', status: 'running', label: '00:01', description: '正计时', progress: .1 } });
+  await settled();
+  assert.equal(calls.length, count);
+  assert.equal(elements.shell.dataset.minimized, 'true');
+  request(true); await settled();
+  assert.equal(elements.shell.dataset.minimized, undefined);
+  assert.equal(elements.shell.dataset.mode, 'expanded');
+  assert.deepEqual(calls[count], { command: 'set_minimized', args: { minimized: false } });
+});
+
+test('a failed restore remains retryable through the same tray request', async () => {
+  const { shell, elements, request, settled, failNext } = await setup();
+  request(true); await settled(); shell.minimize(); await settled();
+  failNext('set_minimized');
+  const log = console.error; console.error = () => {};
+  try { request(true); await settled(); } finally { console.error = log; }
+  assert.equal(elements.shell.dataset.minimized, 'true');
+  request(true); await settled();
+  assert.equal(elements.shell.dataset.minimized, undefined);
+  assert.equal(elements.shell.dataset.mode, 'expanded');
+});

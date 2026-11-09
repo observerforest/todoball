@@ -121,7 +121,7 @@ pub fn shell_ready(app: AppHandle, saved: Option<SavedPosition>, geometry: Optio
     }
     let hidden = hidden_flag(&app).map(|p| p.exists()).unwrap_or(false);
     state.hidden.store(hidden, SeqCst);
-    if hidden { w.hide().map_err(|e| e.to_string())?; }
+    if hidden || crate::minimize::is_minimized(&app) { w.hide().map_err(|e| e.to_string())?; }
     else { w.show().map_err(|e| e.to_string())?; }
     Ok(())
 }
@@ -175,7 +175,8 @@ pub fn prepare_shell(app: AppHandle, expanded: bool) -> Result<(), String> {
         .take().ok_or("No planned transition")?;
     w.set_size(LogicalSize::new(width, height)).map_err(|e| e.to_string())?;
     w.set_position(PhysicalPosition::new(left, top)).map_err(|e| e.to_string())?;
-    w.show().map_err(|e| e.to_string())
+    if crate::minimize::is_minimized(&app) { Ok(()) }
+    else { w.show().map_err(|e| e.to_string()) }
 }
 
 /// Shrink only after the surface reaches its ball shape, removing transparent hit area.
@@ -199,8 +200,8 @@ pub fn finish_shell(app: AppHandle, expanded: bool, geometry: Option<WindowSize>
             w.set_size(LogicalSize::new(width, height)).map_err(|e| e.to_string())?;
             w.set_position(PhysicalPosition::new(left, top)).map_err(|e| e.to_string())?;
             *state.offset.lock().map_err(|e| e.to_string())? = (0.0, 0.0);
-            if state.hidden.load(SeqCst) { w.hide().map_err(|e| e.to_string())?; }
-        } else {
+            if state.hidden.load(SeqCst) || crate::minimize::is_minimized(&app) { w.hide().map_err(|e| e.to_string())?; }
+        } else if !crate::minimize::is_minimized(&app) {
             w.set_focus().map_err(|e| e.to_string())?;
         }
         state.expanded.store(expanded, SeqCst);
@@ -281,6 +282,7 @@ pub fn fit_ghost(app: AppHandle, height: Option<f64>) -> Result<Option<Geometry>
 /// A second launch reveals the existing app without toggling it closed or reloading data.
 pub fn reveal(app: &AppHandle) {
     let state = app.state::<ShellState>();
+    if crate::minimize::is_minimized(app) { let _ = crate::minimize::set_minimized(app.clone(), false); }
     state.hidden.store(false, SeqCst);
     if let Some(flag) = hidden_flag(app) { let _ = std::fs::remove_file(flag); }
     if state.ghost.load(SeqCst) { let _ = set_ghost(app.clone(), false); }
@@ -294,6 +296,7 @@ pub fn reveal(app: &AppHandle) {
 
 /// Tray and keyboard use the same morph request as clicking the ball.
 pub fn toggle(app: &AppHandle) {
+    if crate::minimize::is_minimized(app) { request(app, true); return; }
     let state = app.state::<ShellState>();
     if state.ghost.load(SeqCst) {
         let _ = set_ghost(app.clone(), false);
@@ -307,6 +310,7 @@ pub fn toggle(app: &AppHandle) {
 }
 
 pub fn blur(app: &AppHandle) {
+    if crate::minimize::is_minimized(app) { return; }
     let state = app.state::<ShellState>();
     if state.expanded.load(SeqCst) && !state.transitioning.load(SeqCst)
         && !state.pinned.load(SeqCst) && !state.ghost.load(SeqCst) {
@@ -316,6 +320,7 @@ pub fn blur(app: &AppHandle) {
 }
 
 pub fn toggle_visible(app: &AppHandle) {
+    if crate::minimize::is_minimized(app) { request(app, true); return; }
     let state = app.state::<ShellState>();
     let hidden = !state.hidden.load(SeqCst);
     state.hidden.store(hidden, SeqCst);
