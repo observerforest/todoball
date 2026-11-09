@@ -2,6 +2,7 @@ node_modules/
 src-tauri/target/
 src-tauri/gen/
 .DS_Store
+__pycache__/
 
 .dev-data/
 src-tauri/resources/mcp/

@@ -1,9 +1,11 @@
-"""Verify the built app identity and required permission declarations, without requesting access."""
+"""Verify the packaged app's identity, signature and permission declarations without requesting access."""
 
 import json
 import plistlib
 import sys
 from pathlib import Path
+
+from macos.bundle_signature import verify_bundle_signature
 
 
 def main():
@@ -20,10 +22,12 @@ def main():
     for key in ("NSRemindersUsageDescription", "NSRemindersFullAccessUsageDescription"):
         if not isinstance(info.get(key), str) or not info[key].strip():
             raise SystemExit(f"Built app is missing {key}")
-    if not (app / "Contents/MacOS" / info["CFBundleExecutable"]).is_file():
+    executable = app / "Contents/MacOS" / info["CFBundleExecutable"]
+    if not executable.is_file():
         raise SystemExit("Built app executable is missing")
-    print(f"Built app identity verified: {expected}; both Reminders permission declarations present.")
-    print("This checks package metadata; actual permission still requires a user-approved macOS prompt.")
+    architectures = verify_bundle_signature(app, executable, expected)
+    print(f"Built app identity and signature verified: {expected} ({', '.join(architectures)}).")
+    print("Both Reminders permission declarations present; actual notification/reminder authorization still needs a macOS prompt.")
 
 
 if __name__ == "__main__":
