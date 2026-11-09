@@ -1,7 +1,9 @@
+import { restoreStopPoint } from './stop-point.js';
+
 export const DEFAULT_DURATION = 25 * 60_000;
 export const MAX_DURATION = (99 * 3600 + 59 * 60 + 59) * 1000;
 const KINDS = ['stopwatch', 'countdown'];
-const idleClock = () => ({ status: 'idle', elapsedMs: 0, startedAt: null, task: null });
+const idleClock = () => ({ status: 'idle', elapsedMs: 0, startedAt: null, task: null, stopPoint: null });
 
 /**
  * Create two independent clocks, initially showing the stopwatch.
@@ -31,6 +33,7 @@ export function restoreTimers(raw) {
     state.stopwatch = { ...idleClock(), elapsedMs: watch.elapsedMs, task: taskValue(watch.task) };
     if (watch.status === 'running' && finite(watch.startedAt)) Object.assign(state.stopwatch, { status: 'running', startedAt: watch.startedAt });
     else if (watch.status === 'paused') state.stopwatch.status = 'paused';
+    if (state.stopwatch.status !== 'idle') state.stopwatch.stopPoint = restoreStopPoint(watch.stopPoint);
   }
   const count = raw.countdown;
   if (count && finite(count.durationMs) && count.durationMs >= 1000 && count.durationMs <= MAX_DURATION) {
