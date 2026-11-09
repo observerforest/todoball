@@ -9,7 +9,12 @@
   color: var(--ink); background: transparent; border: 0; border-radius: 0;
   color-scheme: inherit; outline: none;
 }
-.picker .picker-time { flex: 0 0 56px; width: 56px; text-align: center; }
+.picker .picker-time {
+  display: flex; align-items: center; flex: 0 0 60px; width: 60px;
+  font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.picker-time input { flex: 0 0 25px; width: 25px; padding: 4px 2px; text-align: center; }
+.picker-time span { flex: 0 0 6px; text-align: center; user-select: none; }
 .picker-fields:focus-within { border-color: var(--accent); }
 .picker-fields.invalid { border-color: #c0583f; }
 .picker-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 4px; }

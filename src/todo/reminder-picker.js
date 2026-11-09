@@ -1,5 +1,6 @@
 import { t } from '../i18n/index.js';
 import { parseReminderTime } from './reminder-time.js';
+import { createReminderClockInput } from './reminder-clock-input.js';
 
 /**
  * Build a reminder editor with a calendar, explicit 24-hour time and Enter-to-save.
@@ -16,21 +17,13 @@ export function createReminderPicker({ value, hasReminder, onDraft, onConfirm, o
   date.type = 'date';
   date.value = dateValue;
   date.required = true;
-  const time = document.createElement('input');
-  time.type = 'text';
-  time.value = timeValue;
-  time.placeholder = '23:06';
-  time.maxLength = 5;
-  time.required = true;
-  time.spellcheck = false;
-  time.className = 'picker-time';
+  const time = createReminderClockInput({ value: timeValue, onInput: saveDraft });
   const fields = document.createElement('div');
   fields.className = 'picker-fields';
   fields.setAttribute('role', 'group');
   fields.setAttribute('aria-label', t('reminderTime'));
   date.setAttribute('aria-label', t('reminderDate'));
-  time.setAttribute('aria-label', t('reminderTime24'));
-  fields.append(date, time);
+  fields.append(date, time.element);
   form.append(fields);
   const error = document.createElement('p');
   error.className = 'picker-error';
@@ -39,22 +32,22 @@ export function createReminderPicker({ value, hasReminder, onDraft, onConfirm, o
   function saveDraft() {
     error.hidden = true;
     date.removeAttribute('aria-invalid');
-    time.removeAttribute('aria-invalid');
+    time.setInvalid(false);
     fields.classList.remove('invalid');
-    onDraft(`${date.value}T${time.value}`);
+    onDraft(`${date.value}T${time.read()}`);
   }
   date.addEventListener('input', saveDraft);
-  time.addEventListener('input', saveDraft);
   form.addEventListener('submit', event => {
     event.preventDefault();
-    const timestamp = parseReminderTime(`${date.value}T${time.value.trim()}`);
+    const timestamp = parseReminderTime(`${date.value}T${time.read()}`);
     if (timestamp === null) {
       error.textContent = t('reminderInvalid');
       error.hidden = false;
-      const invalid = !date.value ? date : time;
-      invalid.setAttribute('aria-invalid', 'true');
+      if (!date.value) date.setAttribute('aria-invalid', 'true');
+      else time.setInvalid(true);
       fields.classList.add('invalid');
-      invalid.focus();
+      if (!date.value) date.focus();
+      else time.focus();
       return;
     }
     onConfirm(timestamp);
@@ -77,6 +70,6 @@ export function createReminderPicker({ value, hasReminder, onDraft, onConfirm, o
   dismiss.onclick = onDismiss;
   actions.append(confirm, dismiss);
   form.append(error, actions);
-  setTimeout(() => { if (time.isConnected) { time.focus(); time.select(); } });
+  setTimeout(() => { if (time.element.isConnected) time.focus(); });
   return form;
 }
