@@ -38,8 +38,8 @@ export function createTimerView(root) {
       <button type="button" data-duration-minutes="60">60 分钟</button>
     </div>
     <div class="timer-task-link">
-      <label class="timer-task-label" for="timer-task-trigger" data-i18n="task">关联待办</label>
-      <select id="timer-task" data-i18n-label="task"><option value="">不关联待办</option></select>
+      <label class="timer-task-label" for="timer-task-trigger" data-i18n="task">关联一条</label>
+      <select id="timer-task" data-i18n-label="task"><option value="">不关联</option></select>
     </div>
     <p id="timer-error" class="timer-error" role="alert"></p>
     <button id="timer-finished" class="timer-finished" type="button" hidden data-i18n="finishedLink">倒计时已结束 · 点击查看</button>

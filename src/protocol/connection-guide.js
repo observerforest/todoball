@@ -37,7 +37,7 @@ export function connectionConfig(context = {}) {
 const copy = {
   zh: {
     title: '接入 TodoBall',
-    service: '请为当前支持本地 stdio MCP 的客户端连接 TodoBall，用于读写待办、提醒和个人约定。若工具已可用，直接 read_protocol。',
+    service: '请为当前支持本地 stdio MCP 的客户端连接 TodoBall，用于读写你记下的事项、提醒和个人约定。若工具已可用，直接 read_protocol。',
     prerequisites: '原生 MCP 程序已随桌面 App 安装，无需 Node。只需配置连接，不要克隆仓库、下载源码、安装 Node 或依赖。',
     paths: '以下路径由桌面 App 生成，只适用于这台电脑。只合并 todoball 项，保留其他服务；同名项指向不同目录时先确认。移动或重装 App 后重新复制配置。',
     preview: '这是浏览器预览示例，含占位符，不能用于连接。请在已安装的桌面 App 中复制本机配置；缺项先询问用户，不猜路径或自行安装。',
@@ -46,7 +46,7 @@ const copy = {
   },
   en: {
     title: 'Connect TodoBall',
-    service: 'Connect this client to an existing local stdio MCP server for TodoBall tasks, reminders and personal conventions. If its tools already work, call read_protocol directly.',
+    service: 'Connect this client to TodoBall’s existing local stdio MCP server to read and write your captured items, reminders and personal conventions. If its tools already work, call read_protocol directly.',
     prerequisites: 'The native MCP executable is installed with the desktop app and does not require Node. Configure the connection only. Do not clone repositories, download source code, install Node or dependencies.',
     paths: 'These paths come from the desktop app and apply only to this computer. Merge only todoball, preserving other servers. Confirm before replacing an existing entry that points elsewhere. Copy a fresh configuration after moving or reinstalling the app.',
     preview: 'This browser preview contains placeholders and cannot be used to connect. Copy the device configuration from the installed desktop app. Ask the user about missing items; do not guess paths or install anything.',
