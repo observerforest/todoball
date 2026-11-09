@@ -1,7 +1,7 @@
 export const BALL_SIZE = 56;
 export const CAPSULE_WIDTH = 280;
 export const PANEL_WIDTH = 360;
-export const PANEL_HEIGHT = 660;
+export const PANEL_HEIGHT = 620;
 
 /**
  * Choose the collapsed window bounds without changing any persisted timer data.

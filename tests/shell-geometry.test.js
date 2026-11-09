@@ -20,10 +20,10 @@ test('an old offscreen position is recovered into the visible viewport', () => {
   assert.equal(box.left + box.x, 1440 - BALL_SIZE);
   assert.equal(box.top + box.y, 0);
 });
-test('the focus panel uses the prototype size and clamps to short screens', () => {
+test('the compact panel fits countdown controls and still clamps to short screens', () => {
   const full = panelGeometry({ x: 10, y: 10 }, { width: 1200, height: 900 });
   assert.equal(full.width, 360);
-  assert.equal(full.height, 660);
+  assert.equal(full.height, 620);
   const small = panelGeometry({ x: 20, y: 20 }, { width: 320, height: 480 });
   assert.equal(small.width, 320);
   assert.equal(small.height, 480);

@@ -11,7 +11,7 @@ use tauri_plugin_positioner::{Position, WindowExt};
 const BALL: f64 = 56.0;
 const CAPSULE_WIDTH: f64 = 280.0;
 const PANEL_WIDTH: f64 = 360.0;
-const PANEL_HEIGHT: f64 = 660.0;
+const PANEL_HEIGHT: f64 = 620.0;
 
 #[derive(Default)]
 pub struct ShellState {

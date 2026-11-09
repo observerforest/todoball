@@ -5,9 +5,9 @@
 .schedule-navigation .date-trigger { position: relative; }
 .schedule-navigation input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
 .schedule-navigation input:focus-visible { opacity: 1; z-index: 1; background: var(--bg); }
-.today-overdue { flex: none; padding: 8px 14px 10px; max-height: 135px; overflow-y: auto; border-bottom: 1px solid var(--line); }
+.today-overdue { flex: none; padding: 8px 14px 10px; max-height: min(84px, 22%); overflow-y: auto; overscroll-behavior: contain; border-bottom: 1px solid var(--line); }
 .today-overdue[hidden] { display: none; }
-.unscheduled-tray { flex: none; padding: 10px 14px; max-height: 160px; overflow-y: auto; border-top: 1px solid var(--line); background: var(--soft); }
+.unscheduled-tray { flex: none; padding: 10px 14px; max-height: min(100px, 26%); overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--line); background: var(--soft); }
 .tray-heading { display: flex; gap: 6px; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 10px; color: var(--muted); }
 .tray-heading strong { font-weight: 600; letter-spacing: .02em; }
 .today-overdue .tray-heading strong { color: #b75e3e; }
@@ -27,10 +27,9 @@
 .schedule-drop-preview[hidden] { display: none; }
 .planning-drag, .planning-drag * { cursor: grabbing !important; }
 .planning-drag .chip-actions-layer { display: none; }
-.schedule-viewport { min-height: 100px; }
+.schedule-viewport { min-height: 0; }
 .schedule-editor[hidden] { display: none; }
 body.ghost .today-overdue, body.ghost .unscheduled-tray, body.ghost .chip-actions-layer { display: none; }
-@media (max-height: 480px) { .today-overdue { max-height: 70px; } .unscheduled-tray { max-height: 90px; } }
 @media (prefers-reduced-motion: reduce) { .task-chip.is-completing { transition: none; } }
 .schedule-block { padding: 0; overflow: visible; }
 .schedule-block-edit { display: flex; flex-direction: column; gap: 2px; padding: 5px 7px; text-align: left; width: 100%; height: 100%; overflow: hidden; border-radius: 4px; }
@@ -46,7 +45,7 @@ body.ghost .today-overdue, body.ghost .unscheduled-tray, body.ghost .chip-action
 :root[data-theme="dark"] .schedule-block.is-timing { --block-bg: #234b35; --block-ink: #d2f3df; --block-edge: #6ab284; }
 .schedule-block.is-short .schedule-block-edit { padding-top: 0; }
 .schedule-block.is-short .schedule-block-tag, .schedule-block.is-short .schedule-block-elapsed { display: none; }
-.plan-timers { flex: none; padding: 4px 12px; }
+.plan-timers { flex: 0 1 auto; max-height: 76px; padding: 4px 12px; overflow-y: auto; overscroll-behavior: contain; }
 .plan-timers[hidden], .plan-timer-banner[hidden] { display: none; }
 .plan-timer-banner { display: flex; gap: 5px; align-items: center; background: #e4f3e9; color: #265b3c; padding: 4px 7px; border-radius: 8px; margin-bottom: 4px; }
 :root[data-theme="dark"] .plan-timer-banner { background: #284633; color: #b8e6c9; }
