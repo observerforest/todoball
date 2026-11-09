@@ -1,0 +1,14 @@
+.tag-blue { --tag-ink: #326db5; --tag-soft: #e9f1fd; }
+.tag-purple { --tag-ink: #7953b7; --tag-soft: #f1ebfa; }
+.tag-orange { --tag-ink: #a65d18; --tag-soft: #fff1e1; }
+.tag-green { --tag-ink: #308052; --tag-soft: #e8f5ed; }
+.tag-cyan { --tag-ink: #197f8e; --tag-soft: #e5f4f7; }
+.tag-rose { --tag-ink: #b44972; --tag-soft: #fceaf1; }
+:root[data-theme="dark"] .tag-blue { --tag-ink: #92bdf5; --tag-soft: #24374d; }
+:root[data-theme="dark"] .tag-purple { --tag-ink: #c2a6f2; --tag-soft: #3a2d4d; }
+:root[data-theme="dark"] .tag-orange { --tag-ink: #eab779; --tag-soft: #493726; }
+:root[data-theme="dark"] .tag-green { --tag-ink: #8dd4a7; --tag-soft: #273d30; }
+:root[data-theme="dark"] .tag-cyan { --tag-ink: #82ceda; --tag-soft: #223c42; }
+:root[data-theme="dark"] .tag-rose { --tag-ink: #efa1bf; --tag-soft: #492d38; }
+.group-title::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--tag-ink); margin-right: 6px; vertical-align: 1px; }
+.tag-label { color: var(--tag-ink); }
