@@ -1,11 +1,10 @@
 .preferences-overlay {
   --preference-group: #f6f6f8;
-  --preference-blue: #0869d6;
+  --preference-blue: var(--action-blue);
   --preference-green: #269952;
 }
 :root[data-theme="dark"] .preferences-overlay {
   --preference-group: #33312f;
-  --preference-blue: #78b6ff;
   --preference-green: #35a960;
 }
 .preferences-overlay .overlay-heading { padding: 18px 16px 12px 20px; }

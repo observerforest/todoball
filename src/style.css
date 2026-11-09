@@ -194,9 +194,10 @@ footer { flex: none; padding: 8px 12px 12px; }
   padding: 6px 0;
 }
 #add input::placeholder { color: var(--muted); }
-#add .icon { flex: none; width: 28px; height: 28px; padding: 0; border-radius: 50%; background: var(--accent); color: var(--solid-bg); font-size: 20px; }
+#add .icon { flex: none; width: 28px; height: 28px; padding: 0; border-radius: 50%; background: var(--action-blue); color: var(--action-blue-ink); }
+#add .icon svg { display: block; width: 17px; height: 17px; stroke-width: 2.4; }
 #add .icon:hover { filter: brightness(1.1); }
-#add .icon:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#add .icon:focus-visible { outline: 2px solid var(--action-blue); outline-offset: 2px; }
 
 /* Ghost mode: faint, read-only look. Clicks pass through (handled natively). */
 .ghost-hint { display: none; }

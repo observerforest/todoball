@@ -9,6 +9,8 @@
   --soft: rgba(0, 0, 0, .04);
   --item-hover-bg: #eeeeee;
   --accent: #6b5a48;
+  --action-blue: #0869d6;
+  --action-blue-ink: #ffffff;
   --scroll-thumb: rgba(80, 66, 50, .3);
   --scroll-thumb-hover: rgba(80, 66, 50, .5);
   --preview-bg: #ededed;
@@ -25,6 +27,8 @@
   --soft: rgba(255, 255, 255, .06);
   --item-hover-bg: #33302d;
   --accent: #d8c7b2;
+  --action-blue: #78b6ff;
+  --action-blue-ink: #13283f;
   --scroll-thumb: rgba(220, 208, 193, .28);
   --scroll-thumb-hover: rgba(220, 208, 193, .48);
   --preview-bg: #1c1b1a;
