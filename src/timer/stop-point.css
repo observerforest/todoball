@@ -1,5 +1,5 @@
 #timer-stop-point { width: min(100%, 280px); font-size: 11px; color: var(--muted); }
-#timer-stop-point[hidden], #stop-point-choice[hidden], #stop-point-reached[hidden], #stop-point-skip[hidden] { display: none; }
+#timer-stop-point[hidden], #stop-point-choice[hidden], #stop-point-reached[hidden], #stop-point-decisions[hidden], #stop-point-skip[hidden] { display: none; }
 .stop-point-choice { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; column-gap: 8px; row-gap: 6px; }
 .stop-point-stepper { display: flex; align-items: center; gap: 6px; }
 .stop-point-stepper output { min-width: 52px; text-align: center; font-variant-numeric: tabular-nums; }
@@ -7,9 +7,10 @@
 .stop-point-skip { padding: 5px 8px; border-radius: 999px; background: #ffffff12; font-size: 10px; white-space: nowrap; }
 #timer-stop-point[data-locked="true"] .stop-point-stepper button { display: none; }
 .stop-point-reached { text-align: center; color: #f6ce71; }
-.stop-point-reached p { margin-bottom: 8px; font-size: 12px; }
+.stop-point-reached p { margin: 0; font-size: 12px; }
 .stop-point-decisions { display: flex; justify-content: center; gap: 10px; }
 .stop-point-decisions button { padding: 8px 12px; border-radius: 999px; background: #f6ce711f; color: #f6ce71; font-size: 11px; white-space: nowrap; }
 #timer-overlay[data-stop-point-reached="true"] { --focus-color: #f6ce71; --focus-glow: #d1a647; }
+.timer-page[data-stop-point-reached="true"] { gap: 10px; }
 .timer-page[data-stop-point-reached="true"] #timer-reset { display: none; }
 body.ghost #timer-stop-point, body.ghost #stop-point-reached { display: none; }

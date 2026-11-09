@@ -119,7 +119,7 @@ test('reaching and extending updates the cue without stopping either clock or lo
   assert.equal(timers.snapshot().stopwatch.stopPoint, null);
 });
 
-test('reached-stop message and actions sit below the running status inside the dial without an extra outside row', context => {
+test('reached-stop message stays inside the dial while decision buttons stay outside it', context => {
   const f = timerFixture(context), timers = createTimers(f.options);
   const dial = f.root.querySelector('.timer-dial-content');
   const decision = f.controls('stop-point-reached');
@@ -129,9 +129,13 @@ test('reached-stop message and actions sit below the running status inside the d
   assert.equal(f.controls('timer-stop-point').hidden, false, 'pre-start choice stays above the main actions');
   timers.toggle(); f.advance(1000 + 40 * minute);
   assert.equal(decision.hidden, false);
-  assert.equal(f.controls('timer-stop-point').hidden, true, 'reached stop adds no outside layout row');
-  assert.equal(decision.contains(f.controls('stop-point-end')), true);
-  assert.equal(decision.contains(f.controls('stop-point-extend')), true);
+  assert.equal(f.controls('timer-stop-point').hidden, false, 'outside host shows the decision buttons');
+  assert.equal(f.controls('stop-point-choice').hidden, true);
+  for (const id of ['stop-point-end', 'stop-point-extend']) {
+    assert.equal(dial.contains(f.controls(id)), false, 'action buttons do not crowd the dial');
+    assert.equal(f.controls('timer-stop-point').contains(f.controls(id)), true);
+  }
+  assert.equal(f.controls('stop-point-decisions').hidden, false);
   timers.openMode('countdown');
   assert.equal(decision.hidden, true, 'stopwatch decision cannot appear inside the countdown dial');
   assert.equal(f.controls('timer-stop-point').hidden, true);
@@ -140,6 +144,7 @@ test('reached-stop message and actions sit below the running status inside the d
   f.controls('stop-point-extend').click();
   assert.equal(decision.hidden, true);
   assert.equal(f.controls('timer-stop-point').hidden, false);
+  assert.equal(f.controls('stop-point-decisions').hidden, true);
 });
 
 test('saved accepted stops stay silent on controller recreation; paused clocks exclude downtime', context => {
