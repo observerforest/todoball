@@ -1004,21 +1004,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "todoball"
-version = "0.5.0"
-dependencies = [
- "cc",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-global-shortcut",
- "tauri-plugin-notification",
- "tauri-plugin-positioner",
- "tauri-plugin-single-instance",
-]
-
-[[package]]
 name = "fnv"
 version = "1.0.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3884,6 +3869,22 @@ name = "tinyvec"
 version = "1.13.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
+
+[[package]]
+name = "todoball"
+version = "0.5.0"
+dependencies = [
+ "cc",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-global-shortcut",
+ "tauri-plugin-notification",
+ "tauri-plugin-positioner",
+ "tauri-plugin-single-instance",
+ "windows",
+]
 
 [[package]]
 name = "tokio"

@@ -3,16 +3,18 @@ import { createShortcutRecorder } from '../shortcut/recorder.js';
 import { createHelp } from '../help/controller.js';
 import { createWindowLayerSetting } from './window-layer.js';
 import { createThemeSetting } from '../theme/setting.js';
+import { createNotificationSetting } from '../notifications/setting.js';
 
 /**
  * Build the preferences page and keep controls in sync with local preferences.
  * @param {{root: HTMLElement, isHoverEnabled: () => boolean, onHoverChange: (enabled: boolean) => void, getOpacity: () => number, onOpacityChange: (opacity: number) => void, shortcuts: object, preview: boolean, phoneSync: object, invoke: Function, windowLayer: object, theme: object}} options Settings host, native phone/window integration and local preferences; opacity uses percentages from 10 to 80.
- * @returns {{focus: () => void, refresh: () => void, initialize: () => void}} Focus, translation and non-blocking phone setup controls.
+ * @returns {{focus: () => void, refresh: () => void, initialize: () => void}} Focus, translation, read-only notification checks and non-blocking phone setup.
  */
 export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity, onOpacityChange, shortcuts, preview, phoneSync, invoke, windowLayer, theme }) {
   root.innerHTML = `
     <div id="help-settings" class="setting-row setting-help-links"></div>
     <div id="theme-setting" class="setting-row"></div>
+    <div id="notification-setting" class="setting-row"></div>
     <div id="window-layer-setting" class="setting-row"></div>
     <div class="setting-row">
       <div class="setting-copy">
@@ -48,6 +50,7 @@ export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity
   const recorder = createShortcutRecorder({ root: root.querySelector('#shortcut-settings'), shortcuts, preview });
   const layerSetting = createWindowLayerSetting({ root: root.querySelector('#window-layer-setting'), layer: windowLayer, preview });
   const themeSetting = createThemeSetting({ root: root.querySelector('#theme-setting'), theme });
+  const notificationSetting = createNotificationSetting({ root: root.querySelector('#notification-setting'), invoke, preview });
   const help = createHelp({ root: root.querySelector('#help-settings'), preview, invoke, phoneSync });
   function refreshOpacity() {
     opacity.value = getOpacity();
@@ -64,6 +67,7 @@ export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity
     help.refresh();
     layerSetting.refresh();
     themeSetting.refresh();
+    notificationSetting.refresh();
   }
   hover.addEventListener('click', () => {
     onHoverChange(!isHoverEnabled());
@@ -75,5 +79,9 @@ export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity
     refreshOpacity();
   });
   refresh();
-  return { focus: () => hover.focus(), refresh, initialize: help.initialize };
+  return {
+    focus() { hover.focus(); void notificationSetting.check(); },
+    refresh,
+    initialize() { help.initialize(); void notificationSetting.check(); },
+  };
 }

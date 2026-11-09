@@ -2,6 +2,7 @@ import { scheduleMessages } from '../schedule/messages.js';
 import { protocolMessages } from '../protocol/messages.js';
 import { phoneMessages } from '../phone/messages.js';
 import { helpMessages } from '../help/messages.js';
+import { notificationMessages } from '../notifications/messages.js';
 
 export const messages = {
   zh: {
@@ -9,6 +10,7 @@ export const messages = {
     ...protocolMessages.zh,
     ...phoneMessages.zh,
     ...helpMessages.zh,
+    ...notificationMessages.zh,
     languageTitle: 'Switch to English',
     settings: '设置', hoverExpand: '悬停自动展开', hoverExpandHelp: '鼠标移到悬浮球上时展开卡片',
     alwaysOnTop: '始终置顶', alwaysOnTopHelp: '让悬浮球和卡片保持在其他窗口上方',
@@ -66,6 +68,7 @@ export const messages = {
     ...protocolMessages.en,
     ...phoneMessages.en,
     ...helpMessages.en,
+    ...notificationMessages.en,
     languageTitle: '切换为中文',
     settings: 'Settings', hoverExpand: 'Expand on hover', hoverExpandHelp: 'Open the card when the pointer rests on the bubble',
     alwaysOnTop: 'Always on top', alwaysOnTopHelp: 'Keep the bubble and card above other windows',

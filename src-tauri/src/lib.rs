@@ -9,6 +9,7 @@ mod phone_shortcut;
 mod phone_captures;
 mod mcp_connection;
 mod help;
+mod notification_settings;
 
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -118,6 +119,9 @@ pub fn run() {
             storage::storage_info,
             mcp_connection::mcp_connection_info,
             help::open_project_homepage,
+            notification_settings::desktop_notification_status,
+            notification_settings::request_desktop_notification_permission,
+            notification_settings::open_desktop_notification_settings,
             storage::read_text,
             storage::write_data,
             storage::write_data_if_unchanged,

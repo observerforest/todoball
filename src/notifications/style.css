@@ -1,0 +1,2 @@
+.notification-setting .setting-language { max-width: 106px; }
+.notification-setting .setting-language:disabled { opacity: .5; cursor: default; }
