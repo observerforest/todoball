@@ -5,10 +5,10 @@ import { createScheduleTimeline } from './timeline.js';
 
 /**
  * Own selected-day navigation and editing over the shared todo data source.
- * @param {{root: HTMLElement, onSave: (id: string|null, value: object) => boolean, onRemove: (id: string) => void}} options Persistence is delegated to the main task store.
- * @returns {{focus: () => void, updateItems: (items: Array<object>) => void, edit: (id: string) => void, refreshLanguage: () => void, dismiss: () => boolean}} Workspace integration and list-to-schedule editing.
+ * @param {{root: HTMLElement, onSave: (id: string|null, value: object) => boolean, onRemove: (id: string) => void, onDayChange?: (day: string) => void}} options Persistence and selected-day headings are delegated to the main workspace.
+ * @returns {{selectedDay: () => string, focus: () => void, updateItems: (items: Array<object>) => void, edit: (id: string) => void, refreshLanguage: () => void, dismiss: () => boolean}} Workspace integration and list-to-schedule editing.
  */
-export function createSchedule({ root, onSave, onRemove }) {
+export function createSchedule({ root, onSave, onRemove, onDayChange = () => {} }) {
   root.innerHTML = `
     <div class="schedule-overview">
       <div class="schedule-toolbar">
@@ -47,7 +47,7 @@ export function createSchedule({ root, onSave, onRemove }) {
       root.querySelector('.schedule-scroll-hint').hidden = !overflow;
     },
   });
-  function render(force = false) { timeline.update(scheduledItems(items), day, force); }
+  function render(force = false) { timeline.update(scheduledItems(items), day, force); onDayChange(day); }
   function edit(id = null) {
     const item = items.find(item => item.id === id && !item.deleted);
     if (id && !item) return;
@@ -65,6 +65,7 @@ export function createSchedule({ root, onSave, onRemove }) {
   add.addEventListener('click', () => edit());
   translatePage(root);
   return {
+    selectedDay: () => day,
     focus() { if (!root.contains(document.activeElement)) add.focus({ preventScroll: true }); },
     updateItems(next) { items = next; render(); }, edit,
     refreshLanguage() { translatePage(root); editor.refresh(); render(true); },

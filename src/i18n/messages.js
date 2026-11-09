@@ -3,9 +3,11 @@ import { protocolMessages } from '../protocol/messages.js';
 import { phoneMessages } from '../phone/messages.js';
 import { helpMessages } from '../help/messages.js';
 import { notificationMessages } from '../notifications/messages.js';
+import { navigationMessages } from '../navigation/messages.js';
 
 export const messages = {
   zh: {
+    ...navigationMessages.zh,
     ...scheduleMessages.zh,
     ...protocolMessages.zh,
     ...phoneMessages.zh,
@@ -64,6 +66,7 @@ export const messages = {
     expand: '展开待办，{detail}', separator: '，', bubbleHelp: '；点击展开，拖动移动',
   },
   en: {
+    ...navigationMessages.en,
     ...scheduleMessages.en,
     ...protocolMessages.en,
     ...phoneMessages.en,

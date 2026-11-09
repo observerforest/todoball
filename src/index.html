@@ -16,39 +16,46 @@
     <link rel="stylesheet" href="phone/style.css" />
     <link rel="stylesheet" href="schedule/style.css" />
     <link rel="stylesheet" href="protocol/style.css" />
+    <link rel="stylesheet" href="navigation/style.css" />
     <link rel="stylesheet" href="scrollbar.css" />
   </head>
   <body>
     <div id="shell" class="shell" data-mode="collapsed">
       <button id="bubble" class="bubble" aria-label="展开待办" aria-expanded="false" title="展开待办；拖动可移动">✓</button>
       <div class="card" id="card" inert>
-      <header data-tauri-drag-region>
-        <div class="date" data-tauri-drag-region>
-          <span id="date" data-tauri-drag-region></span>
+      <div id="workspace-base" class="workspace-base">
+      <header class="workspace-header" data-tauri-drag-region>
+        <div class="workspace-heading" data-tauri-drag-region>
+          <h1 id="view-title" data-tauri-drag-region></h1>
+          <span id="date" class="date" data-tauri-drag-region></span>
           <span id="local-only" class="badge" hidden data-i18n="local" data-i18n-title="localTitle">仅本机</span>
         </div>
         <div class="tools">
-          <button id="collapse" class="icon" data-i18n-title="collapse" data-i18n-label="collapse">
-            <svg viewBox="0 0 24 24"><path d="M7 12h10" /></svg>
-          </button>
-          <button id="pin" class="icon" data-i18n-title="pin" data-i18n-label="pin" aria-pressed="false">
-            <svg viewBox="0 0 24 24"><path d="M9 3h6l-1 6 3 3v2H7v-2l3-3-1-6zM12 14v7" /></svg>
+          <button id="timer-tab" type="button" class="icon" data-i18n-title="focusPage" data-i18n-label="focusPage" aria-expanded="false" aria-controls="timer-overlay">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="8"/><path d="M9 2h6M12 14V9"/></svg>
+            <span id="timer-dot" class="timer-dot" hidden></span>
           </button>
           <button id="ghost" class="icon">
             <svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
           </button>
+          <button id="pin" class="icon" data-i18n-title="pin" data-i18n-label="pin" aria-pressed="false">
+            <svg viewBox="0 0 24 24"><path d="M9 3h6l-1 6 3 3v2H7v-2l3-3-1-6zM12 14v7" /></svg>
+          </button>
+          <button id="more" type="button" class="icon" data-i18n-title="more" data-i18n-label="more" aria-expanded="false" aria-controls="more-menu" aria-haspopup="menu">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>
+          </button>
         </div>
       </header>
 
-      <nav class="workspace-nav" role="tablist" data-i18n-label="features">
-        <button id="todo-tab" type="button" role="tab" aria-selected="true" aria-controls="todo-page"><span data-i18n="list">清单</span></button>
-        <button id="schedule-tab" type="button" role="tab" aria-selected="false" aria-controls="schedule-page"><span data-i18n="schedule">日程</span></button>
-        <button id="timer-tab" type="button" role="tab" aria-selected="false" aria-controls="timer-page"><span data-i18n="timer">计时</span><span id="timer-dot" class="timer-dot" hidden></span></button>
-        <button id="protocol-tab" type="button" role="tab" aria-selected="false" aria-controls="protocol-page"><span data-i18n="protocol">协议</span></button>
-        <button id="settings-tab" type="button" role="tab" aria-selected="false" aria-controls="settings-page"><span data-i18n="settings">设置</span></button>
-      </nav>
+      <div class="workspace-switcher">
+        <nav class="workspace-nav" role="tablist" data-i18n-label="features">
+          <button id="schedule-tab" type="button" role="tab" aria-selected="true" aria-controls="schedule-page"><span data-i18n="schedule">日程</span></button>
+          <button id="todo-tab" type="button" role="tab" aria-selected="false" aria-controls="todo-page"><span data-i18n="allTasks">全部</span></button>
+        </nav>
+        <div id="workspace-context"></div>
+      </div>
       <p id="storage-status" class="storage-status" role="status" aria-live="polite" hidden></p>
-      <section id="todo-page" class="workspace-page" role="tabpanel" aria-labelledby="todo-tab">
+      <section id="todo-page" class="workspace-page" role="tabpanel" aria-labelledby="todo-tab" hidden>
       <nav class="tabs" id="tabs">
         <button data-status="todo" class="active"><span data-i18n="todo">待办</span><span class="tab-count"></span></button>
         <button data-status="pending"><span data-i18n="pending">搁置</span><span class="tab-count"></span></button>
@@ -66,12 +73,27 @@
       </footer>
 
       </section>
-      <section id="timer-page" class="workspace-page timer-page" role="tabpanel" aria-labelledby="timer-tab" hidden></section>
-      <section id="schedule-page" class="workspace-page schedule-page" role="tabpanel" aria-labelledby="schedule-tab" hidden></section>
-      <section id="settings-page" class="workspace-page settings-page" role="tabpanel" aria-labelledby="settings-tab" hidden></section>
-      <section id="protocol-page" class="workspace-page protocol-page" role="tabpanel" aria-labelledby="protocol-tab" hidden></section>
-
+      <section id="schedule-page" class="workspace-page schedule-page" role="tabpanel" aria-labelledby="schedule-tab"></section>
       <div class="ghost-hint" id="ghost-hint"></div>
+      </div>
+      <div id="more-menu" class="popup-menu" role="menu" hidden>
+        <button id="protocol-tab" type="button" role="menuitem" aria-controls="protocol-overlay" data-i18n="protocol">协议</button>
+        <button id="settings-tab" type="button" role="menuitem" aria-controls="settings-overlay" data-i18n="settings">设置</button>
+        <hr />
+        <button id="collapse" type="button" role="menuitem" data-i18n="collapseMenu">收起成球</button>
+      </div>
+      <section id="timer-overlay" class="workspace-overlay" role="dialog" aria-modal="true" aria-labelledby="focus-heading" hidden>
+        <div class="overlay-heading"><h2 id="focus-heading" data-i18n="focusPage">专注</h2><button type="button" data-close-page data-i18n="backToPlan">返回</button></div>
+        <div id="timer-page" class="workspace-page timer-page" hidden></div>
+      </section>
+      <section id="settings-overlay" class="workspace-overlay" role="dialog" aria-modal="true" aria-labelledby="settings-heading" hidden>
+        <div class="overlay-heading"><h2 id="settings-heading" data-i18n="settings">设置</h2><button type="button" data-close-page data-i18n="closePage">完成</button></div>
+        <div id="settings-page" class="workspace-page settings-page" hidden></div>
+      </section>
+      <section id="protocol-overlay" class="workspace-overlay" role="dialog" aria-modal="true" aria-labelledby="protocol-heading" hidden>
+        <div class="overlay-heading"><h2 id="protocol-heading" data-i18n="protocol">协议</h2><button type="button" data-close-page data-i18n="closePage">完成</button></div>
+        <div id="protocol-page" class="workspace-page protocol-page" hidden></div>
+      </section>
     </div>
     </div>
     <script type="module" src="main.js"></script>

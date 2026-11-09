@@ -3,6 +3,7 @@ import { createSettings } from './settings/controller.js';
 import { createShortcuts } from './shortcut/controller.js';
 import { formatShortcut } from './shortcut/model.js';
 import { createWorkspace } from "./workspace.js";
+import { navigationDate } from './navigation/date-label.js';
 import { createTimers } from "./timer/controller.js";
 import { createShell } from "./shell/controller.js";
 import { createWindowLayer } from './shell/window-layer.js';
@@ -125,7 +126,7 @@ const timers = createTimers({
   onIndicator({ running, finished, display }) {
     $("timer-dot").hidden = !running && !finished;
     $("timer-dot").classList.toggle("finished", finished);
-    $("timer-tab").setAttribute("aria-label", t(finished ? "timerFinished" : running ? "timerRunning" : "timer"));
+    $("timer-tab").setAttribute("aria-label", t(finished ? "timerFinished" : running ? "timerRunning" : "focusPage"));
     shell.updateTimer({ running, finished, display });
   },
 });
@@ -139,6 +140,7 @@ const preferences = createSettings({
 });
 const schedule = createSchedule({
   root: $('schedule-page'),
+  onDayChange: () => queueMicrotask(renderDate),
   onSave(id, value) {
     if (!dataLoaded) return false;
     if (id) {
@@ -155,7 +157,7 @@ const protocol = createProtocol({
 });
 const workspace = createWorkspace(
   { todo: () => input.focus(), schedule: () => schedule.focus(), timer: () => timers.focus(), protocol: () => protocol.focus(), settings: () => preferences.focus() },
-  { onShow: page => { if (page === 'timer') timers.show(); } },
+  { onShow: page => { if (page === 'timer') timers.show(); queueMicrotask(renderDate); } },
 );
 const captures = createCaptureImporter({
   invoke, items: () => data.items, append: items => data.items.push(...items), persist,
@@ -198,9 +200,10 @@ window.addEventListener('storage', event => {
 });
 
 function renderDate() {
-  $("date").textContent = new Date().toLocaleDateString(getLanguage() === "en" ? "en-US" : "zh-CN", {
-    month: "long", day: "numeric", weekday: "long",
-  });
+  const label = navigationDate(schedule.selectedDay(), getLanguage());
+  const all = workspace.basePage() === 'todo';
+  $('view-title').textContent = all ? t('allTasks') : label.key ? t(label.key) : label.date;
+  $('date').textContent = all ? '' : label.detail;
 }
 
 // ---- Adding ----
@@ -412,6 +415,7 @@ function applyOpacity() {
 
 document.addEventListener("keydown", (e) => {
   if (e.defaultPrevented || e.key !== "Escape") return;
+  if (workspace.dismiss()) { e.preventDefault(); return; }
   if (schedule.dismiss()) return;
   if (editing) { editing = null; render(false); }
   else if (!settings.pinned) shell.collapse();
