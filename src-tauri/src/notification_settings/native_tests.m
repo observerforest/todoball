@@ -129,7 +129,7 @@ int main(void) {
         assert([result[@"authorization"] isEqual:@"authorized"] && center.requests == 2);
 
         for (int request = 0; request <= 1; request++) {
-            char *json = todoball_notification_settings("com.todoball.app", request != 0);
+            char *json = todoball_notification_settings("com.threavity.todoball", request != 0);
             assert(json && strstr(json, "notification_app_bundle_required"));
             todoball_notification_settings_free(json);
         }

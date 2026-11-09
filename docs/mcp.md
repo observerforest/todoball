@@ -25,6 +25,18 @@ MCP 由目标客户端启动，随客户端断开而退出，不注册系统服�
 - MCP 服务需要运行在连接它的电脑上。电脑关机时，该本地服务不可用。
 - 没找到 iCloud 时会使用本机数据目录；可用 `TODOBALL_DIR` 明确指定目录，确保服务与桌面指向同一位置。
 
+### 数据目录与应用身份
+
+应用标识为 `com.threavity.todoball`。未使用 iCloud 或自定义目录时，桌面与 MCP 都使用：
+
+- macOS：`~/Library/Application Support/com.threavity.todoball/TodoBall`
+- Windows：`%APPDATA%\com.threavity.todoball\TodoBall`
+- Linux MCP：`$XDG_DATA_HOME/com.threavity.todoball/TodoBall`；未设置时从 `~/.local/share` 开始。
+
+iCloud 的 `TodoBall` 文件夹与 `TODOBALL_DIR` 指定的目录不受应用标识变化影响。此前使用本机目录的用户，请先退出旧版并备份数据，再将数据文件复制到新目录；新版不会自动迁移或删除旧目录。
+
+更换应用标识后，请在新版“协议”页重新复制接入说明并重载客户端连接，尤其要更新配置中的 `TODOBALL_DIR`。用 `list_todos` 返回的数据文件路径核对；连接成功但路径不同，仍是在操作另一份清单。
+
 ### 提醒时间
 
 `remind_at` 可传本地日期时间（如 `2030-01-02T09:45`），也可带明确时区偏移（如 `2030-01-02T09:45:00+08:00`）。明确填写的时间保持不变。

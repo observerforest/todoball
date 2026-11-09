@@ -35,7 +35,7 @@ function dataDir() {
       : process.platform === "win32"
         ? process.env.APPDATA || path.join(home, "AppData/Roaming")
         : process.env.XDG_DATA_HOME || path.join(home, ".local/share");
-  return path.join(appData, "com.todoball.app", "TodoBall");
+  return path.join(appData, "com.threavity.todoball", "TodoBall");
 }
 
 const DIR = dataDir();

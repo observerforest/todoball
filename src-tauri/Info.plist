@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>CFBundleIdentifier</key>
+    <string>com.threavity.todoball</string>
     <key>NSRemindersFullAccessUsageDescription</key>
     <string>TodoBall needs access to create and update its linked reminders in the list you choose, so iCloud can deliver them to your iPhone.</string>
     <key>NSRemindersUsageDescription</key>

@@ -45,6 +45,8 @@ TodoBall 是 Float Todo 的新名称。下列名称用于改名后的构建；�
 
 Mac 更新后若提醒或通知失效，请按[权限恢复步骤](docs/iphone.md#更新后提醒不工作)重新检查授权。
 
+应用标识已更新为 `com.threavity.todoball`。使用本机数据的用户请按[数据目录说明](docs/mcp.md#数据目录与应用身份)迁移备份并更新 MCP 配置；iCloud 文件夹不变。Mac 需重新确认提醒事项权限。
+
 ## 三步开始
 
 1. **展开卡片。** 点击悬浮球。悬停自动展开和始终置顶默认关闭，可在设置中开启。默认恢复快捷键为 Mac 的 **Option＋Shift＋T**、Windows 的 **Alt＋Shift＋T**。

@@ -127,10 +127,10 @@ int main(void) {
         assert(center.calls == priorCalls + 1);
 
         // No bundle => no singleton access, permission request, or OS send.
-        char *json = todoball_desktop_notifications_initialize("com.todoball.app");
+        char *json = todoball_desktop_notifications_initialize("com.threavity.todoball");
         assert(json && strstr(json, "notification_app_bundle_required"));
         todoball_desktop_notifications_free(json);
-        json = todoball_desktop_notifications_send("com.todoball.app", "{}");
+        json = todoball_desktop_notifications_send("com.threavity.todoball", "{}");
         assert(json && strstr(json, "notification_app_bundle_required"));
         todoball_desktop_notifications_free(json);
         puts("desktop notification native tests passed (mock center; no real notifications)");

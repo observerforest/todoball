@@ -20,7 +20,7 @@ for (const implementation of ['javascript', 'native']) {
       const localRoot = process.platform === 'darwin' ? path.join(home, 'Library/Application Support')
         : process.platform === 'win32' ? path.join(home, 'AppData/Roaming') : path.join(home, '.local/share');
       const base = cloud ? cloudPath(home) : localRoot;
-      const directory = cloud ? path.join(base, 'TodoBall') : path.join(base, 'com.todoball.app/TodoBall');
+      const directory = cloud ? path.join(base, 'TodoBall') : path.join(base, 'com.threavity.todoball/TodoBall');
       const oldDirectory = cloud ? path.join(base, 'FloatTodo') : path.join(base, 'com.floattodo.app/FloatTodo');
       fs.mkdirSync(oldDirectory, { recursive: true });
       const oldData = '{"version":1,"items":[{"id":"old","text":"old namespace","status":"todo"}]}';

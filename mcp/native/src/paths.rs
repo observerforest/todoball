@@ -24,5 +24,5 @@ pub fn data_directory(home: &std::path::Path) -> PathBuf {
     let local = if cfg!(target_os = "macos") { home.join("Library/Application Support") }
         else if cfg!(windows) { env::var_os("APPDATA").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| home.join("AppData/Roaming")) }
         else { env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| home.join(".local/share")) };
-    local.join("com.todoball.app/TodoBall")
+    local.join("com.threavity.todoball/TodoBall")
 }

@@ -118,4 +118,6 @@ cargo test --locked --manifest-path mcp/native/Cargo.toml
 
 GitHub 在两个平台运行这些检查，另外检查 Mac `.app` 和 Windows 安装器解出的资源，再运行独立验收，通过后才上传安装包。
 
+Mac 打包后还会执行 `python3 scripts/check-macos-bundle.py <TodoBall.app路径>`，核对最终 `CFBundleIdentifier` 与 `com.threavity.todoball` 一致，并确认新旧 macOS 所需的两项提醒事项用途说明均已打入包。MCP 数据目录测试通过真实 stdio 读写验证本机与 iCloud 路径。系统授权弹窗仍需在 Mac 上实际确认；这些自动检查不会申请权限，也不会访问个人提醒清单。
+
 旧 `mcp/server.mjs` 与 Node.js 只用于兼容性参照或开发调试，不作为用户的安装方式。测试旧服务时同样使用隔离的 `TODOBALL_DIR`，不要操作个人生产数据。

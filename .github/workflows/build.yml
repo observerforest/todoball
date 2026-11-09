@@ -59,6 +59,9 @@ jobs:
         if: runner.os == 'macOS'
         run: bash scripts/test-apple-reminders.sh
       - run: npx tauri build ${{ matrix.args }}
+      - name: Verify Mac app identity and reminder permission declarations
+        if: runner.os == 'macOS'
+        run: python scripts/check-macos-bundle.py "src-tauri/target/universal-apple-darwin/release/bundle/macos/TodoBall.app"
       - name: Verify MCP inside the Mac app
         if: runner.os == 'macOS'
         run: npm run test:mcp-bundle -- --resources "src-tauri/target/universal-apple-darwin/release/bundle/macos/TodoBall.app/Contents/Resources/mcp"
