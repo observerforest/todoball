@@ -42,7 +42,12 @@ function acquireLock(directory, busy) {
           try { fs.rmdirSync(directory); } catch {}
         };
       } catch (error) {
-        if (!fs.existsSync(directory)) throw error;
+        if (!fs.existsSync(directory)) {
+          // The competing owner can release between rename failing and this
+          // check. Retry known contention within the existing attempt limit.
+          if (error.code === 'ENOTEMPTY' || error.code === 'EEXIST') continue;
+          throw error;
+        }
         let entries;
         try { entries = fs.readdirSync(directory); } catch { throw new Error(busy); }
         if (entries.length === 1) {
