@@ -62,6 +62,11 @@ def attachment(value: dict) -> dict:
     return {"Value": value, "WFSerializationType": "WFTextTokenAttachment"}
 
 
+def conditional_input(value: dict) -> dict:
+    """Serialize If's input selector; a bare attachment imports as an empty field."""
+    return {"Type": "Variable", "Variable": attachment(value)}
+
+
 def token(*parts: str | dict) -> dict:
     """Build a token string using Apple's UTF-16 attachment ranges."""
     text = ""
@@ -146,7 +151,7 @@ def build_workflow(language: str) -> dict:
         WFAllowsMultilineText=True)
     add("text.trimwhitespace", "Task text", WFInput=token(output("Provided text")))
     nonempty = action_id("Non-empty task")
-    add("conditional", "Check content", WFInput=attachment(output("Task text")),
+    add("conditional", "Check content", WFInput=conditional_input(output("Task text")),
         WFCondition=100, WFControlFlowMode=0, GroupingIdentifier=nonempty)
     add("date", "Capture time", WFDateActionMode="Current Date")
     add("format.date", "Capture time ISO", WFDate=attachment(output("Capture time")),

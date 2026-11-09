@@ -42,6 +42,13 @@ Task IDs are generated at runtime from four random integers plus the capture
 timestamp, SHA-256 and UUID-v4 formatting. The constant action UUIDs in the
 definition only connect Shortcuts' magic variables; they are never task IDs.
 
+The empty-text guard uses If's own input-selector format (`Type: Variable` with
+the action-output attachment under `Variable`). A bare attachment can import as
+an empty condition input on iPhone and stop with “Please choose a value for each
+parameter in this action.” The condition is **Has Any Value** (integer `100`),
+which needs no comparison value. Generator tests cover this serialization and
+ensure both checked-in workflow sources match the generator.
+
 User text is placed in a native Dictionary and converted to JSON by Shortcuts.
 The workflow removes JSON formatting line breaks after encoding, preserving
 escaped line breaks inside text. Plain capture adds the fixed `remindAt:null`

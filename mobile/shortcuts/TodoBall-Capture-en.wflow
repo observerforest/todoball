@@ -85,17 +85,22 @@
 				<string>A2A24C98-05BE-5B55-ADEE-AE332F641BEF</string>
 				<key>WFInput</key>
 				<dict>
-					<key>Value</key>
+					<key>Type</key>
+					<string>Variable</string>
+					<key>Variable</key>
 					<dict>
-						<key>Type</key>
-						<string>ActionOutput</string>
-						<key>OutputUUID</key>
-						<string>1A654C73-D6D9-5655-BBF1-C77EF5A4EAAD</string>
-						<key>OutputName</key>
-						<string>Task text</string>
+						<key>Value</key>
+						<dict>
+							<key>Type</key>
+							<string>ActionOutput</string>
+							<key>OutputUUID</key>
+							<string>1A654C73-D6D9-5655-BBF1-C77EF5A4EAAD</string>
+							<key>OutputName</key>
+							<string>Task text</string>
+						</dict>
+						<key>WFSerializationType</key>
+						<string>WFTextTokenAttachment</string>
 					</dict>
-					<key>WFSerializationType</key>
-					<string>WFTextTokenAttachment</string>
 				</dict>
 				<key>WFCondition</key>
 				<integer>100</integer>

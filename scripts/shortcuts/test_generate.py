@@ -6,7 +6,7 @@ import re
 import unittest
 import uuid
 
-from generate import LABELS, UUID_PATTERN, UUID_REPLACEMENT, action_id, build_workflow, token
+from generate import LABELS, ROOT, UUID_PATTERN, UUID_REPLACEMENT, action_id, build_workflow, token
 
 
 def walk(value):
@@ -20,6 +20,31 @@ def walk(value):
 
 
 class CaptureShortcutContract(unittest.TestCase):
+    def test_if_input_uses_the_condition_selector_instead_of_a_bare_attachment(self):
+        for language in LABELS:
+            actions = build_workflow(language)["WFWorkflowActions"]
+            conditionals = [a["WFWorkflowActionParameters"] for a in actions
+                            if a["WFWorkflowActionIdentifier"] == "is.workflow.actions.conditional"]
+            start, otherwise, end = conditionals
+            self.assertEqual([p["WFControlFlowMode"] for p in conditionals], [0, 1, 2])
+            self.assertEqual(len({p["GroupingIdentifier"] for p in conditionals}), 1)
+            self.assertEqual(start["WFCondition"], 100)  # Has Any Value: no comparison operand.
+            self.assertEqual(start["WFInput"]["Type"], "Variable")
+            variable = start["WFInput"]["Variable"]
+            self.assertEqual(variable["WFSerializationType"], "WFTextTokenAttachment")
+            self.assertEqual(variable["Value"]["Type"], "ActionOutput")
+            self.assertEqual(variable["Value"]["OutputUUID"], action_id("Task text"))
+            for key in ["WFNumberValue", "WFConditionalActionString", "WFConditions"]:
+                self.assertNotIn(key, start)
+            for branch in [otherwise, end]:
+                self.assertNotIn("WFInput", branch)
+                self.assertNotIn("WFCondition", branch)
+
+    def test_committed_sources_match_the_generator(self):
+        for language in LABELS:
+            source = ROOT / "mobile" / "shortcuts" / f"TodoBall-Capture-{language}.wflow"
+            self.assertEqual(plistlib.loads(source.read_bytes()), build_workflow(language))
+
     def test_every_magic_variable_refers_to_an_earlier_action(self):
         for language in LABELS:
             seen = set()
