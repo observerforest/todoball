@@ -18,7 +18,7 @@ export async function readTaskSnapshot(invoke) {
  * Serialize local saves and retry changed disk versions without losing in-flight edits.
  * Failed edits remain pending in memory only; callers must keep the app open for recovery.
  * @param {{invoke: Function, getData: Function, setData: Function, onSaved?: Function, onUnavailable?: Function, wait?: Function, attempts?: number}} options Data access, lifecycle callbacks and bounded retry controls.
- * @returns {{read: Function, save: Function, flush: Function, patchIf: Function, hasPending: Function}} patchIf applies a guarded field patch to the latest disk version, serialized with ordinary saves. Failed writes reject.
+ * @returns {{read: Function, save: Function, flush: Function, patchIf: Function, transact: Function, hasPending: Function}} Guarded patches and computed transactions run against the latest disk version, serialized with ordinary saves. Failed writes reject.
  */
 export function createTaskRepository({ invoke, getData, setData, onSaved = () => {}, onUnavailable = () => {},
   wait = ms => new Promise(resolve => setTimeout(resolve, ms)), attempts = 5 }) {
@@ -74,12 +74,38 @@ export function createTaskRepository({ invoke, getData, setData, onSaved = () =>
     }
     return false;
   }
+  async function transact(propose) {
+    await commit();
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      const snapshot = await readTaskSnapshot(invoke);
+      const candidate = merge(snapshot.data, getData());
+      const patches = propose(candidate.items);
+      if (!patches.length) { setData(candidate); onSaved(); return 0; }
+      for (const { id, changes } of patches) {
+        const item = candidate.items.find(item => item.id === id);
+        if (!item) throw new Error('task_not_found');
+        touch(item, changes);
+      }
+      try {
+        await invoke('write_data_if_unchanged', { json: JSON.stringify(candidate, null, 1), view: viewText(candidate), expected: snapshot.raw });
+      } catch (error) {
+        if (!['data_conflict', 'data_busy'].some(code => String(error).includes(code)) || attempt + 1 === attempts) throw error;
+        await wait(25 * (attempt + 1)); continue;
+      }
+      setData(merge(candidate, getData())); onSaved(); return patches.length;
+    }
+    return 0;
+  }
   return {
     read: () => readTaskSnapshot(invoke),
     save() { requested++; return flush(); },
     flush,
     patchIf(id, expected, changes) {
       const result = queue.catch(() => {}).then(() => patch(id, expected, changes));
+      queue = result; return result;
+    },
+    transact(propose) {
+      const result = queue.catch(() => {}).then(() => transact(propose));
       queue = result; return result;
     },
     hasPending: () => requested > saved,

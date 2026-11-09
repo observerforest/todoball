@@ -4,6 +4,7 @@ import { emptyData, newItem, touch } from '../src/core.js';
 import { createTaskRepository, readTaskSnapshot } from '../src/storage/task-repository.js';
 import { createTaskLifecycle } from '../src/storage/task-lifecycle.js';
 import { renderStorageStatus } from '../src/storage/status.js';
+import { planOverdueToday } from '../src/schedule/day-tasks.js';
 
 const item = (id, text = id) => ({ ...newItem({ text }), id });
 const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
@@ -109,6 +110,23 @@ test('undo waits for an in-flight save and does not restore discarded phone rece
   await saved; assert.equal(await undone, true);
   assert.equal(JSON.parse(f.raw).items[0].deleted, false);
   assert.equal(JSON.parse(f.raw).items[0].phoneReminderAt, undefined);
+});
+
+test('batch scheduling recalculates free slots when an agent adds a block during CAS', async () => {
+  const now = new Date(2026, 10, 10, 9, 30).getTime(), hour = 3600000;
+  const original = { ...item('late'), remindAt: now - hour };
+  const f = fixture({ items: [original] });
+  let raced = false;
+  f.beforeWrite = async () => {
+    if (raced) return; raced = true;
+    const start = new Date(2026, 10, 10, 10).getTime();
+    f.raw = JSON.stringify({ items: [original, { ...item('agent'), schedule: { start, end: start + hour, color: 'blue' } }] });
+  };
+  assert.equal(await f.repository.transact(items => planOverdueToday(items, now).map(patch => ({ id: patch.id, changes: { schedule: patch.schedule } }))), 1);
+  const saved = JSON.parse(f.raw).items;
+  assert.equal(saved.find(x => x.id === 'late').schedule.start, new Date(2026, 10, 10, 11).getTime());
+  assert.equal(saved.find(x => x.id === 'late').remindAt, original.remindAt);
+  assert.equal(saved.length, 2);
 });
 
 test('partial files are never treated as empty or overwritten; a missing file is a valid empty snapshot', async () => {
