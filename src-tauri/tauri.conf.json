@@ -33,6 +33,7 @@
   },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
     "resources": {
       "resources/mcp/": "mcp/",
       "resources/licenses/": "licenses/"

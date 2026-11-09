@@ -6,9 +6,24 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      signedRelease:
+        description: Build updater artifacts for a validated annotated release tag
+        type: boolean
+        default: false
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY:
+        required: false
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
+        required: false
+
+permissions:
+  contents: read
 
 jobs:
   build:
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -16,19 +31,29 @@ jobs:
           - platform: macos-latest
             args: --target universal-apple-darwin
             mcpTarget: universal-apple-darwin
+            releasePlatform: macos
+            bundleDirectory: src-tauri/target/universal-apple-darwin/release/bundle
           - platform: windows-latest
             args: --bundles nsis
             mcpTarget: x86_64-pc-windows-msvc
+            releasePlatform: windows
+            bundleDirectory: src-tauri/target/release/bundle
     runs-on: ${{ matrix.platform }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 22
-      - uses: actions/setup-python@v7
+      - name: Validate signed release event, annotated tag and versions
+        if: inputs.signedRelease == true
+        run: node scripts/release/cli.mjs validate
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.12'
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
       - run: npm ci
@@ -61,7 +86,15 @@ jobs:
       - name: Verify Mac bundle signature checks with isolated fixtures
         if: runner.os == 'macOS'
         run: python -m unittest discover -s scripts/macos -p 'test_*.py'
-      - run: npx tauri build ${{ matrix.args }}
+      - name: Build unsigned test installers
+        if: inputs.signedRelease != true
+        run: npx tauri build ${{ matrix.args }} --config scripts/release/unsigned.json
+      - name: Build signed updater artifacts
+        if: inputs.signedRelease == true
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npx tauri build ${{ matrix.args }}
       - name: Verify Mac app signature, identity and reminder permission declarations
         if: runner.os == 'macOS'
         run: python scripts/check-macos-bundle.py "src-tauri/target/universal-apple-darwin/release/bundle/macos/TodoBall.app"
@@ -82,7 +115,19 @@ jobs:
           npm run test:mcp-bundle -- --resources $manifest.Directory.FullName
           if ($LASTEXITCODE -ne 0) { throw "Installed MCP smoke test failed" }
           ./scripts/mcp/check-windows-imports.ps1 -Resources $manifest.Directory.FullName
-      - uses: actions/upload-artifact@v7
+      - name: Stage verified signed release artifacts
+        if: inputs.signedRelease == true
+        run: node scripts/release/cli.mjs collect ${{ matrix.releasePlatform }} "${{ matrix.bundleDirectory }}" "${{ runner.temp }}/release-${{ matrix.releasePlatform }}"
+      - name: Upload verified signed release artifacts
+        if: inputs.signedRelease == true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-${{ matrix.releasePlatform }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release-${{ matrix.releasePlatform }}
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: inputs.signedRelease != true
         with:
           name: TodoBall-${{ matrix.platform }}
           path: |
