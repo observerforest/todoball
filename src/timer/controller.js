@@ -90,12 +90,17 @@ export function createTimers({ root, onChange, onIndicator, isVisible, onCollaps
     render();
   });
   view.stopPoint.end.addEventListener('click', () => reset('stopwatch'));
-  view.stopPoint.extend.addEventListener('click', () => {
+  /**
+   * Extend the reached stopwatch stop by 15 minutes without opening or resetting either clock.
+   * @returns {void} Persists the new threshold; calls before reaching a stop are ignored.
+   */
+  function extendStop() {
     const clock = extendStopPoint(state.stopwatch, clockValue(state, 'stopwatch', Date.now()), `stop-point:${crypto.randomUUID()}`);
     if (clock === state.stopwatch) return;
     state = { ...state, stopwatch: clock };
     changed();
-  });
+  }
+  view.stopPoint.extend.addEventListener('click', extendStop);
   /**
    * Toggle one clock while preserving the other clock and any saved duration.
    * @param {'stopwatch'|'countdown'} kind Target clock; defaults to the selected mode.
@@ -154,6 +159,7 @@ export function createTimers({ root, onChange, onIndicator, isVisible, onCollaps
     snapshot() { return structuredClone(state); },
     toggle,
     reset,
+    extendStop,
     /**
      * Select either clock without pausing or resetting it.
      * @param {'stopwatch'|'countdown'} kind Mode to display after the host opens the page.

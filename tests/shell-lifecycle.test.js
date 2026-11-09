@@ -7,7 +7,7 @@ function element() {
   return {
     style: { setProperty() {} }, dataset: {}, handlers: {}, attributes: {}, children: [],
     classList: { toggle() {}, add: name => classes.add(name), remove: name => classes.delete(name), contains: name => classes.has(name) },
-    append(child) { this.children.push(child); },
+    append(...children) { this.children.push(...children); },
     addEventListener(name, fn) { this.handlers[name] = fn; },
     setAttribute(name, value) { this.attributes[name] = value; },
     focus() {}, removeAttribute() {},
@@ -16,8 +16,9 @@ function element() {
     animate() { return { finished: Promise.resolve(), cancel() {} }; },
   };
 }
-async function setup(failCommand, onTimerOpen = () => {}) {
+async function setup(failCommand, onTimerOpen = () => {}, stopActions = {}) {
   const elements = Object.fromEntries(['shell', 'card', 'bubble', 'quick-capture', 'collapse', 'minimize', 'header'].map((id) => [id, element()]));
+  elements.shell.dataset.mode = 'collapsed';
   const events = {};
   const calls = [];
   let fail = failCommand;
@@ -41,7 +42,7 @@ async function setup(failCommand, onTimerOpen = () => {}) {
       return { x: 800, y: 300 };
     } },
   } };
-  const shell = createShell({ isPinned: () => false, onExpanded() {}, onTimerOpen });
+  const shell = createShell({ isPinned: () => false, onExpanded() {}, onTimerOpen, ...stopActions });
   await shell.ready();
   const request = (expanded) => events['shell-request']({ payload: expanded });
   const settled = async () => {
@@ -78,6 +79,50 @@ test('timer shape changes during a transition settle to the latest collapsed geo
   await settled();
   assert.equal(elements.shell.dataset.mode, 'collapsed');
   assert.equal(elements.shell.style.width, '268px');
+});
+
+test('capsule stop actions stay collapsed, extend without resizing, and end restores the ball', async () => {
+  const opened = [], actions = [];
+  const reached = { kind: 'stopwatch', status: 'running', label: '40:00', progress: 1, stopPointReached: true };
+  const f = await setup(undefined, kind => opened.push(kind), {
+    onStopPointExtend() { actions.push('extend'); f.shell.updateTimer({ display: { ...reached, stopPointReached: false } }); },
+    onStopPointEnd() { actions.push('end'); f.shell.updateTimer({ display: null }); },
+  });
+  f.shell.updateTimer({ display: reached }); await f.settled();
+  const group = f.elements.shell.children.find(child => child.className === 'capsule-actions');
+  const [extend, end] = group.children;
+  const before = f.calls.length;
+  extend.handlers.pointerdown({}); extend.handlers.click({});
+  await f.settled();
+  assert.deepEqual(actions, ['extend']);
+  assert.equal(f.calls.length, before, 'extension must not start a native transition');
+  assert.equal(group.hidden, true);
+  f.shell.updateTimer({ display: reached });
+  end.handlers.click({}); await f.settled();
+  assert.deepEqual(actions, ['extend', 'end']);
+  assert.deepEqual(opened, [], 'neither action should open the focus page');
+  assert.equal(f.elements.shell.dataset.mode, 'collapsed');
+  assert.equal(f.elements.shell.style.width, '44px');
+  assert.deepEqual(f.calls.at(-1).args.geometry, { width: 56, height: 56 });
+});
+
+test('capsule stop actions cannot run while opening, expanded, or minimized', async () => {
+  const actions = [];
+  const f = await setup(undefined, undefined, { onStopPointExtend: () => actions.push('extend'), onStopPointEnd: () => actions.push('end') });
+  f.shell.updateTimer({ display: { kind: 'stopwatch', status: 'running', label: '40:00', stopPointReached: true } });
+  await f.settled();
+  const group = f.elements.shell.children.find(child => child.className === 'capsule-actions');
+  const tryActions = () => group.children.forEach(button => button.handlers.click({}));
+  const opening = f.holdNext('plan_shell');
+  f.request(true); await opening.entered;
+  assert.equal(group.hidden, true); tryActions();
+  opening.release(); await f.settled();
+  assert.equal(group.hidden, true); tryActions();
+  f.request(false); await f.settled();
+  assert.equal(group.hidden, false);
+  f.shell.minimize(); await f.settled();
+  assert.equal(group.hidden, true); tryActions();
+  assert.deepEqual(actions, []);
 });
 
 test('the latest request wins and only one native transition runs at a time', async () => {

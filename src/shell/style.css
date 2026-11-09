@@ -1,5 +1,6 @@
 @import url('./ghost.css');
 @import url('./saved-feedback.css');
+@import url('./capsule-actions.css');
 
 .shell {
   position: absolute;

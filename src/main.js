@@ -127,6 +127,7 @@ const windowLayer = createWindowLayer({
 let expandingTimerMode = null;
 const shell = createShell({ isPinned: () => settings.pinned, isHoverEnabled: () => settings.hoverExpand === true, matchesShortcut: event => shortcuts.matches(event),
   matchesCaptureShortcut: event => shortcuts.capture.matches(event), onCapture: () => quickCapture.focus(), capturePending: () => quickCapture.pending(),
+  onStopPointExtend: () => timers.extendStop(), onStopPointEnd: () => timers.reset('stopwatch'),
   onTimerOpen: kind => { expandingTimerMode = kind; }, onExpanded: () => {
   if (expandingTimerMode) { const kind = expandingTimerMode; expandingTimerMode = null; openTimer(kind); }
   else workspace.focus();

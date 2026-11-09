@@ -1,0 +1,44 @@
+import { t } from '../i18n/index.js';
+
+/**
+ * Put stop-point actions beside the capsule's open/drag button, never inside it.
+ * @param {{host:HTMLElement,onExtend:()=>void,onEnd:()=>void}} options Collapsed surface and stopwatch-only commands.
+ * @returns {{update:(display:object|null,interactive:boolean)=>void}} Shows actions only for a reached stopwatch while the shell is interactive.
+ */
+export function createCapsuleActions({ host, onExtend, onEnd }) {
+  const group = document.createElement('div');
+  group.className = 'capsule-actions';
+  group.setAttribute('role', 'group');
+  const extend = document.createElement('button');
+  extend.type = 'button'; extend.setAttribute('data-capsule-action', 'extend');
+  extend.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <path d="M20 6a9 9 0 1 0 1 6M20 2v4h-4" />
+    <text x="12" y="15.5" text-anchor="middle">15</text>
+  </svg>`;
+  const end = document.createElement('button');
+  end.type = 'button'; end.setAttribute('data-capsule-action', 'end');
+  end.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="6" y="6" width="12" height="12" rx="2" /></svg>';
+  group.append(extend, end);
+  host.append(group);
+  let visible = false;
+  for (const [button, action] of [[extend, onExtend], [end, onEnd]]) {
+    button.addEventListener('pointerdown', event => event.stopPropagation?.());
+    button.addEventListener('click', event => {
+      event.stopPropagation?.();
+      if (visible && !button.disabled) action();
+    });
+  }
+  function update(display, interactive) {
+    visible = interactive && display?.kind === 'stopwatch' && display.stopPointReached === true && ['running', 'paused'].includes(display.status);
+    group.hidden = !visible;
+    extend.disabled = end.disabled = !visible;
+    host.classList.toggle('has-stop-actions', visible);
+    group.setAttribute('aria-label', t('stopPoint'));
+    for (const [button, key] of [[extend, 'stopPointExtend'], [end, 'focusEnd']]) {
+      button.title = t(key);
+      button.setAttribute('aria-label', button.title);
+    }
+  }
+  update(null, false);
+  return { update };
+}

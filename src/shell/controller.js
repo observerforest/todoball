@@ -7,16 +7,17 @@ import { createGhostLayout } from './ghost-layout.js';
 import { collapsedGeometry, collapsedSurface } from './geometry.js';
 import { createMinimizeControls } from './minimize-controls.js';
 import { createSavedFeedback } from './saved-feedback.js';
+import { createCapsuleActions } from './capsule-actions.js';
 
 const POSITION_KEY = 'todoball.ball.position';
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 
 /**
  * Own the ball/card lifecycle and serialize transitions, including rapid toggles.
- * @param {{isPinned: () => boolean, isHoverEnabled?: () => boolean, matchesShortcut?: Function, matchesCaptureShortcut?: Function, onExpanded: () => void, onCapture?: () => void, capturePending?: () => boolean, onTimerOpen?: Function}} options Local preferences, shortcut matchers and focus callbacks. A pending capture save blocks dismissing its surface.
+ * @param {{isPinned: () => boolean, isHoverEnabled?: () => boolean, matchesShortcut?: Function, matchesCaptureShortcut?: Function, onExpanded: () => void, onCapture?: () => void, capturePending?: () => boolean, onTimerOpen?: Function, onStopPointExtend?:()=>void, onStopPointEnd?:()=>void}} options Local preferences, shortcut matchers, focus callbacks and stopwatch stop-point actions. A pending capture save blocks dismissing its surface.
  * @returns {{ready: Function, collapse: Function, minimize: Function, captureActive: Function, closeCapture: Function, updateCount: Function, updateTimer: Function}} Serialized ball/card/capture controls; existing page drafts and timers stay intact.
  */
-export function createShell({ isPinned, isHoverEnabled = () => false, matchesShortcut = () => false, matchesCaptureShortcut = () => false, onExpanded, onCapture = () => {}, capturePending = () => false, onTimerOpen = () => {} }) {
+export function createShell({ isPinned, isHoverEnabled = () => false, matchesShortcut = () => false, matchesCaptureShortcut = () => false, onExpanded, onCapture = () => {}, capturePending = () => false, onTimerOpen = () => {}, onStopPointExtend = () => {}, onStopPointEnd = () => {} }) {
   const host = document.getElementById('shell');
   const card = document.getElementById('card');
   const bubble = document.getElementById('bubble');
@@ -54,6 +55,18 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
   let ready = false;
   let animations = [];
   let timer = { display: null };
+  const canUseCapsule = () => ready && !expanded && !desired && !capture && !desiredCapture && !running && !minimized && !wantsMinimized && !dragging;
+  const capsuleActions = createCapsuleActions({ host,
+    onExtend: () => actOnStopPoint(onStopPointExtend),
+    onEnd: () => actOnStopPoint(onStopPointEnd),
+  });
+  function refreshCapsuleActions() { capsuleActions.update(timer.display, canUseCapsule()); }
+  function actOnStopPoint(action) {
+    if (!canUseCapsule() || timer.display?.kind !== 'stopwatch' || !timer.display.stopPointReached) return;
+    hoverExpand.pause();
+    action();
+    bubble.focus({ preventScroll: true });
+  }
   let appliedGeometry = collapsedGeometry(null);
   const desiredGeometry = () => collapsedGeometry(timer.display);
   const shapeChanged = () => appliedGeometry.width !== desiredGeometry().width;
@@ -76,6 +89,7 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
     if (running || !ready) return;
     running = true;
     host.dataset.busy = 'true';
+    refreshCapsuleActions();
     try {
       while (needsTransition()) {
         if (minimized !== wantsMinimized) {
@@ -189,6 +203,7 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
     } finally {
       running = false;
       delete host.dataset.busy;
+      refreshCapsuleActions();
       hoverExpand.settled();
       autoCollapse.refresh();
       ghostLayout.refresh();
@@ -272,6 +287,7 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
       await adapter.ready(appliedGeometry);
       Object.assign(host.style, collapsedSurface(appliedGeometry));
       ready = true;
+      refreshCapsuleActions();
       if (desired || shapeChanged()) void drain();
     },
     collapse,
@@ -281,6 +297,7 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
     updateTimer(state) {
       timer = state;
       bubbleView.updateTimer(state);
+      refreshCapsuleActions();
       if (!expanded && shapeChanged()) void drain();
     },
     updateCount: bubbleView.updateCount,
