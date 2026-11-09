@@ -5,6 +5,7 @@ import { createWindowLayerSetting } from './window-layer.js';
 import { createThemeSetting } from '../theme/setting.js';
 import { createNotificationSetting } from '../notifications/setting.js';
 import { createLanguageSetting } from './language.js';
+import { createAbout } from '../about/controller.js';
 
 /**
  * Build the preferences page and keep controls in sync with local preferences.
@@ -42,6 +43,7 @@ export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity
     <div id="shortcut-settings" class="setting-row setting-shortcut"></div>
     </div>
     <div id="help-settings" class="preference-group setting-help-links"></div>
+    <div id="about-settings" class="preference-group"></div>
     <p class="settings-note" data-i18n="settingsNote"></p>
   `;
   const hover = root.querySelector('#hover-expand');
@@ -53,6 +55,7 @@ export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity
   const themeSetting = createThemeSetting({ root: root.querySelector('#theme-setting'), theme });
   const notificationSetting = createNotificationSetting({ root: root.querySelector('#notification-setting'), invoke, preview });
   const help = createHelp({ root: root.querySelector('#help-settings'), preview, invoke, phoneSync });
+  const about = createAbout({ root: root.querySelector('#about-settings') });
   function refreshOpacity() {
     opacity.value = getOpacity();
     opacityValue.textContent = `${opacity.value}%`;
@@ -69,6 +72,7 @@ export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity
     layerSetting.refresh();
     themeSetting.refresh();
     notificationSetting.refresh();
+    about.refresh();
   }
   hover.addEventListener('click', () => {
     onHoverChange(!isHoverEnabled());
@@ -81,6 +85,7 @@ export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity
   refresh();
   return {
     focus() {
+      if (about.focusReader()) return;
       root.querySelector('#theme-setting input:checked')?.focus({ preventScroll: true });
       root.scrollTop = 0;
       void notificationSetting.check();

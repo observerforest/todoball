@@ -1,0 +1,37 @@
+# Third-party services
+
+Draft prepared: 2026-11-10
+
+Pre-release draft: the website is still being built. Website logs, feedback retention and service configuration remain to be confirmed. This is not an effective global compliance statement.
+
+External services are distinguished by how they are connected. Open-source dependency licenses are listed separately.
+
+## Apple iCloud and system Reminders
+
+Purpose: cloud file sync, phone capture and user-authorized reminder integration. Data may include task text, times, tags, conventions and selected account, list and reminder identifiers.
+
+Activation: storage automatically prefers a supported iCloud Shortcuts directory when available. Reminder integration separately requires connection, authorization and enablement. Other writable CalDAV accounts may also appear as reminder lists. Processing regions, trash and backups depend on the actual account service and settings.
+
+You can disable integration or revoke system access; this does not erase every synchronized copy. Apple privacy information: https://www.apple.com/legal/privacy/. Other account providers have their own rules.
+
+## AI clients connected by the user
+
+Purpose: manage tasks and read conventions over local MCP. You choose and configure the client; TodoBall does not designate a cloud AI provider.
+
+Data: requested tool results may include tasks, task reminder settings, conventions, local time and data paths. Uploads to model services, retention and processing regions depend on the client and your settings. Remove the MCP configuration in that client to disconnect.
+
+## GitHub
+
+Purpose: the current project page, build downloads and issue links. Its website services are involved when you visit those destinations or submit content there. The app does not automatically attach tasks to GitHub requests.
+
+The repository remains private before publication. Download availability depends on the actual release status. GitHub may process visit and account information under its policy: https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement.
+
+## Contact email and email providers
+
+When you send feedback, the sending and receiving email providers process addresses, message content and attachments. The contact address is lyra.opensource@tideprobe.com. Its domain alone does not identify the underlying provider. The receiving provider, processing region and feedback retention must be checked before publication.
+
+## Cloudflare (planned)
+
+The website is planned for Cloudflare and is still being built. Hosting services, access logs, form handling, processing regions and retention settings have not been finalized; not every Cloudflare product should be treated as enabled.
+
+No website form, usage analytics or automatic crash reporting is connected yet. This list must be updated to match the deployed website. Cloudflare privacy information: https://www.cloudflare.com/privacypolicy/.
