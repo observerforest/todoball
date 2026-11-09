@@ -4,8 +4,8 @@
   "version": "0.5.0",
   "identifier": "com.threavity.todoball",
   "build": {
-    "beforeBuildCommand": "npm run prepare:mcp",
-    "beforeDevCommand": "npm run prepare:mcp",
+    "beforeBuildCommand": "npm run prepare:bundle",
+    "beforeDevCommand": "npm run prepare:bundle",
     "frontendDist": "../src"
   },
   "app": {
@@ -34,7 +34,8 @@
   "bundle": {
     "active": true,
     "resources": {
-      "resources/mcp/": "mcp/"
+      "resources/mcp/": "mcp/",
+      "resources/licenses/": "licenses/"
     },
     "targets": "all",
     "icon": [
