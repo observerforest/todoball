@@ -11,15 +11,15 @@ const HOMEPAGE = 'https://github.com/observerforest/todoball';
 export function createHelp({ root, preview, invoke, phoneSync }) {
   root.innerHTML = `
     <div class="help-links">
+      <a id="help-website" href="https://github.com/observerforest/todoball" target="_blank" rel="noopener noreferrer" data-i18n-title="helpWebsiteHint">
+        <span data-i18n="helpWebsite"></span><span aria-hidden="true">↗</span>
+      </a>
+      <p id="help-website-error" class="setting-help help-error" role="status" hidden></p>
       <button id="help-guide-toggle" type="button" aria-expanded="false" aria-controls="help-guide">
         <span data-i18n="helpGuide"></span>
         <svg class="help-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6" /></svg>
       </button>
-      <a id="help-website" href="https://github.com/observerforest/todoball" target="_blank" rel="noopener noreferrer" data-i18n-title="helpWebsiteHint">
-        <span data-i18n="helpWebsite"></span><span aria-hidden="true">↗</span>
-      </a>
     </div>
-    <p id="help-website-error" class="setting-help help-error" role="status" hidden></p>
     <section id="help-guide" class="help-guide" aria-labelledby="help-guide-toggle" hidden>
       <details class="help-topic" open>
         <summary data-i18n="helpDesktop"></summary>

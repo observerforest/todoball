@@ -5,7 +5,7 @@
 .help-links > :last-child { border-top: 1px solid var(--line); border-radius: 0 0 14px 14px; }
 .help-links :is(button, a):hover { background: var(--line); }
 .help-links :is(button, a):focus-visible, .help-guide :is(summary, button):focus-visible { outline: 1px solid var(--accent); outline-offset: 3px; }
-.help-links [aria-expanded="true"] { background: var(--line); }
+.help-links [aria-expanded="true"] { background: var(--line); border-radius: 0; }
 .help-chevron { display: block; flex: none; width: 18px; height: 18px; transform-origin: center; transition: transform 150ms ease; }
 .help-links [aria-expanded="true"] .help-chevron { transform: rotate(180deg); }
 .help-guide { padding: 0 14px 14px; border-top: 1px solid var(--line); }
