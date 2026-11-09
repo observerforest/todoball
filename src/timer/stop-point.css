@@ -12,4 +12,4 @@
 .stop-point-decisions button { padding: 8px 12px; border-radius: 999px; background: #f6ce711f; color: #f6ce71; font-size: 11px; white-space: nowrap; }
 #timer-overlay[data-stop-point-reached="true"] { --focus-color: #f6ce71; --focus-glow: #d1a647; }
 .timer-page[data-stop-point-reached="true"] #timer-reset { display: none; }
-body.ghost #timer-stop-point { display: none; }
+body.ghost #timer-stop-point, body.ghost #stop-point-reached { display: none; }

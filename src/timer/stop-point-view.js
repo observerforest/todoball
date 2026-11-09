@@ -3,10 +3,11 @@ import { STOP_POINT_MIN, STOP_POINT_MAX, reachedStopPoint } from './stop-point.j
 
 /**
  * Show the editable pre-start choice and the reached-stop decision separately.
- * @param {HTMLElement} root Host inside the stopwatch focus page, above the main actions.
+ * @param {HTMLElement} root Choice host above the main actions; hidden after reaching a stop.
+ * @param {HTMLElement} reachedRoot Decision host inside the dial, below the clock status.
  * @returns {object} Controls for the timer controller plus a render method; never modifies timer state.
  */
-export function createStopPointView(root) {
+export function createStopPointView(root, reachedRoot) {
   root.innerHTML = `
     <div id="stop-point-choice" class="stop-point-choice">
       <span data-i18n="stopPoint"></span>
@@ -16,26 +17,26 @@ export function createStopPointView(root) {
         <button id="stop-point-more" type="button" data-i18n-label="focusMore">+</button>
       </div>
       <button id="stop-point-skip" type="button" class="stop-point-skip"></button>
-    </div>
-    <div id="stop-point-reached" class="stop-point-reached" hidden>
+    </div>`;
+  reachedRoot.innerHTML = `
       <p role="status" data-i18n="stopPointReached"></p>
       <div class="stop-point-decisions">
         <button id="stop-point-end" type="button" data-i18n="focusEnd"></button>
         <button id="stop-point-extend" type="button" data-i18n="stopPointExtend"></button>
-      </div>
-    </div>`;
-  const get = id => root.querySelector(`#stop-point-${id}`);
+      </div>`;
+  const get = id => root.querySelector(`#stop-point-${id}`) || reachedRoot.querySelector(`#stop-point-${id}`);
   return {
     less: get('less'), more: get('more'), skip: get('skip'), extend: get('extend'), end: get('end'),
     render(clock, previewMs, elapsedMs, visible) {
-      root.hidden = !visible;
+      const reached = reachedStopPoint(clock, elapsedMs);
+      root.hidden = !visible || reached;
+      reachedRoot.hidden = !visible || !reached;
       if (!visible) return;
       translatePage(root);
+      translatePage(reachedRoot);
       const locked = clock.status !== 'idle';
       const duration = locked ? clock.stopPoint?.elapsedMs ?? null : previewMs;
-      const reached = reachedStopPoint(clock, elapsedMs);
       get('choice').hidden = reached;
-      get('reached').hidden = !reached;
       get('value').textContent = duration === null ? t('stopPointNone') : t('focusMinutes', { minutes: Math.ceil(duration / 60_000) });
       get('less').disabled = locked || duration === null || duration <= STOP_POINT_MIN;
       get('more').disabled = locked || duration === null || duration >= STOP_POINT_MAX;

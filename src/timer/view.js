@@ -26,6 +26,7 @@ export function createTimerView(root) {
       <div class="timer-dial-content">
         <output id="timer-display" class="timer-display" data-i18n-label="elapsed" aria-live="off">00:00</output>
         <p id="timer-status" class="timer-status" role="status">准备开始</p>
+        <div id="stop-point-reached" class="stop-point-reached" hidden></div>
         <div id="timer-duration" class="timer-duration" role="group" data-i18n-label="duration" hidden>
           <button id="timer-less" type="button" data-i18n-label="focusLess">−</button>
           <span id="timer-duration-label"></span>
@@ -65,7 +66,7 @@ export function createTimerView(root) {
   };
   translatePage(root);
   const taskSelect = createTaskSelect(controls.task);
-  const stopPoint = createStopPointView(get('timer-stop-point'));
+  const stopPoint = createStopPointView(get('timer-stop-point'), get('stop-point-reached'));
   const setText = (element, value) => { if (element.textContent !== value) element.textContent = value; };
 
   return {
