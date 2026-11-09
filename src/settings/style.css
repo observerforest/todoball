@@ -1,3 +1,5 @@
+@import url('./stop-point.css');
+
 .settings-page { padding: 0 14px 16px; overflow-y: auto; gap: 14px; }
 .settings-page > * { flex-shrink: 0; }
 .setting-row { display: flex; align-items: center; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--line); }

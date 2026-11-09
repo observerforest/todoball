@@ -1,0 +1,11 @@
+#stop-point-setting { padding: 12px 14px; }
+.stop-default-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.stop-default-controls { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 10px; }
+.stop-default-controls button { width: 28px; height: 28px; padding: 0; background: var(--soft); border-radius: 50%; font-size: 18px; }
+.stop-default-controls output { min-width: 72px; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; }
+.stop-default-presets { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 10px; }
+.stop-default-presets button { padding: 5px 9px; border: 1px solid transparent; border-radius: 999px; background: var(--soft); font-size: 11px; }
+.stop-default-presets button[aria-pressed="true"] { border-color: var(--action-blue); color: var(--action-blue); }
+#stop-point-setting button:disabled, #stop-point-setting[data-enabled="false"] output { opacity: .4; cursor: default; }
+#stop-point-setting button:focus-visible { outline: 2px solid var(--action-blue); outline-offset: 2px; }
+#default-stop-point-error:empty { display: none; }

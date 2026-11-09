@@ -6,19 +6,21 @@ import { createThemeSetting } from '../theme/setting.js';
 import { createNotificationSetting } from '../notifications/setting.js';
 import { createLanguageSetting } from './language.js';
 import { createAbout } from '../about/controller.js';
+import { createStopPointSetting } from './stop-point.js';
 
 /**
  * Build the preferences page and keep controls in sync with local preferences.
- * @param {{root: HTMLElement, isHoverEnabled: () => boolean, onHoverChange: (enabled: boolean) => void, getOpacity: () => number, onOpacityChange: (opacity: number) => void, shortcuts: object, captureShortcuts?: object, preview: boolean, phoneSync: object, invoke: Function, windowLayer: object, theme: object}} options Settings host, native phone/window integration and local preferences; opacity uses percentages from 10 to 80.
+ * @param {{root: HTMLElement, isHoverEnabled: () => boolean, onHoverChange: (enabled: boolean) => void, getOpacity: () => number, onOpacityChange: (opacity: number) => void, shortcuts: object, captureShortcuts?: object, preview: boolean, phoneSync: object, invoke: Function, windowLayer: object, theme: object, stopPoint: {read:()=>object,save:(value:object)=>void}}} options Settings host, native phone/window integration and local preferences; opacity uses percentages from 10 to 80; stop defaults apply only to future runs.
  * @returns {{focus: () => void, refresh: () => void, initialize: () => void}} Focus, translation, read-only notification checks and non-blocking phone setup.
  */
-export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity, onOpacityChange, shortcuts, captureShortcuts, preview, phoneSync, invoke, windowLayer, theme }) {
+export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity, onOpacityChange, shortcuts, captureShortcuts, preview, phoneSync, invoke, windowLayer, theme, stopPoint }) {
   root.innerHTML = `
     <div class="preference-group">
       <div id="theme-setting" class="setting-row"></div>
       <div id="language-setting" class="setting-row"></div>
     </div>
     <div class="preference-group"><div id="notification-setting" class="setting-row"></div></div>
+    <div id="stop-point-setting" class="preference-group"></div>
     <div class="preference-group">
     <div id="window-layer-setting" class="setting-row"></div>
     <div class="setting-row">
@@ -60,6 +62,7 @@ export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity
   const notificationSetting = createNotificationSetting({ root: root.querySelector('#notification-setting'), invoke, preview });
   const help = createHelp({ root: root.querySelector('#help-settings'), preview, invoke, phoneSync });
   const about = createAbout({ root: root.querySelector('#about-settings') });
+  const stopSetting = createStopPointSetting({ root: root.querySelector('#stop-point-setting'), ...stopPoint });
   function refreshOpacity() {
     opacity.value = getOpacity();
     opacityValue.textContent = `${opacity.value}%`;
@@ -78,6 +81,7 @@ export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity
     themeSetting.refresh();
     notificationSetting.refresh();
     about.refresh();
+    stopSetting.refresh();
   }
   hover.addEventListener('click', () => {
     onHoverChange(!isHoverEnabled());

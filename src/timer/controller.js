@@ -1,6 +1,7 @@
 import { getLanguage, t } from '../i18n/index.js';
 import { timerPresentation } from './presentation.js';
-import { initialTimers, restoreTimers, changeClock, advanceTimers, countdownReminder, acknowledgeCountdown, hasUnseenCountdown } from './model.js';
+import { initialTimers, restoreTimers, changeClock, advanceTimers, countdownReminder, acknowledgeCountdown, hasUnseenCountdown, clockValue } from './model.js';
+import { STOP_POINT_MIN, STOP_POINT_MAX, stopPointDuration, createStopPoint, extendStopPoint, stopPointReminder, acceptStopPoint } from './stop-point.js';
 import { createTimerView } from './view.js';
 import { isLinkableTask, reconcileTaskLinks } from './task-link.js';
 
@@ -11,14 +12,24 @@ const MAX_EDIT_DURATION = 180 * 60_000;
 
 /**
  * Connect independent clocks to local persistence, optional todos and the desktop scheduler.
- * @param {{root: HTMLElement, onChange: () => void, onIndicator: (state: {running: boolean, finished: boolean, display: object|null}) => void, isVisible: () => boolean, onCollapse?: () => void}} options View host, actual page visibility and integration callbacks. Finished indicators represent unseen results; collapse is delegated to the shell.
+ * @param {{root: HTMLElement, onChange: () => void, onIndicator: (state: {running: boolean, finished: boolean, display: object|null}) => void, isVisible: () => boolean, onCollapse?: () => void, getStopPointDefaults?:()=>object}} options View host, actual page visibility, next-run stop defaults and integration callbacks. Finished indicators represent unseen countdown results; collapse is delegated to the shell.
  * @returns {object} Task choices, reminder delivery, isolated snapshots and controls for either independent clock.
  */
-export function createTimers({ root, onChange, onIndicator, isVisible, onCollapse = () => {} }) {
+export function createTimers({ root, onChange, onIndicator, isVisible, onCollapse = () => {}, getStopPointDefaults = () => ({}) }) {
   let state = initialTimers();
   try { state = restoreTimers(JSON.parse(localStorage.getItem(KEY))); } catch {}
   state = advanceTimers(state, Date.now());
   let tasks = [];
+  let stopOverride; // undefined derives from defaults/schedule; null explicitly skips this run.
+  function stopDuration(now, forceEnabled = false) {
+    if (!forceEnabled && stopOverride !== undefined) return stopOverride;
+    const defaults = getStopPointDefaults();
+    return stopPointDuration(forceEnabled ? { ...defaults, stopPointEnabled: true } : defaults,
+      tasks.find(item => item.id === state.stopwatch.task?.id), now);
+  }
+  function prepareStop(now) {
+    state = { ...state, stopwatch: { ...state.stopwatch, stopPoint: createStopPoint(stopDuration(now), `stop-point:${crypto.randomUUID()}`) } };
+  }
   const view = createTimerView(root);
   let error = '';
   function render() {
@@ -27,7 +38,7 @@ export function createTimers({ root, onChange, onIndicator, isVisible, onCollaps
       if (next !== state) { state = next; save(); }
     }
     const now = Date.now();
-    view.render(state, now);
+    view.render(state, now, stopDuration(now));
     view.error.textContent = error ? t(error) : '';
     onIndicator({ running: state.stopwatch.status === 'running' || state.countdown.status === 'running', finished: hasUnseenCountdown(state), display: timerPresentation(state, now) });
   }
@@ -64,6 +75,27 @@ export function createTimers({ root, onChange, onIndicator, isVisible, onCollaps
   view.less.addEventListener('click', () => setDuration(state.countdown.durationMs - MIN_EDIT_DURATION));
   view.more.addEventListener('click', () => setDuration(state.countdown.durationMs + MIN_EDIT_DURATION));
   view.presets.forEach(button => button.addEventListener('click', () => setDuration(Number(button.dataset.durationMinutes) * 60_000)));
+  function adjustStop(delta) {
+    if (state.mode !== 'stopwatch' || state.stopwatch.status !== 'idle') return;
+    const duration = stopDuration(Date.now());
+    if (duration === null) return;
+    stopOverride = Math.max(STOP_POINT_MIN, Math.min(STOP_POINT_MAX, duration + delta));
+    render();
+  }
+  view.stopPoint.less.addEventListener('click', () => adjustStop(-STOP_POINT_MIN));
+  view.stopPoint.more.addEventListener('click', () => adjustStop(STOP_POINT_MIN));
+  view.stopPoint.skip.addEventListener('click', () => {
+    if (state.mode !== 'stopwatch' || state.stopwatch.status !== 'idle') return;
+    stopOverride = stopDuration(Date.now()) === null ? stopDuration(Date.now(), true) : null;
+    render();
+  });
+  view.stopPoint.end.addEventListener('click', () => reset('stopwatch'));
+  view.stopPoint.extend.addEventListener('click', () => {
+    const clock = extendStopPoint(state.stopwatch, clockValue(state, 'stopwatch', Date.now()), `stop-point:${crypto.randomUUID()}`);
+    if (clock === state.stopwatch) return;
+    state = { ...state, stopwatch: clock };
+    changed();
+  });
   /**
    * Toggle one clock while preserving the other clock and any saved duration.
    * @param {'stopwatch'|'countdown'} kind Target clock; defaults to the selected mode.
@@ -73,7 +105,9 @@ export function createTimers({ root, onChange, onIndicator, isVisible, onCollaps
     if (!KINDS.includes(kind)) return;
     const status = state[kind].status;
     error = '';
-    state = changeClock(state, kind, status === 'running' ? 'pause' : 'start', Date.now(), `countdown:${crypto.randomUUID()}`);
+    const now = Date.now();
+    if (kind === 'stopwatch' && status === 'idle') prepareStop(now);
+    state = changeClock(state, kind, status === 'running' ? 'pause' : 'start', now, `countdown:${crypto.randomUUID()}`);
     changed();
   }
   /**
@@ -84,6 +118,7 @@ export function createTimers({ root, onChange, onIndicator, isVisible, onCollaps
   function reset(kind = state.mode) {
     if (!KINDS.includes(kind)) return;
     state = changeClock(state, kind, 'reset', Date.now());
+    if (kind === 'stopwatch') stopOverride = undefined;
     error = '';
     changed();
   }
@@ -94,6 +129,7 @@ export function createTimers({ root, onChange, onIndicator, isVisible, onCollaps
   function tick() {
     if (state.stopwatch.status !== 'running' && state.countdown.status !== 'running') {
       if (hasUnseenCountdown(state) && state.mode === 'countdown' && isVisible()) render();
+      else if (state.mode === 'stopwatch' && state.stopwatch.status === 'idle' && isVisible()) render();
       return;
     }
     const next = advanceTimers(state, Date.now());
@@ -138,7 +174,9 @@ export function createTimers({ root, onChange, onIndicator, isVisible, onCollaps
           result = clock.task?.id === id ? 'existing' : 'busy';
         } else {
           state = { ...state, stopwatch: { ...clock, task: { id: item.id, text: item.text } } };
-          state = changeClock(state, 'stopwatch', 'start', Date.now());
+          const now = Date.now();
+          prepareStop(now);
+          state = changeClock(state, 'stopwatch', 'start', now);
           result = 'started';
         }
         showMode('stopwatch');
@@ -153,8 +191,22 @@ export function createTimers({ root, onChange, onIndicator, isVisible, onCollaps
       state = next;
       view.tasks(tasks, state[state.mode].task);
       if (unlinked) changed();
+      else if (state.stopwatch.status === 'idle') render();
     },
     refreshLanguage() { view.tasks(tasks, state[state.mode].task); render(); },
+    /** @returns {void} Refresh the next-run preview without changing either active clock. */
+    refreshDefaults() { render(); },
+    /** @returns {object|null} The stopwatch's independent pending notification. */
+    stopReminder() { return stopPointReminder(state.stopwatch, getLanguage()); },
+    /**
+     * Accept this stop's receipt even if it arrived while paused; older stops are ignored.
+     * @param {string} id Native receipt identity.
+     * @returns {void} Persists accepted delivery once without stopping either clock.
+     */
+    handleStopReminder(id) {
+      const clock = acceptStopPoint(state.stopwatch, id);
+      if (clock !== state.stopwatch) { state = { ...state, stopwatch: clock }; changed(); }
+    },
     reminder() { return countdownReminder(state, getLanguage()); },
     handleReminder(id) {
       if (!id.startsWith('countdown:')) return false;

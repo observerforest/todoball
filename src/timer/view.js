@@ -3,6 +3,8 @@ import { clockValue, formatClock, hasUnseenCountdown } from './model.js';
 import { createTaskSelect } from './task-select.js';
 import { isLinkableTask } from './task-link.js';
 import { focusRingProgress } from './focus-ring.js';
+import { createStopPointView } from './stop-point-view.js';
+import { reachedStopPoint } from './stop-point.js';
 
 /**
  * Build a focus page once; clock ticks update text and ring attributes in place.
@@ -43,6 +45,7 @@ export function createTimerView(root) {
     </div>
     <p id="timer-error" class="timer-error" role="alert"></p>
     <button id="timer-finished" class="timer-finished" type="button" hidden data-i18n="finishedLink">倒计时已结束 · 点击查看</button>
+    <div id="timer-stop-point"></div>
     <div class="timer-actions">
       <button id="timer-reset" type="button" class="timer-secondary" data-i18n="focusEnd">结束</button>
       <button id="timer-toggle" type="button" class="timer-primary">开始</button>
@@ -62,11 +65,13 @@ export function createTimerView(root) {
   };
   translatePage(root);
   const taskSelect = createTaskSelect(controls.task);
+  const stopPoint = createStopPointView(get('timer-stop-point'));
   const setText = (element, value) => { if (element.textContent !== value) element.textContent = value; };
 
   return {
     ...controls,
-    render(state, now) {
+    stopPoint,
+    render(state, now, stopPreview = null) {
       const kind = state.mode;
       const clock = state[kind];
       const locked = clock.status === 'running' || clock.status === 'paused';
@@ -85,6 +90,10 @@ export function createTimerView(root) {
       get('timer-status').hidden = editing;
       root.dataset.mode = kind;
       root.dataset.status = clock.status;
+      const stopReached = kind === 'stopwatch' && reachedStopPoint(clock, clockValue(state, 'stopwatch', now));
+      root.dataset.stopPointReached = String(stopReached);
+      if (overlay) overlay.dataset.stopPointReached = String(stopReached);
+      stopPoint.render(state.stopwatch, stopPreview, clockValue(state, 'stopwatch', now), kind === 'stopwatch');
       if (overlay) { overlay.dataset.mode = kind; overlay.dataset.status = clock.status; }
       get('timer-ring-progress').setAttribute('stroke-dashoffset', String(100 * (1 - focusRingProgress(state, kind, now))));
       controls.toggle.textContent = t({ idle: 'start', running: 'pause', paused: 'resume', finished: 'focusAgain' }[clock.status]);

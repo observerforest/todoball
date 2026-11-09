@@ -35,7 +35,7 @@ export function createBubble(button, host) {
     const display = timer.display;
     button.classList.toggle('has-timer', !!display);
     button.classList.toggle('timer-paused', display?.status === 'paused');
-    button.classList.toggle('timer-complete', display?.status === 'finished');
+    button.classList.toggle('timer-complete', display?.status === 'finished' || display?.stopPointReached === true);
     button.dataset.timer = display?.kind || '';
     const totalCount = todos.done + todos.count;
     const [doneText, totalText] = [todos.done, totalCount].map(count => count > 99 ? '99+' : String(count));

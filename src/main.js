@@ -133,6 +133,7 @@ const shell = createShell({ isPinned: () => settings.pinned, isHoverEnabled: () 
 } });
 const timers = createTimers({
   root: $("timer-page"),
+  getStopPointDefaults: () => settings,
   onCollapse: () => shell.collapse(),
   isVisible: () => !document.hidden && !$("timer-page").hidden && $("shell").dataset.mode === 'expanded' && !document.body.classList.contains('ghost'),
   onChange: () => syncReminders(),
@@ -148,6 +149,15 @@ const focusNavigation = createFocusNavigation({ timers, control: $('timer-toggle
 const preferences = createSettings({
   root: $("settings-page"),
   shortcuts, captureShortcuts: shortcuts.capture, preview: !T, phoneSync, invoke, windowLayer, theme,
+  stopPoint: {
+    read: () => settings,
+    save(value) {
+      const next = { ...settings, ...value };
+      localStorage.setItem(SETTINGS, JSON.stringify(next));
+      settings = next;
+      timers.refreshDefaults();
+    },
+  },
   isHoverEnabled: () => settings.hoverExpand === true,
   onHoverChange(enabled) { settings.hoverExpand = enabled; saveSettings(); },
   getOpacity: () => settings.ghostOpacity,
@@ -312,12 +322,18 @@ function syncReminders() {
   const list = [...lastTaskReminders];
   const countdown = timers.reminder();
   if (countdown) list.push(countdown);
+  const stopPoint = timers.stopReminder();
+  if (stopPoint) list.push(stopPoint);
   void reminderBridge.replace(list);
 }
 
 const reminderListener = listen("reminder-accepted", (e) => {
   const receipt = e.payload;
   if (!isReminderReceipt(receipt)) return;
+  if (receipt.id.startsWith('stop-point:')) {
+    timers.handleStopReminder(receipt.id);
+    return;
+  }
   if (receipt.id.startsWith('countdown:')) {
     const pending = timers.reminder();
     if (pending?.id === receipt.id && pending.at === receipt.at) timers.handleReminder(receipt.id);

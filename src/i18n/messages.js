@@ -8,6 +8,7 @@ import { navigationMessages } from '../navigation/messages.js';
 import { interactionMessages } from '../todo/interaction-messages.js';
 
 import { focusMessages } from '../timer/focus-messages.js';
+import { stopPointMessages } from '../timer/stop-point-messages.js';
 
 import { todayMessages } from '../schedule/today-messages.js';
 
@@ -16,6 +17,7 @@ export const messages = {
     ...navigationMessages.zh,
     ...todayMessages.zh,
     ...focusMessages.zh,
+    ...stopPointMessages.zh,
     ...interactionMessages.zh,
     ...scheduleMessages.zh,
     ...protocolMessages.zh,
@@ -80,6 +82,7 @@ export const messages = {
     ...navigationMessages.en,
     ...todayMessages.en,
     ...focusMessages.en,
+    ...stopPointMessages.en,
     ...interactionMessages.en,
     ...scheduleMessages.en,
     ...protocolMessages.en,

@@ -1,4 +1,5 @@
 @import url('./task-select.css');
+@import url('./stop-point.css');
 
 #timer-overlay {
   --focus-color: #49dc83;
