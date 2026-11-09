@@ -4,7 +4,7 @@ import { captureMessages } from './messages.js';
 
 /**
  * Render the compact input surface without disturbing the full card's page or draft.
- * @param {{root: HTMLElement, save: Function, ready: () => boolean, close: () => void}} options Capture host, acknowledged task insertion and shell callback.
+ * @param {{root: HTMLElement, save: Function, ready: () => boolean, close: (options?: {saved: boolean}) => void}} options Capture host, acknowledged task insertion and shell callback; only successful writes flag saved feedback.
  * @returns {{focus: () => void, pending: () => boolean, refresh: () => void}} Input focus and transition guard. Closing preserves an unsaved draft for this app session.
  */
 export function createQuickCapture({ root, save, ready, close }) {
@@ -12,7 +12,7 @@ export function createQuickCapture({ root, save, ready, close }) {
   const form = root.querySelector('form'), input = root.querySelector('input');
   const submit = root.querySelector('.capture-save'), dismiss = root.querySelector('.capture-close'), status = root.querySelector('.capture-status');
   let composing = false, lastCompositionEnd = -Infinity;
-  const session = createCaptureSession({ save, ready, changed: refresh, saved: close });
+  const session = createCaptureSession({ save, ready, changed: refresh, saved: () => close({ saved: true }) });
   function refresh() {
     const words = captureMessages[getLanguage()], state = session.snapshot();
     root.setAttribute('aria-label', words.title);

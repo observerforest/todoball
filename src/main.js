@@ -208,7 +208,7 @@ const taskLifecycle = createTaskLifecycle({
   },
 });
 const quickCapture = createQuickCapture({ root: $('quick-capture'), save: item => repository.add(item), ready: () => dataLoaded,
-  close: () => shell.closeCapture() });
+  close: options => shell.closeCapture(options) });
 function refreshStorageStatus() {
   renderStorageStatus({ root: $('storage-status'), pages: [$('todo-page'), $('schedule-page')], input,
     ready: dataLoaded, pending: repository.hasPending(), translate: t });

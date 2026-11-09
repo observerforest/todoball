@@ -6,6 +6,7 @@ import { bindDrag } from './drag.js';
 import { createGhostLayout } from './ghost-layout.js';
 import { collapsedGeometry, collapsedSurface } from './geometry.js';
 import { createMinimizeControls } from './minimize-controls.js';
+import { createSavedFeedback } from './saved-feedback.js';
 
 const POSITION_KEY = 'todoball.ball.position';
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
@@ -41,6 +42,8 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
     },
   };
   const bubbleView = createBubble(bubble, host);
+  const savedFeedback = createSavedFeedback(host);
+  let savedFeedbackPending = false;
   let expanded = false;
   let desired = false;
   let capture = false, desiredCapture = false, returnCaptureFocus = null, captureGeneration = null;
@@ -150,6 +153,10 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
         bubble.disabled = target;
         bubble.setAttribute('aria-expanded', String(target));
       }
+      if (savedFeedbackPending) {
+        savedFeedbackPending = false;
+        if (!expanded && !minimized) savedFeedback.play();
+      }
       if (returnCaptureFocus !== null && !capture && !desiredCapture) {
         const handoff = returnCaptureFocus; returnCaptureFocus = null;
         try { await adapter.finishCapture(handoff.restore, handoff.generation); } catch (error) { console.error('Could not return capture focus', error); }
@@ -160,6 +167,7 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
         else bubble.focus({ preventScroll: true });
       }
     } catch (error) {
+      savedFeedbackPending = false; savedFeedback.cancel();
       animations.forEach((animation) => animation.cancel());
       console.error('Window transition failed; restoring the ball', error);
       appliedGeometry = desiredGeometry();
@@ -191,20 +199,23 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
   function request(open) {
     if ((capture || desiredCapture) && capturePending()) return;
     hoverExpand.pause();
-    if (open) { wantsMinimized = false; minimizeControls.clear(); }
+    if (open) { wantsMinimized = false; minimizeControls.clear(); savedFeedbackPending = false; savedFeedback.cancel(); }
     if (capture || desiredCapture) returnCaptureFocus = { restore: false, generation: captureGeneration };
     desiredCapture = false; desired = open; void drain();
   }
   function requestCapture(event) {
+    savedFeedbackPending = false; savedFeedback.cancel();
     if (Number.isInteger(event?.payload)) captureGeneration = event.payload;
     hoverExpand.pause(); wantsMinimized = false; minimizeControls.clear();
     desiredCapture = true; desired = true; returnCaptureFocus = null; void drain();
   }
-  function closeCapture() {
+  function closeCapture({ saved = false } = {}) {
     if (!(capture || desiredCapture) || capturePending()) return;
+    savedFeedbackPending = saved;
     hoverExpand.pause(); desired = false; desiredCapture = false; returnCaptureFocus = { restore: true, generation: captureGeneration }; void drain();
   }
   function minimize() {
+    savedFeedbackPending = false; savedFeedback.cancel();
     hoverExpand.pause(); minimizeControls.clear(); wantsMinimized = true; void drain();
   }
   const collapse = () => request(false);

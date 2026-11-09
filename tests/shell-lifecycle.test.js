@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import { createShell } from '../src/shell/controller.js';
 
 function element() {
+  const classes = new Set();
   return {
-    style: { setProperty() {} }, dataset: {}, handlers: {}, attributes: {}, children: [], classList: { toggle() {} },
+    style: { setProperty() {} }, dataset: {}, handlers: {}, attributes: {}, children: [],
+    classList: { toggle() {}, add: name => classes.add(name), remove: name => classes.delete(name), contains: name => classes.has(name) },
     append(child) { this.children.push(child); },
     addEventListener(name, fn) { this.handlers[name] = fn; },
     setAttribute(name, value) { this.attributes[name] = value; },
@@ -212,4 +214,31 @@ test('a capture request during asynchronous focus return is drained after the ol
   assert.deepEqual(calls.findLast(call => call.command === 'finish_capture').args, { restore: true, generation: 1 });
   shell.closeCapture(); await settled();
   assert.deepEqual(calls.at(-1).args, { restore: true, generation: 2 });
+});
+
+test('saved capture feedback waits until the native ball transition finishes; ordinary closes do not pulse', async () => {
+  const { shell, elements, capture, settled, holdNext } = await setup();
+  capture(1); await settled(); shell.closeCapture(); await settled();
+  assert.equal(elements.shell.classList.contains('just-saved'), false);
+  capture(2); await settled();
+  const closing = holdNext('finish_shell');
+  shell.closeCapture({ saved: true }); await closing.entered;
+  assert.equal(elements.shell.classList.contains('just-saved'), false);
+  closing.release(); await settled();
+  assert.equal(elements.shell.dataset.mode, 'collapsed');
+  assert.equal(elements.shell.classList.contains('just-saved'), true);
+  capture(3); await settled();
+  assert.equal(elements.shell.classList.contains('just-saved'), false, 'opening cancels the previous pulse');
+});
+
+test('reopening capture while a saved close is pending cannot leave delayed feedback on the input', async () => {
+  const { shell, elements, capture, settled, holdNext } = await setup();
+  capture(1); await settled();
+  const closing = holdNext('finish_shell');
+  shell.closeCapture({ saved: true }); await closing.entered;
+  capture(2); closing.release(); await settled();
+  assert.equal(elements.shell.dataset.mode, 'capture');
+  assert.equal(elements.shell.classList.contains('just-saved'), false);
+  shell.closeCapture(); await settled();
+  assert.equal(elements.shell.classList.contains('just-saved'), false, 'cancel must not replay the earlier success');
 });

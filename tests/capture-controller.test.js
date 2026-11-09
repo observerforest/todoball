@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createQuickCapture } from '../src/capture/controller.js';
 
-function fixture(t) {
+function fixture(t, { fail = false } = {}) {
   const previous = globalThis.document;
   t.after(() => { globalThis.document = previous; });
   function element() { return { value: '', handlers: {}, classList: { toggle() {} }, setAttribute() {},
@@ -10,19 +10,21 @@ function fixture(t) {
   const elements = Object.fromEntries(['form', 'input', '.capture-save', '.capture-close', '.capture-status'].map(key => [key, element()]));
   const root = element(); root.querySelector = selector => elements[selector];
   globalThis.document = { activeElement: elements.input };
-  let writes = 0, closes = 0;
-  createQuickCapture({ root, ready: () => true, save: async () => { writes++; }, close: () => { closes++; } });
+  let writes = 0;
+  const closeOptions = [];
+  createQuickCapture({ root, ready: () => true, save: async () => { writes++; if (fail) throw new Error('Injected write failure'); }, close: options => { closeOptions.push(options); } });
   elements.input.value = 'unsaved thought'; elements.input.handlers.input();
   const key = (key, target = elements.input, extra = {}) => {
     const event = { key, target, prevented: false, preventDefault() { this.prevented = true; }, stopPropagation() {}, ...extra };
     root.handlers.keydown(event); return event;
   };
-  return { elements, root, key, get writes() { return writes; }, get closes() { return closes; } };
+  return { elements, root, key, closeOptions, get writes() { return writes; }, get closes() { return closeOptions.length; } };
 }
 test('Enter on the close button keeps the draft instead of activating save', async t => {
   const f = fixture(t);
   f.key('Enter', f.elements['.capture-close']); await Promise.resolve();
   assert.equal(f.writes, 0); assert.equal(f.closes, 1); assert.equal(f.elements.input.value, 'unsaved thought');
+  assert.equal(f.closeOptions[0], undefined, 'dismissal must not signal a saved item');
 });
 test('input composition Enter and Escape do not save or close, and Tab stays inside the input surface', t => {
   const f = fixture(t);
@@ -42,4 +44,10 @@ test('implicit form submission after IME compositionend cannot save; an explicit
   await Promise.resolve(); assert.equal(f.writes, 0); assert.equal(f.closes, 0);
   f.elements['.capture-save'].handlers.click();
   await Promise.resolve(); assert.equal(f.writes, 1); assert.equal(f.closes, 1);
+  assert.deepEqual(f.closeOptions[0], { saved: true });
+});
+test('a failed capture save cannot close the input or trigger saved feedback', async t => {
+  const f = fixture(t, { fail: true });
+  f.key('Enter'); await Promise.resolve();
+  assert.equal(f.closes, 0); assert.equal(f.elements.input.value, 'unsaved thought');
 });
