@@ -8,7 +8,7 @@
 .protocol-page textarea::placeholder { color: var(--muted); }
 .protocol-page textarea:focus-visible { outline: 2px solid var(--preference-blue); outline-offset: -2px; }
 .protocol-page textarea:disabled { opacity: .65; }
-.protocol-editor-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px 12px; }
+.protocol-editor-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px 12px; }
 .protocol-count { color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
 .protocol-page button { font-size: 11px; padding: 7px 10px; border-radius: 999px; background: var(--soft); }
 .protocol-page button:hover:not(:disabled) { background: var(--line); }
