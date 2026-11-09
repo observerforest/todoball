@@ -10,9 +10,10 @@ import { createShell } from "./shell/controller.js";
 import { createWindowLayer } from './shell/window-layer.js';
 import { createTheme } from './theme/controller.js';
 import { createSchedule } from './schedule/controller.js';
+import { planOverdueToday } from './schedule/day-tasks.js';
+import { createReminderPopover } from './todo/reminder-popover.js';
 import { createProtocol } from './protocol/controller.js';
 import { MAX_NOTES_LENGTH, parseProtocol } from './protocol/model.js';
-import { scheduleDay } from './schedule/model.js';
 import { createTodoRow } from './todo/row.js';
 import { createStatusMenu } from './todo/status-menu.js';
 import { createUndo } from './todo/undo.js';
@@ -32,7 +33,7 @@ import { createTaskLifecycle } from './storage/task-lifecycle.js';
 import { renderStorageStatus } from './storage/status.js';
 import {
   emptyData, newItem, touch, NO_TAG,
-  visible, isActive, groupByTag, formatWhen,
+  visible, isActive, groupByTag,
 } from "./core.js";
 
 // ---- Tauri bridge ----
@@ -137,6 +138,7 @@ const timers = createTimers({
     $("timer-dot").classList.toggle("finished", finished);
     $("timer-tab").setAttribute("aria-label", t(finished ? "timerFinished" : running ? "timerRunning" : "focusPage"));
     shell.updateTimer({ running, finished, display });
+    queueMicrotask(() => schedule.updateTimers(timers.snapshot()));
   },
 });
 const focusNavigation = createFocusNavigation({ timers, control: $('timer-toggle'), showPage: () => workspace.show('timer', false) });
@@ -149,7 +151,13 @@ const preferences = createSettings({
   onOpacityChange(value) { settings.ghostOpacity = value; applyOpacity(); saveSettings(); },
 });
 const schedule = createSchedule({
-  root: $('schedule-page'),
+  root: $('schedule-page'), navigation: $('schedule-context'), actionHost: $('card'),
+  onAction: taskAction, onPlanAll: planAllToday, onOpenTimer: openTimer,
+  onToggleTimer: kind => timers.toggle(kind), onEndTimer: kind => timers.reset(kind),
+  onTimer(id, kind) {
+    if (kind) timers.toggle(kind);
+    else { const result = timers.startTask(id); openTimer(result.kind); }
+  },
   onDayChange: () => queueMicrotask(renderDate),
   onSave(id, value) {
     if (!dataLoaded) return false;
@@ -167,7 +175,7 @@ const protocol = createProtocol({
 });
 const workspace = createWorkspace(
   { todo: () => input.focus(), schedule: () => schedule.focus(), timer: () => focusNavigation.focus(), protocol: () => protocol.focus(), settings: () => preferences.focus() },
-  { onShow: page => { if (page === 'timer') focusNavigation.onShow(); queueMicrotask(renderDate); } },
+  { onShow: page => { if (page === 'timer') focusNavigation.onShow(); if (page !== 'schedule') schedule.hideTransient(); queueMicrotask(() => { renderDate(); renderReminder(); }); } },
 );
 function openTimer(kind) { focusNavigation.open(kind); }
 $('focus-collapse').addEventListener('click', () => shell.collapse());
@@ -215,6 +223,7 @@ function renderDate() {
   const label = navigationDate(schedule.selectedDay(), getLanguage());
   const all = workspace.basePage() === 'todo';
   $('status-context').hidden = !all;
+  $('schedule-context').hidden = all;
   if (!all) statusMenu.close();
   $('view-title').textContent = all ? t('allTasks') : label.key ? t(label.key) : label.date;
   $('date').textContent = all ? '' : label.detail;
@@ -267,7 +276,17 @@ function taskAction(id, action) {
   else if (action === 'editReminder' || action === 'remind') { editing = id; reminderDraft = null; render(false); }
   else if (action === 'clearReminder') setReminder(id, null);
   else if (action === 'delete') remove(id);
+  else if (action === 'removeSchedule') change(id, { schedule: null });
   else setStatus(id, action);
+}
+async function planAllToday() {
+  if (!dataLoaded) return 0;
+  return repository.transact(items => planOverdueToday(items).map(patch => ({ id: patch.id, changes: { schedule: patch.schedule } })));
+}
+const reminderPopover = createReminderPopover({ host: $('workspace-base'), onClose() { editing = null; reminderDraft = null; render(false); } });
+function renderReminder() {
+  const item = editing && workspace.basePage() === 'schedule' ? find(editing) : null;
+  reminderPopover.update(item && !item.deleted && isActive(item) ? item : null, picker);
 }
 function setReminder(id, at) {
   editing = null;
@@ -335,7 +354,8 @@ function render(save = true) {
 
   const items = visible(data);
   timers.updateTasks(data.items, dataLoaded);
-  schedule.updateItems(data.items);
+  schedule.updateItems(data.items, completing);
+  renderReminder();
   updateBall(items);
   statusMenu.update(items, tab);
 

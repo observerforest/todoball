@@ -1,4 +1,9 @@
 const ICONS = {
+  play: [['path', { d: 'm8 4 12 8-12 8z' }]],
+  pause: [['path', { d: 'M8 5v14M16 5v14' }]],
+  stop: [['rect', { x: 5, y: 5, width: 14, height: 14, rx: 2 }]],
+  done: [['path', { d: 'm4 12 5 5L20 6' }]],
+  removeSchedule: [['rect', { x: 3, y: 5, width: 18, height: 16, rx: 2 }], ['path', { d: 'M7 3v4M17 3v4M3 11h18M8 16h8' }]],
   schedule: [['rect', { x: 3, y: 5, width: 18, height: 16, rx: 2 }], ['path', { d: 'M7 3v4M17 3v4M3 11h18M8 15h3M8 18h6' }]],
   remind: [['path', { d: 'M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4' }]],
   clearReminder: [['path', { d: 'm3 3 18 18M6 6c0 1-.1 1.4 0 2 0 7-3 7-3 9h14M10 2.3A6 6 0 0 1 18 8c0 2 .3 3.4.8 4.5M10 21h4' }]],
@@ -10,7 +15,7 @@ const ICONS = {
 
 /**
  * Create a directly clickable task action with a localized hover hint and accessible name.
- * @param {{action: 'schedule'|'remind'|'clearReminder'|'pending'|'todo'|'cancelled'|'delete', label: string, onClick: () => void}} options Icon, translated meaning, and existing task action.
+ * @param {{action: string, label: string, onClick: () => void}} options Known action icon, translated meaning, and existing task action.
  * @returns {HTMLButtonElement} An icon button; the title exposes its meaning on hover.
  */
 export function createItemAction({ action, label, onClick }) {

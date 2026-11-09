@@ -19,6 +19,7 @@
     <link rel="stylesheet" href="navigation/style.css" />
     <link rel="stylesheet" href="todo/tag-color.css" />
     <link rel="stylesheet" href="todo/interaction.css" />
+    <link rel="stylesheet" href="schedule/today.css" />
     <link rel="stylesheet" href="scrollbar.css" />
   </head>
   <body>
@@ -54,21 +55,22 @@
           <button id="schedule-tab" type="button" role="tab" aria-selected="true" aria-controls="schedule-page"><span data-i18n="schedule">日程</span></button>
           <button id="todo-tab" type="button" role="tab" aria-selected="false" aria-controls="todo-page"><span data-i18n="allTasks">全部</span></button>
         </nav>
-        <div id="workspace-context"><div id="status-context" class="status-context" hidden></div></div>
+        <div id="workspace-context"><div id="schedule-context" class="schedule-navigation"></div><div id="status-context" class="status-context" hidden></div></div>
       </div>
       <p id="storage-status" class="storage-status" role="status" aria-live="polite" hidden></p>
       <section id="todo-page" class="workspace-page" role="tabpanel" aria-labelledby="todo-tab" hidden>
       <main id="list"></main>
 
+
+
+      </section>
+      <section id="schedule-page" class="workspace-page schedule-page" role="tabpanel" aria-labelledby="schedule-tab"></section>
       <footer>
         <form id="add" autocomplete="off">
           <input id="input" data-i18n-placeholder="input" />
           <button type="submit" class="icon" data-i18n-title="add" data-i18n-label="add">+</button>
         </form>
       </footer>
-
-      </section>
-      <section id="schedule-page" class="workspace-page schedule-page" role="tabpanel" aria-labelledby="schedule-tab"></section>
       <div class="ghost-hint" id="ghost-hint"></div>
       </div>
       <div id="undo-toast" hidden></div>

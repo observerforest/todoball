@@ -9,9 +9,12 @@ import { interactionMessages } from '../todo/interaction-messages.js';
 
 import { focusMessages } from '../timer/focus-messages.js';
 
+import { todayMessages } from '../schedule/today-messages.js';
+
 export const messages = {
   zh: {
     ...navigationMessages.zh,
+    ...todayMessages.zh,
     ...focusMessages.zh,
     ...interactionMessages.zh,
     ...scheduleMessages.zh,
@@ -73,6 +76,7 @@ export const messages = {
   },
   en: {
     ...navigationMessages.en,
+    ...todayMessages.en,
     ...focusMessages.en,
     ...interactionMessages.en,
     ...scheduleMessages.en,
