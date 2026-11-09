@@ -171,15 +171,18 @@ button.group-title:focus-visible { outline: 1px solid var(--accent); outline-off
   font-size: 12px;
 }
 
-footer { padding: 6px 10px 10px; border-top: 1px solid var(--line); }
+footer { flex: none; padding: 8px 12px 12px; }
 
 #add {
   display: flex;
   align-items: center;
-  background: var(--soft);
-  border-radius: 9px;
-  padding: 2px 2px 2px 10px;
+  background: var(--solid-bg);
+  border-radius: 22px;
+  padding: 4px 5px 4px 14px;
+  gap: 8px;
+  box-shadow: 0 3px 12px #0002, 0 0 0 1px var(--line);
 }
+#add:focus-within { box-shadow: 0 3px 12px #0002, 0 0 0 1px var(--accent); }
 #add input {
   flex: 1;
   min-width: 0;
@@ -191,7 +194,9 @@ footer { padding: 6px 10px 10px; border-top: 1px solid var(--line); }
   padding: 6px 0;
 }
 #add input::placeholder { color: var(--muted); }
-#add .icon { font-size: 17px; }
+#add .icon { flex: none; width: 28px; height: 28px; padding: 0; border-radius: 50%; background: var(--accent); color: var(--solid-bg); font-size: 20px; }
+#add .icon:hover { filter: brightness(1.1); }
+#add .icon:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Ghost mode: faint, read-only look. Clicks pass through (handled natively). */
 .ghost-hint { display: none; }
