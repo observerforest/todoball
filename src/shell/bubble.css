@@ -4,24 +4,27 @@
 .bubble-counts[hidden], .bubble-value[hidden] { display: none; }
 .bubble:not(.has-timer) .bubble-value { font-size: 19px; font-weight: 500; }
 .bubble-caption { display: none; }
-.bubble-ring { display: none; position: absolute; inset: 0; width: 100%; height: 100%; fill: none; pointer-events: none; }
-.bubble-ring-track { stroke: var(--line); stroke-width: 2; }
+.bubble-ring { display: none; position: absolute; left: 11px; top: 10px; width: 24px; height: 24px; fill: none; pointer-events: none; }
+.bubble-ring-track { stroke: rgb(255 255 255 / .2); stroke-width: 3; }
 .bubble-ring-value {
   stroke: var(--timer-color);
-  stroke-width: 2;
-  stroke-linecap: butt;
+  stroke-width: 3;
+  stroke-linecap: round;
   stroke-dasharray: 100;
   stroke-dashoffset: calc(100 - var(--timer-progress, 0));
   transform: rotate(-90deg);
   transform-origin: 22px 22px;
 }
-.bubble.has-timer { --timer-color: #8ba68a; }
-.bubble[data-timer="countdown"] { --timer-color: #c5a376; }
+.bubble.has-timer { --timer-color: #fff; background: #252525; color: #fff; }
+.bubble.has-timer:hover { background: #303030; }
+.bubble.has-timer .bubble-content { display: flex; width: 100%; padding: 0 16px 0 47px; gap: 12px; box-sizing: border-box; }
 .bubble.has-timer .bubble-ring { display: block; }
-.bubble.has-timer .bubble-caption { display: block; color: var(--muted); font-size: 7px; font-weight: 500; line-height: 1.3; }
-.bubble.has-timer .bubble-value { font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
+.bubble.has-timer .bubble-caption { display: block; flex: 1; min-width: 0; color: inherit; font-size: 12px; text-align: left; font-weight: 500; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bubble.has-timer .bubble-value { flex: none; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
 .bubble.timer-paused .bubble-ring-value { opacity: .5; }
-.bubble.timer-complete { --timer-color: #c0583f; }
-.bubble.timer-complete .bubble-value { color: #c0583f; }
+.bubble.timer-paused .bubble-ring-track { stroke-dasharray: 4 3; }
+.bubble.timer-complete { --timer-color: #27251f; background: #f1d974; color: #27251f; }
+.bubble.timer-complete:hover { background: #f6df83; }
+.bubble.timer-complete .bubble-ring-track { stroke: rgb(39 37 31 / .2); }
 .bubble-alert { position: absolute; right: 6px; top: 4px; font-size: 8px; color: #c0583f; pointer-events: none; }
 .bubble-alert[hidden] { display: none; }

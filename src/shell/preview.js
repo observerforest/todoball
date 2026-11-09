@@ -1,5 +1,5 @@
 import { t } from '../i18n/index.js';
-import { BALL_SIZE, panelGeometry } from './geometry.js';
+import { BALL_SIZE, clampPosition, collapsedGeometry, panelGeometry } from './geometry.js';
 
 /**
  * Simulate native window bounds inside the browser without accessing desktop data.
@@ -20,28 +20,38 @@ export function createPreview(host) {
   let position = { x: Math.max(0, innerWidth - 112), y: Math.max(0, (innerHeight - BALL_SIZE) / 2) };
   let offset = { x: 0, y: 0 };
   let expanded = false;
+  let panelPlaced = false;
   let planned = null;
   let normal = null;
+  let collapsed = collapsedGeometry(null);
+  const viewport = () => ({ width: innerWidth, height: innerHeight });
+  const fitCollapsed = () => ({ width: Math.min(collapsed.width, innerWidth), height: Math.min(collapsed.height, innerHeight) });
   function place(width, height) {
     Object.assign(frame.style, { left: `${position.x}px`, top: `${position.y}px`, width: `${width}px`, height: `${height}px` });
   }
   place(BALL_SIZE, BALL_SIZE);
   return {
-    async ready() {
-      if (frame.clientWidth !== BALL_SIZE) {
+    async ready(geometry = collapsed) {
+      collapsed = geometry;
+      if (panelPlaced) {
         position = { x: position.x + offset.x, y: position.y + offset.y };
       }
       expanded = false;
+      panelPlaced = false;
       normal = null;
       offset = { x: 0, y: 0 };
-      place(BALL_SIZE, BALL_SIZE);
+      const size = fitCollapsed();
+      position = clampPosition(position, viewport(), size);
+      place(size.width, size.height);
     },
-    async prepare(open) {
+    async prepare(open, geometry = collapsed) {
+      collapsed = geometry;
       if (open) {
-        const box = panelGeometry(position, { width: innerWidth, height: innerHeight });
+        const box = panelGeometry(position, viewport(), collapsed);
         planned = box;
         return box;
       }
+      offset = clampPosition(offset, { width: frame.clientWidth, height: frame.clientHeight }, collapsed);
       return { ...offset, width: frame.clientWidth, height: frame.clientHeight };
     },
     async begin(open) {
@@ -49,15 +59,21 @@ export function createPreview(host) {
         position = { x: planned.left, y: planned.top };
         offset = { x: planned.x, y: planned.y };
         place(planned.width, planned.height);
+        panelPlaced = true;
         planned = null;
       }
     },
-    async finish(open) {
-      expanded = open;
+    async finish(open, geometry = collapsed) {
+      collapsed = geometry;
       if (!open) {
-        position = { x: position.x + offset.x, y: position.y + offset.y };
-        place(BALL_SIZE, BALL_SIZE);
+        if (panelPlaced) position = { x: position.x + offset.x, y: position.y + offset.y };
+        const size = fitCollapsed();
+        position = clampPosition(position, viewport(), size);
+        offset = { x: 0, y: 0 };
+        place(size.width, size.height);
+        panelPlaced = false;
       }
+      expanded = open;
     },
     async fitGhost(height) {
       if (!expanded) return null;
@@ -68,22 +84,21 @@ export function createPreview(host) {
       const origin = height === null ? { x: normal.left, y: normal.top } : position;
       position = { x: Math.max(0, Math.min(innerWidth - width, origin.x)), y: Math.max(0, Math.min(innerHeight - nextHeight, origin.y)) };
       if (height === null) {
-        offset = { x: Math.min(normal.offset.x, Math.max(0, width - BALL_SIZE)), y: Math.min(normal.offset.y, Math.max(0, nextHeight - BALL_SIZE)) };
+        offset = clampPosition(normal.offset, { width, height: nextHeight }, collapsed);
         normal = null;
       }
       place(width, nextHeight);
       return { ...offset, width, height: nextHeight };
     },
     drag(dx, dy) {
-      position.x = Math.max(0, Math.min(innerWidth - frame.clientWidth, position.x + dx));
-      position.y = Math.max(0, Math.min(innerHeight - frame.clientHeight, position.y + dy));
+      position = clampPosition({ x: position.x + dx, y: position.y + dy }, viewport(), { width: frame.clientWidth, height: frame.clientHeight });
       place(frame.clientWidth, frame.clientHeight);
     },
     resize() {
       if (!expanded) {
-        position.x = Math.max(0, Math.min(innerWidth - BALL_SIZE, position.x));
-        position.y = Math.max(0, Math.min(innerHeight - BALL_SIZE, position.y));
-        place(BALL_SIZE, BALL_SIZE);
+        const size = fitCollapsed();
+        position = clampPosition(position, viewport(), size);
+        place(size.width, size.height);
       }
     },
   };

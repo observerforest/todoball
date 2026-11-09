@@ -43,20 +43,16 @@ export function createBubble(button, host) {
     if (total.textContent !== totalText) total.textContent = totalText;
     counts.hidden = !!display || totalCount === 0;
     value.hidden = !display && totalCount > 0;
-    const text = display?.label ?? (totalCount === 0 ? '#' : '');
-    const parts = display ? text.split(':') : [];
-    const hasHours = parts.length === 3;
-    const timeText = hasHours ? parts.slice(1).join(':') : text;
-    const captionText = hasHours
-      ? t(display.status === 'paused' ? 'bubbleHoursPaused' : 'bubbleHours', { hours: Number(parts[0]) })
-      : display?.caption || '';
+    const timeText = display?.label ?? (totalCount === 0 ? '#' : '');
+    const captionText = display ? display.taskName?.trim() || t(display.kind) : '';
     if (value.textContent !== timeText) value.textContent = timeText;
     if (caption.textContent !== captionText) caption.textContent = captionText;
     button.style.setProperty('--timer-progress', String((display?.progress ?? 0) * 100));
     alert.hidden = !timer.finished || display?.status === 'finished';
     const countLabel = t('todoCount', { done: todos.done, total: totalCount }) + (todos.due ? t('overdue') : '');
     const finishLabel = timer.finished && display?.status !== 'finished' ? t('countdownEnded') : '';
-    const description = t('expand', { detail: (display ? display.description + t('separator') : '') + countLabel + finishLabel });
+    const timerDescription = display ? `${display.taskName ? display.taskName + t('separator') : ''}${display.description}${t('separator')}` : '';
+    const description = t('expand', { detail: timerDescription + countLabel + finishLabel });
     if (description !== previousDescription) {
       button.setAttribute('aria-label', description);
       button.title = description + t('bubbleHelp');

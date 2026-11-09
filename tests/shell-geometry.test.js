@@ -20,3 +20,19 @@ test('an old offscreen position is recovered into the visible viewport', () => {
   assert.equal(box.left + box.x, 1440 - BALL_SIZE);
   assert.equal(box.top + box.y, 0);
 });
+test('the focus panel uses the prototype size and clamps to short screens', () => {
+  const full = panelGeometry({ x: 10, y: 10 }, { width: 1200, height: 900 });
+  assert.equal(full.width, 360);
+  assert.equal(full.height, 660);
+  const small = panelGeometry({ x: 20, y: 20 }, { width: 320, height: 480 });
+  assert.equal(small.width, 320);
+  assert.equal(small.height, 480);
+});
+test('a wide collapsed capsule remains entirely inside the panel and viewport at the lower-right edge', () => {
+  const capsule = { width: 280, height: 56 };
+  const box = panelGeometry({ x: 1384, y: 844 }, { width: 1440, height: 900 }, capsule);
+  assert.equal(box.left + box.x, 1160);
+  assert.equal(box.top + box.y, 844);
+  assert.ok(box.x + capsule.width <= box.width);
+  assert.ok(box.y + capsule.height <= box.height);
+});

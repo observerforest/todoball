@@ -1,4 +1,4 @@
-//! One native window: a 56px collapsed ball or a panel with an animated web surface.
+//! One native window: a collapsed ball/timer capsule or an animated panel.
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::Mutex;
@@ -9,6 +9,9 @@ use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewW
 use tauri_plugin_positioner::{Position, WindowExt};
 
 const BALL: f64 = 56.0;
+const CAPSULE_WIDTH: f64 = 280.0;
+const PANEL_WIDTH: f64 = 360.0;
+const PANEL_HEIGHT: f64 = 660.0;
 
 #[derive(Default)]
 pub struct ShellState {
@@ -18,6 +21,7 @@ pub struct ShellState {
     ghost: AtomicBool,
     hidden: AtomicBool,
     offset: Mutex<(f64, f64)>,
+    collapsed: Mutex<WindowSize>,
     planned: Mutex<Option<(i32, i32, f64, f64)>>,
     normal_bounds: Mutex<Option<NormalBounds>>,
     last_auto_hide: Mutex<Option<Instant>>,
@@ -28,6 +32,33 @@ pub struct SavedPosition { x: i32, y: i32 }
 
 #[derive(Serialize)]
 pub struct Geometry { x: f64, y: f64, width: f64, height: f64 }
+
+#[derive(Clone, Copy, Deserialize)]
+pub struct WindowSize { width: f64, height: f64 }
+
+impl Default for WindowSize {
+    fn default() -> Self { Self { width: BALL, height: BALL } }
+}
+
+impl WindowSize {
+    fn validate(self) -> Result<Self, String> {
+        if !self.width.is_finite() || !self.height.is_finite()
+            || self.width < BALL || self.width > CAPSULE_WIDTH || self.height != BALL {
+            return Err("Invalid collapsed window geometry".into());
+        }
+        Ok(self)
+    }
+}
+
+fn collapsed_size(state: &ShellState, geometry: Option<WindowSize>) -> Result<WindowSize, String> {
+    let mut size = state.collapsed.lock().map_err(|e| e.to_string())?;
+    if let Some(value) = geometry { *size = value.validate()?; }
+    Ok(*size)
+}
+
+fn clamp_axis(position: i32, start: i32, extent: u32, length: f64, scale: f64) -> i32 {
+    position.clamp(start, (start + extent as i32 - (length * scale).round() as i32).max(start))
+}
 
 #[derive(Clone, Copy)]
 struct NormalBounds { left: i32, top: i32, width: f64, height: f64, offset: (f64, f64) }
@@ -44,25 +75,29 @@ fn request(app: &AppHandle, expanded: bool) {
 
 /// Initialize only after the web surface has installed its event listeners.
 #[tauri::command]
-pub fn shell_ready(app: AppHandle, saved: Option<SavedPosition>) -> Result<(), String> {
+pub fn shell_ready(app: AppHandle, saved: Option<SavedPosition>, geometry: Option<WindowSize>) -> Result<(), String> {
     let w = window(&app)?;
     let state = app.state::<ShellState>();
+    let collapsed = collapsed_size(&state, geometry)?;
     state.expanded.store(false, SeqCst);
     state.transitioning.store(false, SeqCst);
     state.ghost.store(false, SeqCst);
     *state.normal_bounds.lock().map_err(|e| e.to_string())? = None;
+    *state.offset.lock().map_err(|e| e.to_string())? = (0.0, 0.0);
     let _ = app.emit("ghost-changed", false);
     w.set_ignore_cursor_events(false).map_err(|e| e.to_string())?;
     // Unsupported on Windows: this convenience must not prevent startup.
     let _ = w.set_visible_on_all_workspaces(true);
-    w.set_size(LogicalSize::new(BALL, BALL)).map_err(|e| e.to_string())?;
+    w.set_size(LogicalSize::new(collapsed.width, collapsed.height)).map_err(|e| e.to_string())?;
     let monitors = w.available_monitors().map_err(|e| e.to_string())?;
-    let valid = saved.filter(|p| monitors.iter().any(|m| {
+    let valid = saved.and_then(|p| monitors.iter().find_map(|m| {
         let area = m.work_area();
-        let size = (BALL * m.scale_factor()).round() as i32;
-        p.x >= area.position.x && p.y >= area.position.y
-            && p.x + size <= area.position.x + area.size.width as i32
-            && p.y + size <= area.position.y + area.size.height as i32
+        (p.x >= area.position.x && p.y >= area.position.y
+            && p.x < area.position.x + area.size.width as i32
+            && p.y < area.position.y + area.size.height as i32).then(|| SavedPosition {
+                x: clamp_axis(p.x, area.position.x, area.size.width, collapsed.width, m.scale_factor()),
+                y: clamp_axis(p.y, area.position.y, area.size.height, collapsed.height, m.scale_factor()),
+            })
     }));
     if let Some(p) = valid {
         w.set_position(PhysicalPosition::new(p.x, p.y)).map_err(|e| e.to_string())?;
@@ -71,6 +106,18 @@ pub fn shell_ready(app: AppHandle, saved: Option<SavedPosition>) -> Result<(), S
         let p = w.outer_position().map_err(|e| e.to_string())?;
         let scale = w.scale_factor().map_err(|e| e.to_string())?;
         w.set_position(PhysicalPosition::new(p.x - (24.0 * scale) as i32, p.y)).map_err(|e| e.to_string())?;
+    }
+    if let Some(monitor) = w.current_monitor().map_err(|e| e.to_string())? {
+        let area = monitor.work_area();
+        let scale = w.scale_factor().map_err(|e| e.to_string())?;
+        let width = collapsed.width.min(area.size.width as f64 / scale);
+        let height = collapsed.height.min(area.size.height as f64 / scale);
+        let p = w.outer_position().map_err(|e| e.to_string())?;
+        w.set_size(LogicalSize::new(width, height)).map_err(|e| e.to_string())?;
+        w.set_position(PhysicalPosition::new(
+            clamp_axis(p.x, area.position.x, area.size.width, width, scale),
+            clamp_axis(p.y, area.position.y, area.size.height, height, scale),
+        )).map_err(|e| e.to_string())?;
     }
     let hidden = hidden_flag(&app).map(|p| p.exists()).unwrap_or(false);
     state.hidden.store(hidden, SeqCst);
@@ -81,9 +128,10 @@ pub fn shell_ready(app: AppHandle, saved: Option<SavedPosition>) -> Result<(), S
 
 /// Plan geometry before resizing so the page can anchor its ball to the host edges.
 #[tauri::command]
-pub fn plan_shell(app: AppHandle, expanded: bool) -> Result<Geometry, String> {
+pub fn plan_shell(app: AppHandle, expanded: bool, geometry: Option<WindowSize>) -> Result<Geometry, String> {
     let w = window(&app)?;
     let state = app.state::<ShellState>();
+    let collapsed = collapsed_size(&state, geometry)?;
     state.transitioning.store(true, SeqCst);
     let result = (|| {
         let scale = w.scale_factor().map_err(|e| e.to_string())?;
@@ -93,23 +141,24 @@ pub fn plan_shell(app: AppHandle, expanded: bool) -> Result<Geometry, String> {
                 .or(w.primary_monitor().map_err(|e| e.to_string())?)
                 .ok_or("No display available")?;
             let area = monitor.work_area();
-            let width = 340.0_f64.min(area.size.width as f64 / scale);
-            let height = 500.0_f64.min(area.size.height as f64 / scale);
-            let right = area.position.x + area.size.width as i32;
-            let bottom = area.position.y + area.size.height as i32;
-            let bx = p.x.clamp(area.position.x, (right - (BALL * scale).round() as i32).max(area.position.x));
-            let by = p.y.clamp(area.position.y, (bottom - (BALL * scale).round() as i32).max(area.position.y));
-            let left = bx.clamp(area.position.x, (right - (width * scale).round() as i32).max(area.position.x));
-            let top = by.clamp(area.position.y, (bottom - (height * scale).round() as i32).max(area.position.y));
+            let width = PANEL_WIDTH.min(area.size.width as f64 / scale);
+            let height = PANEL_HEIGHT.min(area.size.height as f64 / scale);
+            let bx = clamp_axis(p.x, area.position.x, area.size.width, collapsed.width, scale);
+            let by = clamp_axis(p.y, area.position.y, area.size.height, collapsed.height, scale);
+            let left = clamp_axis(bx, area.position.x, area.size.width, width, scale);
+            let top = clamp_axis(by, area.position.y, area.size.height, height, scale);
             let x = (bx - left) as f64 / scale;
             let y = (by - top) as f64 / scale;
             *state.offset.lock().map_err(|e| e.to_string())? = (x, y);
             *state.planned.lock().map_err(|e| e.to_string())? = Some((left, top, width, height));
             Ok(Geometry { x, y, width, height })
         } else {
-            let (x, y) = *state.offset.lock().map_err(|e| e.to_string())?;
             let size = w.inner_size().map_err(|e| e.to_string())?;
-            Ok(Geometry { x, y, width: size.width as f64 / scale, height: size.height as f64 / scale })
+            let width = size.width as f64 / scale;
+            let height = size.height as f64 / scale;
+            let mut offset = state.offset.lock().map_err(|e| e.to_string())?;
+            *offset = (offset.0.clamp(0.0, (width - collapsed.width).max(0.0)), offset.1.clamp(0.0, (height - collapsed.height).max(0.0)));
+            Ok(Geometry { x: offset.0, y: offset.1, width, height })
         }
     })();
     if result.is_err() { state.transitioning.store(false, SeqCst); }
@@ -131,16 +180,25 @@ pub fn prepare_shell(app: AppHandle, expanded: bool) -> Result<(), String> {
 
 /// Shrink only after the surface reaches its ball shape, removing transparent hit area.
 #[tauri::command]
-pub fn finish_shell(app: AppHandle, expanded: bool) -> Result<SavedPosition, String> {
+pub fn finish_shell(app: AppHandle, expanded: bool, geometry: Option<WindowSize>) -> Result<SavedPosition, String> {
     let w = window(&app)?;
     let state = app.state::<ShellState>();
+    let collapsed = collapsed_size(&state, geometry)?;
     let result = (|| {
         if !expanded {
             let scale = w.scale_factor().map_err(|e| e.to_string())?;
             let p = w.outer_position().map_err(|e| e.to_string())?;
-            let (x, y) = *state.offset.lock().map_err(|e| e.to_string())?;
-            w.set_size(LogicalSize::new(BALL, BALL)).map_err(|e| e.to_string())?;
-            w.set_position(PhysicalPosition::new(p.x + (x * scale).round() as i32, p.y + (y * scale).round() as i32)).map_err(|e| e.to_string())?;
+            let (x, y) = if state.expanded.load(SeqCst) { *state.offset.lock().map_err(|e| e.to_string())? } else { (0.0, 0.0) };
+            let monitor = w.current_monitor().map_err(|e| e.to_string())?
+                .or(w.primary_monitor().map_err(|e| e.to_string())?).ok_or("No display available")?;
+            let area = monitor.work_area();
+            let width = collapsed.width.min(area.size.width as f64 / scale);
+            let height = collapsed.height.min(area.size.height as f64 / scale);
+            let left = clamp_axis(p.x + (x * scale).round() as i32, area.position.x, area.size.width, width, scale);
+            let top = clamp_axis(p.y + (y * scale).round() as i32, area.position.y, area.size.height, height, scale);
+            w.set_size(LogicalSize::new(width, height)).map_err(|e| e.to_string())?;
+            w.set_position(PhysicalPosition::new(left, top)).map_err(|e| e.to_string())?;
+            *state.offset.lock().map_err(|e| e.to_string())? = (0.0, 0.0);
             if state.hidden.load(SeqCst) { w.hide().map_err(|e| e.to_string())?; }
         } else {
             w.set_focus().map_err(|e| e.to_string())?;
@@ -209,9 +267,10 @@ pub fn fit_ghost(app: AppHandle, height: Option<f64>) -> Result<Option<Geometry>
         w.set_position(PhysicalPosition::new(left, top)).map_err(|e| e.to_string())?;
     }
     if height.is_none() {
+        let collapsed = collapsed_size(&state, None)?;
         *state.offset.lock().map_err(|e| e.to_string())? = (
-            saved.offset.0.clamp(0.0, (width - BALL).max(0.0)),
-            saved.offset.1.clamp(0.0, (fitted_height - BALL).max(0.0)),
+            saved.offset.0.clamp(0.0, (width - collapsed.width).max(0.0)),
+            saved.offset.1.clamp(0.0, (fitted_height - collapsed.height).max(0.0)),
         );
         *normal = None;
     }
@@ -268,5 +327,33 @@ pub fn toggle_visible(app: &AppHandle) {
             let _ = std::fs::create_dir_all(flag.parent().unwrap_or(&flag));
             let _ = std::fs::write(flag, "");
         } else { let _ = std::fs::remove_file(flag); }
+    }
+}
+
+#[cfg(test)]
+mod geometry_tests {
+    use super::{clamp_axis, collapsed_size, ShellState, WindowSize};
+
+    #[test]
+    fn capsule_clamps_to_the_work_area_at_each_display_scale() {
+        assert_eq!(clamp_axis(1384, 0, 1440, 280.0, 1.0), 1160);
+        assert_eq!(clamp_axis(2768, 0, 2880, 280.0, 2.0), 2320);
+        assert_eq!(clamp_axis(-20, -1440, 1440, 280.0, 1.0), -280);
+        assert_eq!(clamp_axis(-2000, -1440, 1440, 280.0, 1.0), -1440);
+        assert_eq!(clamp_axis(20, 0, 200, 280.0, 1.0), 0);
+    }
+
+    #[test]
+    fn optional_geometry_keeps_old_callers_and_rejects_invalid_runtime_dimensions() {
+        let state = ShellState::default();
+        assert_eq!(collapsed_size(&state, None).unwrap().width, 56.0);
+        let capsule = WindowSize { width: 280.0, height: 56.0 };
+        assert_eq!(collapsed_size(&state, Some(capsule)).unwrap().width, 280.0);
+        assert_eq!(collapsed_size(&state, None).unwrap().width, 280.0);
+        for width in [f64::NAN, f64::INFINITY, 0.0, 281.0] {
+            assert!(collapsed_size(&state, Some(WindowSize { width, height: 56.0 })).is_err());
+        }
+        assert!(collapsed_size(&state, Some(WindowSize { width: 56.0, height: 100.0 })).is_err());
+        assert_eq!(collapsed_size(&state, None).unwrap().width, 280.0);
     }
 }

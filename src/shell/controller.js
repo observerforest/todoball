@@ -4,16 +4,17 @@ import { createBubble } from './bubble.js';
 import { createPreview } from './preview.js';
 import { bindDrag } from './drag.js';
 import { createGhostLayout } from './ghost-layout.js';
+import { collapsedGeometry, collapsedSurface } from './geometry.js';
 
 const POSITION_KEY = 'todoball.ball.position';
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 
 /**
  * Own the ball/card lifecycle and serialize transitions, including rapid toggles.
- * @param {{isPinned: () => boolean, isHoverEnabled?: () => boolean, matchesShortcut?: (event: KeyboardEvent) => boolean, onExpanded: () => void}} options Local preferences, preview shortcut matcher and focus callback.
+ * @param {{isPinned: () => boolean, isHoverEnabled?: () => boolean, matchesShortcut?: (event: KeyboardEvent) => boolean, onExpanded: () => void, onTimerOpen?: (kind: string) => void}} options Local preferences, preview shortcut matcher, focus callback and optional timer-mode navigation.
  * @returns {{ready: () => Promise<void>, collapse: () => void, updateCount: (state: {done: number, count: number, due: boolean}) => void, updateTimer: (state: object) => void}} Shell controls for the todo UI.
  */
-export function createShell({ isPinned, isHoverEnabled = () => false, matchesShortcut = () => false, onExpanded }) {
+export function createShell({ isPinned, isHoverEnabled = () => false, matchesShortcut = () => false, onExpanded, onTimerOpen = () => {} }) {
   const host = document.getElementById('shell');
   const card = document.getElementById('card');
   const bubble = document.getElementById('bubble');
@@ -22,16 +23,16 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
   const preview = !T && createPreview(host);
   const invoke = (command, args) => T.core.invoke(command, args);
   const adapter = preview || {
-    async ready() {
+    async ready(geometry) {
       let saved = null;
       try { saved = JSON.parse(localStorage.getItem(POSITION_KEY)); } catch {}
-      await invoke('shell_ready', { saved });
+      await invoke('shell_ready', { saved, geometry });
     },
-    prepare: (expanded) => invoke('plan_shell', { expanded }),
+    prepare: (expanded, geometry) => invoke('plan_shell', { expanded, geometry }),
     begin: (expanded) => invoke('prepare_shell', { expanded }),
     fitGhost: (height) => invoke('fit_ghost', { height }),
-    async finish(expanded) {
-      const position = await invoke('finish_shell', { expanded });
+    async finish(expanded, geometry) {
+      const position = await invoke('finish_shell', { expanded, geometry });
       if (!expanded) localStorage.setItem(POSITION_KEY, JSON.stringify(position));
     },
   };
@@ -42,12 +43,11 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
   let dragging = false;
   let ready = false;
   let animations = [];
-  const small = (x = 0, y = 0, width = 56, height = 56) => ({
-    left: `calc((100% - 56px) * ${width > 56 ? x / (width - 56) : 0} + 6px)`,
-    top: `calc((100% - 56px) * ${height > 56 ? y / (height - 56) : 0} + 6px)`,
-    width: '44px', height: '44px', borderRadius: '50%',
-  });
-  Object.assign(host.style, small());
+  let timer = { display: null };
+  let appliedGeometry = collapsedGeometry(null);
+  const desiredGeometry = () => collapsedGeometry(timer.display);
+  const shapeChanged = () => appliedGeometry.width !== desiredGeometry().width;
+  Object.assign(host.style, collapsedSurface(appliedGeometry));
   const ghostLayout = createGhostLayout({
     card, host,
     canResize: () => ready && expanded && !running,
@@ -61,19 +61,29 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
   });
 
   async function drain() {
-    if (running) return;
+    if (running || !ready) return;
     running = true;
     host.dataset.busy = 'true';
     try {
-      while (expanded !== desired) {
+      while (expanded !== desired || (!expanded && shapeChanged())) {
+        if (!expanded && expanded === desired) {
+          const geometry = desiredGeometry();
+          await adapter.finish(false, geometry);
+          appliedGeometry = geometry;
+          Object.assign(host.style, collapsedSurface(geometry));
+          continue;
+        }
         const target = desired;
+        // Keep the opening origin at the current shape even if opening acknowledges completion.
+        const geometry = target ? appliedGeometry : desiredGeometry();
+        if (target && timer.display) onTimerOpen(timer.display.kind);
         if (!target && document.body.classList.contains('ghost')) {
           if (T) await invoke('set_ghost', { ghost: false });
           document.body.classList.remove('ghost');
         }
         await ghostLayout.restore();
-        const box = await adapter.prepare(target);
-        const ball = small(box.x, box.y, box.width, box.height);
+        const box = await adapter.prepare(target, geometry);
+        const ball = collapsedSurface(geometry, box);
         const panel = { left: '8px', top: '8px', width: `${box.width - 16}px`, height: `${box.height - 16}px`, borderRadius: '24px' };
         const from = target ? ball : panel;
         const to = target ? panel : ball;
@@ -99,8 +109,9 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
         card.style.opacity = target ? '1' : '0';
         bubble.style.opacity = target ? '0' : '1';
         animations.forEach((animation) => animation.cancel());
-        await adapter.finish(target);
-        if (!target) Object.assign(host.style, small());
+        await adapter.finish(target, geometry);
+        appliedGeometry = geometry;
+        if (!target) Object.assign(host.style, collapsedSurface(geometry));
         expanded = target;
         host.dataset.mode = target ? 'expanded' : 'collapsed';
         card.style.visibility = target ? 'visible' : 'hidden';
@@ -114,10 +125,11 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
     } catch (error) {
       animations.forEach((animation) => animation.cancel());
       console.error('Window transition failed; restoring the ball', error);
-      try { await adapter.ready(); } catch (recoveryError) { console.error('Window recovery failed', recoveryError); }
+      appliedGeometry = desiredGeometry();
+      try { await adapter.ready(appliedGeometry); } catch (recoveryError) { console.error('Window recovery failed', recoveryError); }
       document.body.classList.remove('ghost');
       expanded = desired = false;
-      Object.assign(host.style, small());
+      Object.assign(host.style, collapsedSurface(appliedGeometry));
       host.dataset.mode = 'collapsed';
       card.inert = true;
       card.style.visibility = 'hidden';
@@ -178,9 +190,20 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
     }),
   ]) : Promise.resolve();
   return {
-    async ready() { await listeners; await adapter.ready(); ready = true; },
+    async ready() {
+      await listeners;
+      appliedGeometry = desiredGeometry();
+      await adapter.ready(appliedGeometry);
+      Object.assign(host.style, collapsedSurface(appliedGeometry));
+      ready = true;
+      if (desired || shapeChanged()) void drain();
+    },
     collapse,
-    updateTimer: bubbleView.updateTimer,
+    updateTimer(state) {
+      timer = state;
+      bubbleView.updateTimer(state);
+      if (!expanded && shapeChanged()) void drain();
+    },
     updateCount: bubbleView.updateCount,
   };
 }

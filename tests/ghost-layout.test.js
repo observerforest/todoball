@@ -73,11 +73,31 @@ test('short and overflowing ghost content fit the screen, then restore the origi
   assert.equal(tall.height, 600);
   assert.equal(frame.style.top, '0px');
   const normal = await preview.fitGhost(null);
-  assert.equal(normal.height, 500);
+  assert.equal(normal.height, 600);
   assert.deepEqual(frame.style, original);
   await preview.finish(false);
   assert.equal(frame.style.left, '688px');
   assert.equal(frame.style.top, '272px');
+});
+
+test('a running capsule remains inside the work area through resize, ghost mode and collapse', async () => {
+  const { preview, frame } = previewFixture();
+  const capsule = { width: 280, height: 56 };
+  await preview.finish(false, capsule);
+  assert.equal(frame.style.width, '280px');
+  assert.equal(frame.style.left, '520px');
+  await preview.prepare(true, capsule); await preview.begin(true); await preview.finish(true, capsule);
+  await preview.fitGhost(160);
+  globalThis.innerWidth = 320; globalThis.innerHeight = 200;
+  await preview.fitGhost(null);
+  await preview.prepare(false, capsule); await preview.finish(false, capsule);
+  assert.equal(frame.style.width, '280px');
+  assert.ok(parseFloat(frame.style.left) + 280 <= 320);
+  assert.ok(parseFloat(frame.style.top) + 56 <= 200);
+  const position = { left: frame.style.left, top: frame.style.top };
+  await preview.finish(false, { width: 56, height: 56 });
+  assert.equal(frame.style.left, position.left, 'resizing an already collapsed capsule must not reapply its old panel offset');
+  assert.equal(frame.style.top, position.top);
 });
 
 test('restoring after the preview area shrinks keeps both panel and later ball on screen', async () => {
@@ -91,4 +111,14 @@ test('restoring after the preview area shrinks keeps both panel and later ball o
   await preview.finish(false);
   assert.ok(parseFloat(frame.style.left) + 56 <= 300);
   assert.ok(parseFloat(frame.style.top) + 56 <= 200);
+});
+
+test('preview recovery during an opening transition restores the original collapsed position', async () => {
+  const { preview, frame } = previewFixture();
+  const original = { left: frame.style.left, top: frame.style.top };
+  await preview.prepare(true); await preview.begin(true);
+  await preview.ready();
+  assert.equal(frame.style.left, original.left);
+  assert.equal(frame.style.top, original.top);
+  assert.equal(frame.style.width, '56px');
 });

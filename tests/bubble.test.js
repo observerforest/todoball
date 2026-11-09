@@ -6,7 +6,7 @@ function fixture() {
   const nodes = Object.fromEntries(['.bubble-caption', '.bubble-value', '.bubble-alert', '.bubble-counts', '.bubble-done', '.bubble-total'].map(key => [key, { textContent: '', hidden: false }]));
   const button = {
     dataset: {}, attributes: {},
-    classList: { toggle() {} },
+    classList: { values: new Set(), toggle(name, enabled) { if (enabled) this.values.add(name); else this.values.delete(name); }, contains(name) { return this.values.has(name); } },
     style: { setProperty(name, value) { this[name] = value; } },
     querySelector: name => nodes[name],
     setAttribute(name, value) { this.attributes[name] = value; },
@@ -72,9 +72,22 @@ test('completing a task keeps the total stable and an active timer still overrid
   bubble.updateTimer({ finished: false, display: null });
   assert.equal(nodes['.bubble-value'].textContent, '#');
 });
-test('long timers keep hours legible on a separate line and include pause state', () => {
+test('long timers keep their full time visible alongside a task and include pause state', () => {
   const { bubble, nodes } = fixture();
-  bubble.updateTimer({ finished: false, display: { kind: 'stopwatch', status: 'paused', label: '25:12:34', caption: '已暂停', description: '正计时 25:12:34，已暂停', progress: .5 } });
-  assert.equal(nodes['.bubble-caption'].textContent, '25时·停');
-  assert.equal(nodes['.bubble-value'].textContent, '12:34');
+  bubble.updateTimer({ finished: false, display: { kind: 'stopwatch', status: 'paused', label: '25:12:34', taskName: '写作', caption: '已暂停', description: '正计时 25:12:34，已暂停', progress: .5 } });
+  assert.equal(nodes['.bubble-caption'].textContent, '写作');
+  assert.equal(nodes['.bubble-value'].textContent, '25:12:34');
+});
+test('timer capsule shows task text safely, falls back to its timer name and marks unread completion', () => {
+  const { bubble, button, nodes } = fixture();
+  const display = { kind: 'countdown', status: 'running', label: '25:00', taskName: '<img src=x>', caption: '倒计时', description: '倒计时 00:25:00', progress: .25 };
+  bubble.updateTimer({ finished: false, display });
+  assert.equal(nodes['.bubble-caption'].textContent, '<img src=x>');
+  assert.match(button.attributes['aria-label'], /<img src=x>/);
+  bubble.updateTimer({ finished: false, display: { ...display, taskName: '', status: 'paused', caption: '已暂停' } });
+  assert.equal(nodes['.bubble-caption'].textContent, '倒计时');
+  assert.equal(button.classList.contains('timer-paused'), true);
+  bubble.updateTimer({ finished: true, display: { ...display, status: 'finished', label: '00:00' } });
+  assert.equal(button.classList.contains('timer-complete'), true);
+  assert.equal(button.classList.contains('has-timer'), true);
 });
