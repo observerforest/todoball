@@ -11,6 +11,8 @@ export function createStatusMenu({ root, onSelect }) {
   const trigger = document.createElement('button');
   trigger.type = 'button'; trigger.className = 'status-trigger';
   trigger.setAttribute('aria-haspopup', 'menu'); trigger.setAttribute('aria-expanded', 'false');
+  trigger.innerHTML = '<span class="status-label"></span><svg class="status-chevron" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m4 6 4 4 4-4" /></svg>';
+  const label = trigger.querySelector('.status-label');
   const popup = document.createElement('div');
   popup.className = 'popup-menu status-menu'; popup.hidden = true; popup.setAttribute('role', 'menu');
   const buttons = STATUSES.map(status => {
@@ -24,7 +26,7 @@ export function createStatusMenu({ root, onSelect }) {
   return {
     close: menu.close,
     update(items, status) {
-      trigger.textContent = `${t(status)} ${items.filter(item => item.status === status).length} ⌃⌄`;
+      label.textContent = `${t(status)} ${items.filter(item => item.status === status).length}`;
       buttons.forEach((button, index) => {
         const value = STATUSES[index]; button.textContent = `${t(value)} ${items.filter(item => item.status === value).length}`;
         button.setAttribute('aria-checked', String(value === status));

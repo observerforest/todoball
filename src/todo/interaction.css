@@ -1,8 +1,11 @@
 .status-context { position: relative; }
 .status-context[hidden] { display: none; }
-.status-trigger { padding: 6px; color: var(--muted); font-size: 11px; border-radius: 6px; }
+.status-trigger { display: flex; align-items: center; gap: 5px; padding: 6px; color: var(--muted); font-size: 11px; line-height: 16px; border-radius: 6px; }
 .status-trigger:hover { background: var(--soft); color: var(--ink); }
-.status-menu { top: 30px; right: 0; }
+.status-chevron { display: block; flex: none; width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: transform 150ms ease; }
+.status-trigger[aria-expanded="true"] .status-chevron { transform: rotate(180deg); }
+.status-menu { top: calc(100% + 4px); right: 0; min-width: 120px; width: 120px; padding: 4px; }
+.status-menu button { padding: 6px 10px; }
 .status-menu [aria-checked="true"] { font-weight: 700; background: var(--soft); }
 .undo-toast { position: absolute; bottom: 56px; left: 12px; right: 12px; z-index: 8; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-radius: 10px; padding: 10px 12px; background: var(--ink); color: var(--bg); box-shadow: 0 4px 18px #0003; font-size: 11px; }
 .undo-toast[hidden] { display: none; }
@@ -11,4 +14,4 @@
 .item.is-completing { opacity: .3; transition: opacity .4s ease; pointer-events: none; }
 .item.is-completing .check { background: var(--accent); border-color: var(--accent); }
 .item.is-completing .check::after { content: '✓'; }
-@media (prefers-reduced-motion: reduce) { .item.is-completing { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .item.is-completing, .status-chevron { transition: none; } }
