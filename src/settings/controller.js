@@ -9,10 +9,10 @@ import { createAbout } from '../about/controller.js';
 
 /**
  * Build the preferences page and keep controls in sync with local preferences.
- * @param {{root: HTMLElement, isHoverEnabled: () => boolean, onHoverChange: (enabled: boolean) => void, getOpacity: () => number, onOpacityChange: (opacity: number) => void, shortcuts: object, preview: boolean, phoneSync: object, invoke: Function, windowLayer: object, theme: object}} options Settings host, native phone/window integration and local preferences; opacity uses percentages from 10 to 80.
+ * @param {{root: HTMLElement, isHoverEnabled: () => boolean, onHoverChange: (enabled: boolean) => void, getOpacity: () => number, onOpacityChange: (opacity: number) => void, shortcuts: object, captureShortcuts?: object, preview: boolean, phoneSync: object, invoke: Function, windowLayer: object, theme: object}} options Settings host, native phone/window integration and local preferences; opacity uses percentages from 10 to 80.
  * @returns {{focus: () => void, refresh: () => void, initialize: () => void}} Focus, translation, read-only notification checks and non-blocking phone setup.
  */
-export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity, onOpacityChange, shortcuts, preview, phoneSync, invoke, windowLayer, theme }) {
+export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity, onOpacityChange, shortcuts, captureShortcuts, preview, phoneSync, invoke, windowLayer, theme }) {
   root.innerHTML = `
     <div class="preference-group">
       <div id="theme-setting" class="setting-row"></div>
@@ -41,6 +41,7 @@ export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity
       <input id="opacity" type="range" min="10" max="80" step="5" />
     </div>
     <div id="shortcut-settings" class="setting-row setting-shortcut"></div>
+    <div id="capture-shortcut-settings" class="setting-row setting-shortcut"></div>
     </div>
     <div id="help-settings" class="preference-group setting-help-links"></div>
     <div id="about-settings" class="preference-group"></div>
@@ -51,6 +52,9 @@ export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity
   const opacity = root.querySelector('#opacity');
   const opacityValue = root.querySelector('#opacity-val');
   const recorder = createShortcutRecorder({ root: root.querySelector('#shortcut-settings'), shortcuts, preview });
+  const captureRoot = root.querySelector('#capture-shortcut-settings');
+  const captureRecorder = captureShortcuts ? createShortcutRecorder({ root: captureRoot, shortcuts: captureShortcuts, preview, kind: 'capture' }) : null;
+  if (!captureRecorder) captureRoot.remove();
   const layerSetting = createWindowLayerSetting({ root: root.querySelector('#window-layer-setting'), layer: windowLayer, preview });
   const themeSetting = createThemeSetting({ root: root.querySelector('#theme-setting'), theme });
   const notificationSetting = createNotificationSetting({ root: root.querySelector('#notification-setting'), invoke, preview });
@@ -68,6 +72,7 @@ export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity
     languageSetting.refresh();
     refreshOpacity();
     recorder.refresh();
+    captureRecorder?.refresh();
     help.refresh();
     layerSetting.refresh();
     themeSetting.refresh();

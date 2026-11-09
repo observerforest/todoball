@@ -15,10 +15,11 @@ function element() {
   };
 }
 async function setup(failCommand, onTimerOpen = () => {}) {
-  const elements = Object.fromEntries(['shell', 'card', 'bubble', 'collapse', 'minimize', 'header'].map((id) => [id, element()]));
+  const elements = Object.fromEntries(['shell', 'card', 'bubble', 'quick-capture', 'collapse', 'minimize', 'header'].map((id) => [id, element()]));
   const events = {};
   const calls = [];
   let fail = failCommand;
+  let hold = null;
   globalThis.document = {
     getElementById: (id) => elements[id], querySelector: (id) => elements[id],
     querySelectorAll: () => [], addEventListener() {}, createElement: element,
@@ -32,6 +33,7 @@ async function setup(failCommand, onTimerOpen = () => {}) {
     event: { listen: async (name, fn) => { events[name] = fn; } },
     core: { invoke: async (command, args) => {
       calls.push({ command, args });
+      if (hold?.command === command) { const blocked = hold; hold = null; blocked.enter(); await blocked.promise; }
       if (command === fail) { fail = null; throw new Error('Injected native failure'); }
       if (command === 'plan_shell') return { x: 200, y: 60, width: 340, height: 500 };
       return { x: 800, y: 300 };
@@ -44,7 +46,8 @@ async function setup(failCommand, onTimerOpen = () => {}) {
     for (let i = 0; i < 50 && elements.shell.dataset.busy; i++) await new Promise(setImmediate);
     assert.equal(elements.shell.dataset.busy, undefined, 'transition must settle');
   };
-  return { shell, elements, calls, request, settled, failNext(command) { fail = command; } };
+  return { shell, elements, calls, request, capture: generation => events['capture-request']({ payload: generation }), settled, failNext(command) { fail = command; },
+    holdNext(command) { let release, enter; const entered = new Promise(resolve => { enter = resolve; }); const promise = new Promise(resolve => { release = resolve; }); hold = { command, enter, promise }; return { entered, release }; } };
 }
 test('timer display resizes the collapsed native window, opens its mode, and reset restores the ball', async () => {
   const opened = [];
@@ -167,4 +170,46 @@ test('a failed restore remains retryable through the same tray request', async (
   request(true); await settled();
   assert.equal(elements.shell.dataset.minimized, undefined);
   assert.equal(elements.shell.dataset.mode, 'expanded');
+});
+
+test('quick capture morphs the same ball without opening its timer page and returns to its live timer shape', async () => {
+  const opened = [];
+  const { shell, elements, calls, capture, settled } = await setup(undefined, kind => opened.push(kind));
+  shell.updateTimer({ display: { kind: 'countdown', status: 'running', label: '00:20', progress: .4 } });
+  await settled(); capture(); await settled();
+  assert.equal(elements.shell.dataset.mode, 'capture'); assert.equal(elements.card.inert, true);
+  assert.equal(elements['quick-capture'].inert, false); assert.deepEqual(opened, []);
+  assert.equal(calls.findLast(call => call.command === 'plan_shell').args.capture, true);
+  const before = calls.length; capture(); await settled();
+  assert.equal(calls.length, before, 'pressing again focuses the same bar without another native window');
+  shell.closeCapture(); await settled();
+  assert.equal(elements.shell.dataset.mode, 'collapsed'); assert.equal(elements.shell.style.width, '268px');
+  assert.deepEqual(calls.at(-1), { command: 'finish_capture', args: { restore: true } });
+});
+test('card to capture to card preserves ordinary geometry and discards the external-focus return target', async () => {
+  const { elements, calls, request, capture, settled } = await setup();
+  request(true); await settled(); capture(); await settled();
+  assert.equal(elements.shell.dataset.mode, 'capture');
+  request(true); await settled();
+  assert.equal(elements.shell.dataset.mode, 'expanded'); assert.equal(elements.card.inert, false);
+  assert.equal(elements['quick-capture'].inert, true);
+  assert.equal(calls.findLast(call => call.command === 'plan_shell').args.capture, false);
+  assert.deepEqual(calls.at(-1), { command: 'finish_capture', args: { restore: false } });
+});
+test('a blur-like collapse keeps a capture draft isolated and never restores external focus', async () => {
+  const { elements, calls, capture, request, settled } = await setup();
+  capture(); await settled(); request(false); await settled();
+  assert.equal(elements.shell.dataset.mode, 'collapsed');
+  assert.deepEqual(calls.at(-1), { command: 'finish_capture', args: { restore: false } });
+});
+test('a capture request during asynchronous focus return is drained after the old close finishes', async () => {
+  const { shell, elements, calls, capture, settled, holdNext } = await setup();
+  capture(1); await settled();
+  const focusReturn = holdNext('finish_capture');
+  shell.closeCapture(); await focusReturn.entered;
+  capture(2); focusReturn.release(); await settled();
+  assert.equal(elements.shell.dataset.mode, 'capture'); assert.equal(shell.captureActive(), true);
+  assert.deepEqual(calls.findLast(call => call.command === 'finish_capture').args, { restore: true, generation: 1 });
+  shell.closeCapture(); await settled();
+  assert.deepEqual(calls.at(-1).args, { restore: true, generation: 2 });
 });

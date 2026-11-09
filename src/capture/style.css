@@ -1,0 +1,14 @@
+.quick-capture { position: absolute; inset: 0; visibility: hidden; opacity: 0; padding: 6px 12px; }
+.capture-form { height: 100%; display: flex; flex-direction: column; gap: 2px; }
+.capture-input-row { display: flex; align-items: center; gap: 8px; min-height: 30px; flex: 1; }
+.capture-input { flex: 1; min-width: 0; padding: 0 2px; border: 0; border-radius: 0; background: transparent; color: var(--ink); font-size: 14px; outline: none; }
+.capture-input::placeholder { color: var(--muted); }
+.capture-input:focus { outline: none; box-shadow: none; }
+.capture-save { flex: none; display: grid; place-items: center; padding: 0; width: 28px; height: 28px; border-radius: 50%; color: var(--action-blue-ink); background: var(--action-blue); }
+.capture-save svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.capture-footer { display: flex; align-items: center; justify-content: space-between; gap: 5px; min-width: 0; font-size: 10px; line-height: 14px; color: var(--muted); }
+.capture-status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.capture-status.error { color: #bd5b43; }
+.capture-close { flex: none; padding: 0 2px; color: var(--muted); font-size: 10px; line-height: 14px; }
+.quick-capture button:focus-visible { outline: 2px solid var(--action-blue); outline-offset: 2px; }
+.shell[data-mode="capture"] { border-color: var(--action-blue); }

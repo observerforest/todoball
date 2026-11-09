@@ -12,13 +12,14 @@ const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
 
 /**
  * Own the ball/card lifecycle and serialize transitions, including rapid toggles.
- * @param {{isPinned: () => boolean, isHoverEnabled?: () => boolean, matchesShortcut?: (event: KeyboardEvent) => boolean, onExpanded: () => void, onTimerOpen?: (kind: string) => void}} options Local preferences, preview shortcut matcher, focus callback and optional timer-mode navigation.
- * @returns {{ready: () => Promise<void>, collapse: () => void, minimize: () => void, updateCount: (state: {done: number, count: number, due: boolean}) => void, updateTimer: (state: object) => void}} Shell controls for the todo UI. Minimize preserves the current page and running timers.
+ * @param {{isPinned: () => boolean, isHoverEnabled?: () => boolean, matchesShortcut?: Function, matchesCaptureShortcut?: Function, onExpanded: () => void, onCapture?: () => void, capturePending?: () => boolean, onTimerOpen?: Function}} options Local preferences, shortcut matchers and focus callbacks. A pending capture save blocks dismissing its surface.
+ * @returns {{ready: Function, collapse: Function, minimize: Function, captureActive: Function, closeCapture: Function, updateCount: Function, updateTimer: Function}} Serialized ball/card/capture controls; existing page drafts and timers stay intact.
  */
-export function createShell({ isPinned, isHoverEnabled = () => false, matchesShortcut = () => false, onExpanded, onTimerOpen = () => {} }) {
+export function createShell({ isPinned, isHoverEnabled = () => false, matchesShortcut = () => false, matchesCaptureShortcut = () => false, onExpanded, onCapture = () => {}, capturePending = () => false, onTimerOpen = () => {} }) {
   const host = document.getElementById('shell');
   const card = document.getElementById('card');
   const bubble = document.getElementById('bubble');
+  const captureView = document.getElementById('quick-capture');
   const T = window.__TAURI__;
   const win = T?.window.getCurrentWindow();
   const preview = !T && createPreview(host, { onRestore: () => request(true) });
@@ -29,18 +30,20 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
       try { saved = JSON.parse(localStorage.getItem(POSITION_KEY)); } catch {}
       await invoke('shell_ready', { saved, geometry });
     },
-    prepare: (expanded, geometry) => invoke('plan_shell', { expanded, geometry }),
+    prepare: (expanded, geometry, capture = false) => invoke('plan_shell', { expanded, geometry, capture }),
     begin: (expanded) => invoke('prepare_shell', { expanded }),
     fitGhost: (height) => invoke('fit_ghost', { height }),
     setMinimized: minimized => invoke('set_minimized', { minimized }),
-    async finish(expanded, geometry) {
-      const position = await invoke('finish_shell', { expanded, geometry });
+    finishCapture: (restore, generation) => invoke('finish_capture', { restore, ...(Number.isInteger(generation) ? { generation } : {}) }),
+    async finish(expanded, geometry, capture = false) {
+      const position = await invoke('finish_shell', { expanded, geometry, capture });
       if (!expanded) localStorage.setItem(POSITION_KEY, JSON.stringify(position));
     },
   };
   const bubbleView = createBubble(bubble, host);
   let expanded = false;
   let desired = false;
+  let capture = false, desiredCapture = false, returnCaptureFocus = null, captureGeneration = null;
   let minimized = false;
   let wantsMinimized = false;
   let running = false;
@@ -51,11 +54,12 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
   let appliedGeometry = collapsedGeometry(null);
   const desiredGeometry = () => collapsedGeometry(timer.display);
   const shapeChanged = () => appliedGeometry.width !== desiredGeometry().width;
+  const needsTransition = () => minimized !== wantsMinimized || (!minimized && (expanded !== desired || (expanded && capture !== desiredCapture) || (!expanded && shapeChanged())));
   const minimizeControls = createMinimizeControls({ button: document.getElementById('minimize'), card, minimize });
   Object.assign(host.style, collapsedSurface(appliedGeometry));
   const ghostLayout = createGhostLayout({
     card, host,
-    canResize: () => ready && expanded && !running && !minimized && !wantsMinimized,
+    canResize: () => ready && expanded && !capture && !desiredCapture && !running && !minimized && !wantsMinimized,
     fit: height => adapter.fitGhost(height),
     apply(box) {
       host.style.width = `${box.width - 16}px`;
@@ -70,7 +74,7 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
     running = true;
     host.dataset.busy = 'true';
     try {
-      while (minimized !== wantsMinimized || (!minimized && (expanded !== desired || (!expanded && shapeChanged())))) {
+      while (needsTransition()) {
         if (minimized !== wantsMinimized) {
           const target = wantsMinimized;
           try {
@@ -92,55 +96,67 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
           Object.assign(host.style, collapsedSurface(geometry));
           continue;
         }
-        const target = desired;
+        // Different expanded surfaces share one native window and the same ball anchor.
+        const target = desired && !(expanded && capture !== desiredCapture);
+        const targetCapture = target && desiredCapture;
+        const captureTransition = target ? targetCapture : capture;
+        const surface = captureTransition ? captureView : card;
         // Keep the opening origin at the current shape even if opening acknowledges completion.
         const geometry = target ? appliedGeometry : desiredGeometry();
-        if (target && timer.display) onTimerOpen(timer.display.kind);
-        if (!target && document.body.classList.contains('ghost')) {
+        if (target && !targetCapture && timer.display) onTimerOpen(timer.display.kind);
+        if ((!target || targetCapture) && document.body.classList.contains('ghost')) {
           if (T) await invoke('set_ghost', { ghost: false });
           document.body.classList.remove('ghost');
         }
         await ghostLayout.restore();
-        const box = await adapter.prepare(target, geometry);
+        const box = await adapter.prepare(target, geometry, captureTransition);
         const ball = collapsedSurface(geometry, box);
-        const panel = { left: '8px', top: '8px', width: `${box.width - 16}px`, height: `${box.height - 16}px`, borderRadius: '24px' };
+        const panel = { left: '8px', top: '8px', width: `${box.width - 16}px`, height: `${box.height - 16}px`, borderRadius: captureTransition ? '22px' : '24px' };
         const from = target ? ball : panel;
         const to = target ? panel : ball;
-        card.style.width = `${box.width - 18}px`;
-        card.style.height = `${box.height - 18}px`;
+        if (!captureTransition) { card.style.width = `${box.width - 18}px`; card.style.height = `${box.height - 18}px`; }
         card.inert = true;
+        captureView.inert = true;
         bubble.disabled = true;
-        card.style.visibility = 'visible';
+        surface.style.visibility = 'visible';
         bubble.style.visibility = 'visible';
         Object.assign(host.style, from);
         await nextFrame();
         await adapter.begin(target);
         await nextFrame();
-        const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 420;
+        const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : captureTransition || desiredCapture ? 180 : 420;
         const timing = { duration, easing: 'cubic-bezier(.22, 1, .36, 1)', fill: 'both' };
         animations = [
           host.animate([from, to], timing),
-          card.animate(target ? [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'translateY(0)' }] : [{ opacity: 1 }, { opacity: 0 }], { ...timing, duration: duration * .65, delay: target ? duration * .25 : 0 }),
+          surface.animate(target ? [{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'translateY(0)' }] : [{ opacity: 1 }, { opacity: 0 }], { ...timing, duration: duration * .65, delay: target ? duration * .25 : 0 }),
           bubble.animate(target ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1 }], { ...timing, duration: duration * .4, delay: target ? 0 : duration * .6 }),
         ];
         await Promise.all(animations.map((animation) => animation.finished));
         Object.assign(host.style, to);
-        card.style.opacity = target ? '1' : '0';
+        surface.style.opacity = target ? '1' : '0';
         bubble.style.opacity = target ? '0' : '1';
         animations.forEach((animation) => animation.cancel());
-        await adapter.finish(target, geometry);
+        await adapter.finish(target, geometry, targetCapture);
         appliedGeometry = geometry;
         if (!target) Object.assign(host.style, collapsedSurface(geometry));
         expanded = target;
-        host.dataset.mode = target ? 'expanded' : 'collapsed';
-        card.style.visibility = target ? 'visible' : 'hidden';
+        capture = targetCapture;
+        host.dataset.mode = target ? capture ? 'capture' : 'expanded' : 'collapsed';
+        card.style.visibility = target && !capture ? 'visible' : 'hidden';
+        captureView.style.visibility = capture ? 'visible' : 'hidden';
         bubble.style.visibility = target ? 'hidden' : 'visible';
-        card.inert = !target;
+        card.inert = !target || capture;
+        captureView.inert = !capture;
         bubble.disabled = target;
         bubble.setAttribute('aria-expanded', String(target));
       }
+      if (returnCaptureFocus !== null && !capture && !desiredCapture) {
+        const handoff = returnCaptureFocus; returnCaptureFocus = null;
+        try { await adapter.finishCapture(handoff.restore, handoff.generation); } catch (error) { console.error('Could not return capture focus', error); }
+      }
       if (!minimized) {
-        if (expanded) onExpanded();
+        if (capture) onCapture();
+        else if (expanded) onExpanded();
         else bubble.focus({ preventScroll: true });
       }
     } catch (error) {
@@ -150,6 +166,9 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
       try { await adapter.ready(appliedGeometry); } catch (recoveryError) { console.error('Window recovery failed', recoveryError); }
       document.body.classList.remove('ghost');
       expanded = desired = false;
+      capture = desiredCapture = false;
+      captureView.inert = true; captureView.style.visibility = 'hidden'; captureView.style.opacity = '0';
+      try { await adapter.finishCapture(false, captureGeneration); } catch {}
       Object.assign(host.style, collapsedSurface(appliedGeometry));
       host.dataset.mode = 'collapsed';
       card.inert = true;
@@ -165,12 +184,25 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
       hoverExpand.settled();
       autoCollapse.refresh();
       ghostLayout.refresh();
+      // Requests arriving during the asynchronous native focus handoff still win.
+      if (needsTransition()) void drain();
     }
   }
   function request(open) {
+    if ((capture || desiredCapture) && capturePending()) return;
     hoverExpand.pause();
     if (open) { wantsMinimized = false; minimizeControls.clear(); }
-    desired = open; void drain();
+    if (capture || desiredCapture) returnCaptureFocus = { restore: false, generation: captureGeneration };
+    desiredCapture = false; desired = open; void drain();
+  }
+  function requestCapture(event) {
+    if (Number.isInteger(event?.payload)) captureGeneration = event.payload;
+    hoverExpand.pause(); wantsMinimized = false; minimizeControls.clear();
+    desiredCapture = true; desired = true; returnCaptureFocus = null; void drain();
+  }
+  function closeCapture() {
+    if (!(capture || desiredCapture) || capturePending()) return;
+    hoverExpand.pause(); desired = false; desiredCapture = false; returnCaptureFocus = { restore: true, generation: captureGeneration }; void drain();
   }
   function minimize() {
     hoverExpand.pause(); minimizeControls.clear(); wantsMinimized = true; void drain();
@@ -186,7 +218,7 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
   }
   const autoCollapse = bindAutoCollapse({
     host, document, collapse,
-    canCollapse: () => expanded && !running && !minimized && !wantsMinimized && !dragging && !isPinned() && document.body.dataset?.shortcutRecording !== 'true' && !document.body.classList.contains('ghost'),
+    canCollapse: () => expanded && !capture && !desiredCapture && !running && !minimized && !wantsMinimized && !dragging && !isPinned() && document.body.dataset?.shortcutRecording !== 'true' && !document.body.classList.contains('ghost'),
   });
   const hoverExpand = bindHoverExpand({
     bubble,
@@ -199,20 +231,25 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
   // The native drag handler is replaced by the shared pointer gesture handler.
   document.querySelectorAll('[data-tauri-drag-region]').forEach((el) => el.removeAttribute('data-tauri-drag-region'));
   document.addEventListener('keydown', (event) => {
+    if (preview && !event.defaultPrevented && matchesCaptureShortcut(event)) {
+      event.preventDefault(); requestCapture(); return;
+    }
     if (preview && !event.defaultPrevented && matchesShortcut(event)) {
       event.preventDefault();
       if (document.body.classList.contains('ghost')) document.body.classList.remove('ghost');
-      else request(minimized || wantsMinimized ? true : !desired);
+      else request(minimized || wantsMinimized || capture || desiredCapture ? true : !desired);
     }
   });
   if (preview) {
     document.addEventListener('pointerdown', (event) => {
-      if (expanded && !running && !minimized && !wantsMinimized && !isPinned() && !host.contains(event.target) && !document.body.classList.contains('ghost')) collapse();
+      if (expanded && !running && !minimized && !wantsMinimized && (capture || !isPinned()) && !host.contains(event.target) && !document.body.classList.contains('ghost')) collapse();
     });
+    window.addEventListener('blur', () => { if (capture) request(false); });
     window.addEventListener('resize', () => { if (!running) preview.resize(); });
   }
   const listeners = T ? Promise.all([
     T.event.listen('shell-request', ({ payload }) => request(payload)),
+    T.event.listen('capture-request', requestCapture),
     win.onMoved(({ payload }) => {
       if (!expanded && !running) localStorage.setItem(POSITION_KEY, JSON.stringify(payload));
     }),
@@ -227,6 +264,8 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
       if (desired || shapeChanged()) void drain();
     },
     collapse,
+    closeCapture,
+    captureActive: () => capture || desiredCapture,
     minimize,
     updateTimer(state) {
       timer = state;

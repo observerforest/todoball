@@ -1,6 +1,12 @@
 fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         cc::Build::new()
+            .file("src/capture/native.m")
+            .flag("-fobjc-arc")
+            .compile("todoball_capture");
+        println!("cargo:rustc-link-lib=framework=AppKit");
+        println!("cargo:rerun-if-changed=src/capture/native.h");
+        cc::Build::new()
             .files(["src/apple_reminders/native.m", "src/apple_reminders/policy.m"])
             .flag("-fobjc-arc")
             .flag("-fblocks")

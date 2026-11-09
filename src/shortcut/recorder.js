@@ -3,31 +3,38 @@ import { DEFAULT_SHORTCUT, formatShortcut, shortcutFromEvent } from './model.js'
 
 /**
  * Render a keyboard shortcut recorder with cancel, restore-default and registration feedback.
- * @param {{root: HTMLElement, shortcuts: object, preview: boolean}} options Recorder host, shortcut service and preview indicator.
+ * @param {{root: HTMLElement, shortcuts: object, preview: boolean, kind?: 'toggle'|'capture'}} options Recorder host, shortcut service, preview indicator and action label; each action gets distinct element IDs.
  * @returns {{refresh: () => void}} Translation refresh control.
  */
-export function createShortcutRecorder({ root, shortcuts, preview }) {
+export function createShortcutRecorder({ root, shortcuts, preview, kind = 'toggle' }) {
   const mac = /Mac/.test(navigator.platform);
   let invalid = false;
+  const defaultShortcut = shortcuts.defaultShortcut || DEFAULT_SHORTCUT;
+  const prefix = kind === 'capture' ? 'capture-shortcut' : 'shortcut';
   root.innerHTML = `
-    <p id="shortcut-label" class="setting-title" data-i18n="shortcutSetting"></p>
-    <p class="setting-help" data-i18n="shortcutHelp"></p>
+    <p class="setting-title shortcut-label"></p>
+    <p class="setting-help shortcut-description"></p>
     <div class="shortcut-controls">
-      <button id="shortcut-record" type="button" aria-labelledby="shortcut-label" aria-describedby="shortcut-message"></button>
-      <button id="shortcut-reset" type="button" data-i18n="shortcutReset"></button>
+      <button class="shortcut-record" type="button"></button>
+      <button class="shortcut-reset" type="button" data-i18n="shortcutReset"></button>
     </div>
-    <p id="shortcut-message" class="setting-help shortcut-message" role="status"></p>
+    <p class="setting-help shortcut-message" role="status"></p>
   `;
-  const button = root.querySelector('#shortcut-record');
-  const reset = root.querySelector('#shortcut-reset');
-  const message = root.querySelector('#shortcut-message');
+  const button = root.querySelector('.shortcut-record');
+  const reset = root.querySelector('.shortcut-reset');
+  const message = root.querySelector('.shortcut-message');
+  const label = root.querySelector('.shortcut-label');
+  label.id = `${prefix}-label`; button.id = `${prefix}-record`; reset.id = `${prefix}-reset`; message.id = `${prefix}-message`;
+  label.dataset.i18n = kind === 'capture' ? 'captureShortcutSetting' : 'shortcutSetting';
+  root.querySelector('.shortcut-description').dataset.i18n = kind === 'capture' ? 'captureShortcutHelp' : 'shortcutHelp';
+  button.setAttribute('aria-labelledby', label.id); button.setAttribute('aria-describedby', message.id);
   function refresh() {
     translatePage(root);
     const state = shortcuts.getState();
     button.textContent = state.pending ? t('shortcutApplying') : state.recording ? t('shortcutListening') : formatShortcut(state.shortcut, mac);
     button.setAttribute('aria-pressed', String(state.recording));
     button.disabled = state.pending;
-    reset.disabled = state.pending || state.recording || state.shortcut === DEFAULT_SHORTCUT;
+    reset.disabled = state.pending || state.recording || state.shortcut === defaultShortcut;
     const key = invalid ? 'shortcutInvalid' : state.error || (state.recording ? 'shortcutCaptureHelp' : preview ? 'shortcutPreview' : 'shortcutReady');
     message.textContent = t(key);
     message.classList.toggle('error', invalid || !!state.error);
@@ -45,7 +52,7 @@ export function createShortcutRecorder({ root, shortcuts, preview }) {
     await shortcuts.record(!shortcuts.getState().recording);
     refresh();
   });
-  reset.addEventListener('click', () => { invalid = false; void shortcuts.change(DEFAULT_SHORTCUT); });
+  reset.addEventListener('click', () => { invalid = false; void shortcuts.change(defaultShortcut); });
   document.addEventListener('keydown', event => {
     const state = shortcuts.getState();
     if (!state.recording) return;

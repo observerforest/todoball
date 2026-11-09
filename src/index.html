@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="todo/reminder-picker.css" />
     <link rel="stylesheet" href="shell/style.css" />
     <link rel="stylesheet" href="shell/bubble.css" />
+    <link rel="stylesheet" href="capture/style.css" />
     <link rel="stylesheet" href="timer/style.css" />
     <link rel="stylesheet" href="settings/style.css" />
     <link rel="stylesheet" href="notifications/style.css" />
@@ -27,6 +28,7 @@
   <body>
     <div id="shell" class="shell" data-mode="collapsed">
       <button id="bubble" class="bubble" aria-label="展开待办" aria-expanded="false" title="展开待办；拖动可移动">✓</button>
+      <section id="quick-capture" class="quick-capture" role="dialog" aria-modal="true" inert></section>
       <div class="card" id="card" inert>
       <div id="workspace-base" class="workspace-base">
       <header class="workspace-header" data-tauri-drag-region>

@@ -56,10 +56,10 @@ export function createPreview(host, { onRestore = () => {} } = {}) {
       position = clampPosition(position, viewport(), size);
       place(size.width, size.height);
     },
-    async prepare(open, geometry = collapsed) {
+    async prepare(open, geometry = collapsed, capture = false) {
       collapsed = geometry;
       if (open) {
-        const box = panelGeometry(position, viewport(), collapsed);
+        const box = panelGeometry(position, viewport(), collapsed, capture);
         planned = box;
         return box;
       }
@@ -87,6 +87,7 @@ export function createPreview(host, { onRestore = () => {} } = {}) {
       }
       expanded = open;
     },
+    async finishCapture() { /* A browser preview cannot focus another desktop application. */ },
     async fitGhost(height) {
       if (!expanded) return null;
       if (height !== null && !normal) normal = { left: position.x, top: position.y, width: frame.clientWidth, height: frame.clientHeight, offset: { ...offset } };

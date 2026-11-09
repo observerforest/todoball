@@ -5,6 +5,7 @@ mod protocol;
 mod protocol_lock;
 mod language;
 mod shortcut;
+mod capture;
 mod apple_reminders;
 mod phone_shortcut;
 mod phone_captures;
@@ -27,6 +28,7 @@ pub fn run() {
         .manage(reminders::Reminders::default())
         .manage(apple_reminders::AppleRemindersState::default())
         .manage(shortcut::ShortcutStateData::default())
+        .manage(capture::CaptureState::default())
         // Detect a second launch before notifications, shortcuts or app setup run.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             shell::reveal(app);
@@ -41,6 +43,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             shortcut::set_shortcut,
             shortcut::set_shortcut_recording,
+            capture::finish_capture,
             language::set_language,
             shell::set_pinned,
             shell::set_always_on_top,

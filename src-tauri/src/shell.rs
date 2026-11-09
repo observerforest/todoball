@@ -12,10 +12,12 @@ const BALL: f64 = 56.0;
 const CAPSULE_WIDTH: f64 = 280.0;
 const PANEL_WIDTH: f64 = 360.0;
 const PANEL_HEIGHT: f64 = 620.0;
+const CAPTURE_HEIGHT: f64 = 80.0;
 
 #[derive(Default)]
 pub struct ShellState {
     expanded: AtomicBool,
+    capture: AtomicBool,
     transitioning: AtomicBool,
     pinned: AtomicBool,
     ghost: AtomicBool,
@@ -56,6 +58,10 @@ fn collapsed_size(state: &ShellState, geometry: Option<WindowSize>) -> Result<Wi
     Ok(*size)
 }
 
+fn panel_size(capture: bool) -> WindowSize {
+    WindowSize { width: PANEL_WIDTH, height: if capture { CAPTURE_HEIGHT } else { PANEL_HEIGHT } }
+}
+
 fn clamp_axis(position: i32, start: i32, extent: u32, length: f64, scale: f64) -> i32 {
     position.clamp(start, (start + extent as i32 - (length * scale).round() as i32).max(start))
 }
@@ -80,6 +86,7 @@ pub fn shell_ready(app: AppHandle, saved: Option<SavedPosition>, geometry: Optio
     let state = app.state::<ShellState>();
     let collapsed = collapsed_size(&state, geometry)?;
     state.expanded.store(false, SeqCst);
+    state.capture.store(false, SeqCst);
     state.transitioning.store(false, SeqCst);
     state.ghost.store(false, SeqCst);
     *state.normal_bounds.lock().map_err(|e| e.to_string())? = None;
@@ -128,7 +135,7 @@ pub fn shell_ready(app: AppHandle, saved: Option<SavedPosition>, geometry: Optio
 
 /// Plan geometry before resizing so the page can anchor its ball to the host edges.
 #[tauri::command]
-pub fn plan_shell(app: AppHandle, expanded: bool, geometry: Option<WindowSize>) -> Result<Geometry, String> {
+pub fn plan_shell(app: AppHandle, expanded: bool, geometry: Option<WindowSize>, capture: Option<bool>) -> Result<Geometry, String> {
     let w = window(&app)?;
     let state = app.state::<ShellState>();
     let collapsed = collapsed_size(&state, geometry)?;
@@ -141,8 +148,9 @@ pub fn plan_shell(app: AppHandle, expanded: bool, geometry: Option<WindowSize>) 
                 .or(w.primary_monitor().map_err(|e| e.to_string())?)
                 .ok_or("No display available")?;
             let area = monitor.work_area();
-            let width = PANEL_WIDTH.min(area.size.width as f64 / scale);
-            let height = PANEL_HEIGHT.min(area.size.height as f64 / scale);
+            let panel = panel_size(capture.unwrap_or(false));
+            let width = panel.width.min(area.size.width as f64 / scale);
+            let height = panel.height.min(area.size.height as f64 / scale);
             let bx = clamp_axis(p.x, area.position.x, area.size.width, collapsed.width, scale);
             let by = clamp_axis(p.y, area.position.y, area.size.height, collapsed.height, scale);
             let left = clamp_axis(bx, area.position.x, area.size.width, width, scale);
@@ -181,7 +189,7 @@ pub fn prepare_shell(app: AppHandle, expanded: bool) -> Result<(), String> {
 
 /// Shrink only after the surface reaches its ball shape, removing transparent hit area.
 #[tauri::command]
-pub fn finish_shell(app: AppHandle, expanded: bool, geometry: Option<WindowSize>) -> Result<SavedPosition, String> {
+pub fn finish_shell(app: AppHandle, expanded: bool, geometry: Option<WindowSize>, capture: Option<bool>) -> Result<SavedPosition, String> {
     let w = window(&app)?;
     let state = app.state::<ShellState>();
     let collapsed = collapsed_size(&state, geometry)?;
@@ -205,6 +213,7 @@ pub fn finish_shell(app: AppHandle, expanded: bool, geometry: Option<WindowSize>
             w.set_focus().map_err(|e| e.to_string())?;
         }
         state.expanded.store(expanded, SeqCst);
+        state.capture.store(expanded && capture.unwrap_or(false), SeqCst);
         let p = w.outer_position().map_err(|e| e.to_string())?;
         Ok(SavedPosition { x: p.x, y: p.y })
     })();
@@ -294,6 +303,8 @@ pub fn reveal(app: &AppHandle) {
     request(app, true);
 }
 
+fn toggle_target(expanded: bool, capture: bool) -> bool { capture || !expanded }
+
 /// Tray and keyboard use the same morph request as clicking the ball.
 pub fn toggle(app: &AppHandle) {
     if crate::minimize::is_minimized(app) { request(app, true); return; }
@@ -306,14 +317,19 @@ pub fn toggle(app: &AppHandle) {
     if state.transitioning.load(SeqCst) { return; }
     let recently_collapsed = state.last_auto_hide.lock().ok().and_then(|t| *t)
         .map(|t| t.elapsed() < Duration::from_millis(250)).unwrap_or(false);
-    if !recently_collapsed { request(app, !state.expanded.load(SeqCst)); }
+    if !recently_collapsed { request(app, toggle_target(state.expanded.load(SeqCst), state.capture.load(SeqCst))); }
 }
 
 pub fn blur(app: &AppHandle) {
     if crate::minimize::is_minimized(app) { return; }
     let state = app.state::<ShellState>();
+    let capture = state.capture.load(SeqCst);
+    // A native input-method panel can take window focus while TodoBall remains
+    // the foreground app. Keep capture open in that case; never change OS focus.
+    if capture && crate::capture::owns_focus() { return; }
     if state.expanded.load(SeqCst) && !state.transitioning.load(SeqCst)
-        && !state.pinned.load(SeqCst) && !state.ghost.load(SeqCst) {
+        && (capture || !state.pinned.load(SeqCst)) && !state.ghost.load(SeqCst) {
+        if capture { crate::capture::abandon(app); }
         if let Ok(mut t) = state.last_auto_hide.lock() { *t = Some(Instant::now()); }
         request(app, false);
     }
@@ -337,7 +353,23 @@ pub fn toggle_visible(app: &AppHandle) {
 
 #[cfg(test)]
 mod geometry_tests {
-    use super::{clamp_axis, collapsed_size, ShellState, WindowSize};
+    use super::{clamp_axis, collapsed_size, panel_size, toggle_target, ShellState, WindowSize};
+
+    #[test]
+    fn toggle_opens_the_full_card_from_capture_instead_of_collapsing_it() {
+        assert!(toggle_target(false, false), "a ball opens the full card");
+        assert!(!toggle_target(true, false), "the full card still collapses");
+        assert!(toggle_target(true, true), "quick capture switches to the full card");
+    }
+
+    #[test]
+    fn capture_geometry_does_not_replace_regular_panel_or_collapsed_geometry() {
+        let capture = panel_size(true);
+        let panel = panel_size(false);
+        assert_eq!((capture.width, capture.height), (360.0, 80.0));
+        assert_eq!((panel.width, panel.height), (360.0, 620.0));
+        assert_eq!(collapsed_size(&ShellState::default(), None).unwrap().height, 56.0);
+    }
 
     #[test]
     fn capsule_clamps_to_the_work_area_at_each_display_scale() {

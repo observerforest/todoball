@@ -7,6 +7,7 @@ import { navigationDate } from './navigation/date-label.js';
 import { createFocusNavigation } from './navigation/focus.js';
 import { createTimers } from "./timer/controller.js";
 import { createShell } from "./shell/controller.js";
+import { createQuickCapture } from './capture/controller.js';
 import { createWindowLayer } from './shell/window-layer.js';
 import { createTheme } from './theme/controller.js';
 import { createSchedule } from './schedule/controller.js';
@@ -116,7 +117,7 @@ async function importInbox() {
 // ---- Elements ----
 const $ = (id) => document.getElementById(id);
 const list = $("list"), input = $("input"), pinBtn = $("pin"), ghostBtn = $("ghost");
-const shortcuts = createShortcuts({ invoke, listen });
+const shortcuts = createShortcuts({ invoke, listen, capture: { storageKey: 'todoball.capture.shortcut.v1', defaultShortcut: 'Alt+Shift+KeyN' } });
 const phoneSync = createPhoneSync({ invoke, preview: !T });
 const windowLayer = createWindowLayer({
   invoke, preview: !T,
@@ -124,7 +125,9 @@ const windowLayer = createWindowLayer({
   save(enabled) { settings.alwaysOnTop = enabled; saveSettings(); },
 });
 let expandingTimerMode = null;
-const shell = createShell({ isPinned: () => settings.pinned, isHoverEnabled: () => settings.hoverExpand === true, matchesShortcut: event => shortcuts.matches(event), onTimerOpen: kind => { expandingTimerMode = kind; }, onExpanded: () => {
+const shell = createShell({ isPinned: () => settings.pinned, isHoverEnabled: () => settings.hoverExpand === true, matchesShortcut: event => shortcuts.matches(event),
+  matchesCaptureShortcut: event => shortcuts.capture.matches(event), onCapture: () => quickCapture.focus(), capturePending: () => quickCapture.pending(),
+  onTimerOpen: kind => { expandingTimerMode = kind; }, onExpanded: () => {
   if (expandingTimerMode) { const kind = expandingTimerMode; expandingTimerMode = null; openTimer(kind); }
   else workspace.focus();
 } });
@@ -144,7 +147,7 @@ const timers = createTimers({
 const focusNavigation = createFocusNavigation({ timers, control: $('timer-toggle'), showPage: () => workspace.show('timer', false) });
 const preferences = createSettings({
   root: $("settings-page"),
-  shortcuts, preview: !T, phoneSync, invoke, windowLayer, theme,
+  shortcuts, captureShortcuts: shortcuts.capture, preview: !T, phoneSync, invoke, windowLayer, theme,
   isHoverEnabled: () => settings.hoverExpand === true,
   onHoverChange(enabled) { settings.hoverExpand = enabled; saveSettings(); },
   getOpacity: () => settings.ghostOpacity,
@@ -204,6 +207,8 @@ const taskLifecycle = createTaskLifecycle({
     void importInbox(); void captures.request(); void phoneSync.sync();
   },
 });
+const quickCapture = createQuickCapture({ root: $('quick-capture'), save: item => repository.add(item), ready: () => dataLoaded,
+  close: () => shell.closeCapture() });
 function refreshStorageStatus() {
   renderStorageStatus({ root: $('storage-status'), pages: [$('todo-page'), $('schedule-page')], input,
     ready: dataLoaded, pending: repository.hasPending(), translate: t });
@@ -418,7 +423,7 @@ document.addEventListener("keydown", (e) => {
   else if (!settings.pinned) shell.collapse();
 });
 
-window.addEventListener("focus", () => { renderDate(); render(false); workspace.focus(); });
+window.addEventListener("focus", () => { renderDate(); render(false); if (shell.captureActive()) quickCapture.focus(); else workspace.focus(); });
 setInterval(() => render(false), 60e3); // refresh "due" highlighting
 // A single coalesced request checks for delayed iCloud records while the app is open.
 setInterval(() => {
@@ -447,7 +452,7 @@ function refreshShortcutHints() {
   ghostBtn.title = label;
   ghostBtn.setAttribute('aria-label', label);
   $("ghost-hint").textContent = t(state.shortcut ? 'ghostHint' : 'ghostHintNoShortcut', { shortcut });
-  document.body.dataset.shortcutRecording = String(state.recording || state.pending);
+  document.body.dataset.shortcutRecording = String(state.anyRecording || state.pending);
 }
 shortcuts.subscribe(refreshShortcutHints);
 onLanguageChange(applyLanguage);
