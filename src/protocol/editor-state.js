@@ -2,7 +2,7 @@ import { MAX_NOTES_LENGTH, parseProtocol } from './model.js';
 
 /**
  * Preserve local drafts while shared conventions load, save or change elsewhere.
- * @param {{read: () => Promise<object>, save: (notes: string, revision: string|null) => Promise<object>}} repository Shared storage access.
+ * @param {{read: () => Promise<object>, save: (notes: string, revision: string|null, autoCollect: boolean) => Promise<object>}} repository Shared storage access.
  * @returns {object} Observable editor state with load, edit, save and conflict resolution actions.
  */
 export function createProtocolEditor(repository) {
@@ -12,6 +12,21 @@ export function createProtocolEditor(repository) {
   const snapshot = () => ({ base: { ...base }, draft, latest: latest && { ...latest }, loaded, loading, saving,
     dirty: draft !== base.notes, message, valid: draft.length <= MAX_NOTES_LENGTH });
   const emit = () => listeners.forEach(listener => listener(snapshot()));
+  async function persist(notes, autoCollect, preserveDraft = false) {
+    generation++; saving = true; message = 'protocolSaving'; emit();
+    try {
+      base = await repository.save(notes, base.revision, autoCollect);
+      if (!preserveDraft) draft = base.notes;
+      message = draft !== base.notes ? 'protocolDirty' : preserveDraft ? 'protocolAutoCollectSaved' : 'protocolSaved';
+      return true;
+    } catch (error) {
+      message = String(error).includes('protocol_conflict') ? 'protocolConflict' : 'protocolSaveFailed';
+      if (message === 'protocolConflict') {
+        try { latest = await repository.read(); } catch { message = 'protocolLoadFailed'; }
+      }
+      return false;
+    } finally { saving = false; emit(); }
+  }
   async function load() {
     if (saving) return false;
     const token = ++generation;
@@ -36,17 +51,12 @@ export function createProtocolEditor(repository) {
     async save() {
       if (!loaded || loading || saving || latest || draft === base.notes) return false;
       if (draft.length > MAX_NOTES_LENGTH) { message = 'protocolLimit'; emit(); return false; }
-      generation++; saving = true; message = 'protocolSaving'; emit();
-      try {
-        base = await repository.save(draft, base.revision);
-        draft = base.notes; message = 'protocolSaved'; return true;
-      } catch (error) {
-        message = String(error).includes('protocol_conflict') ? 'protocolConflict' : 'protocolSaveFailed';
-        if (message === 'protocolConflict') {
-          try { latest = await repository.read(); } catch { message = 'protocolLoadFailed'; }
-        }
-        return false;
-      } finally { saving = false; emit(); }
+      return persist(draft, base.autoCollect ?? false);
+    },
+    async setAutoCollect(enabled) {
+      if (!loaded || loading || saving || latest || typeof enabled !== 'boolean' || enabled === (base.autoCollect ?? false)) return false;
+      if (base.notes.length > MAX_NOTES_LENGTH) { message = 'protocolLimit'; emit(); return false; }
+      return persist(base.notes, enabled, true);
     },
     resolve(keepDraft) {
       if (!latest || saving) return;

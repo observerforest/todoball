@@ -19,30 +19,30 @@ UUID_PATTERN = r"^(.{8})(.{4}).(.{3}).(.{3})(.{12}).*$"
 UUID_REPLACEMENT = "$1-$2-4$3-a$4-$5"
 LABELS = {
     "zh": {
-        "name": "浮签记一条",
-        "intro": "记入 Float Todo，可选择同时建立 iPhone 提醒。先在 Mac 开启手机提醒联动，再在导入时选择同一份 iCloud 提醒事项清单。时间在下一步单独选择；不要在内容里写 @明天 等提醒指令。",
+        "name": "记入待办球",
+        "intro": "记入 TodoBall，可选择同时建立 iPhone 提醒。导入时选择一份 iCloud 提醒事项清单；如已在 Mac 开启联动，请选同一份。时间在下一步单独选择；不要在内容里写 @明天 等提醒指令。",
         "prompt": "记什么？可用 #work 等标签；提醒时间下一步选。",
         "menu": "需要到点提醒吗？",
         "plain": "仅记录",
         "remind": "设置提醒",
         "when": "什么时候提醒？",
         "empty": "请输入事项内容，再重新运行。",
-        "setup": "选择 iCloud 中与桌面设置相同的提醒事项清单（通常名为 Float Todo）。请勿选“在我的 iPhone 上”的本机清单。",
-        "saved": "已记入 iCloud，桌面打开并同步后会导入 Float Todo。",
-        "reminderSaved": "已建立手机提醒，并记入 iCloud。桌面打开并同步后会导入 Float Todo。",
+        "setup": "选择一份 iCloud 提醒事项清单；如已在 Mac 开启联动，请选同一份。请勿选“在我的 iPhone 上”的本机清单。",
+        "saved": "已记入 iCloud，桌面打开并同步后会导入 TodoBall。",
+        "reminderSaved": "已建立手机提醒，并记入 iCloud。桌面打开并同步后会导入 TodoBall。",
     },
     "en": {
-        "name": "Float Todo Capture",
-        "intro": "Capture into Float Todo with an optional iPhone reminder. Enable phone reminder sync on your Mac first, then choose the same iCloud Reminders list during import. Select the reminder time separately; @tomorrow-style text is not parsed here.",
+        "name": "TodoBall Capture",
+        "intro": "Capture into TodoBall with an optional iPhone reminder. Choose an iCloud Reminders list during import; if Mac sync is already enabled, use the same list. Select the reminder time separately; @tomorrow-style text is not parsed here.",
         "prompt": "What to remember? Optional #work tag; choose reminder time next.",
         "menu": "Add a timed reminder?",
         "plain": "Just capture",
         "remind": "Add reminder",
         "when": "When should your iPhone remind you?",
         "empty": "Enter a task, then run the shortcut again.",
-        "setup": "Choose the same iCloud Reminders list selected on your Mac (usually Float Todo). Do not choose a local On My iPhone list.",
-        "saved": "Saved to iCloud. Float Todo imports it when the desktop app is open and iCloud has synced.",
-        "reminderSaved": "Phone reminder created and capture saved to iCloud. Float Todo imports it after the desktop app opens and iCloud syncs.",
+        "setup": "Choose an iCloud Reminders list. If Mac sync is already enabled, use that same list. Do not choose a local On My iPhone list.",
+        "saved": "Saved to iCloud. TodoBall imports it when the desktop app is open and iCloud has synced.",
+        "reminderSaved": "Phone reminder created and capture saved to iCloud. TodoBall imports it after the desktop app opens and iCloud syncs.",
     },
 }
 
@@ -107,7 +107,7 @@ def build_workflow(language: str) -> dict:
     def payload(with_reminder: bool) -> None:
         suffix = "reminder" if with_reminder else "plain"
         values = {
-            "kind": "float-todo.capture",
+            "kind": "todoball.capture",
             "version": 1,
             "id": output("Task ID"),
             "text": output("Task text"),
@@ -137,7 +137,7 @@ def build_workflow(language: str) -> dict:
         # Each capture has its own immutable file. A desktop acknowledgement
         # cannot overwrite a simultaneous capture from this or another phone.
         add("documentpicker.save", f"Save {suffix}", WFInput=attachment(output(f"JSON line {suffix}")),
-            WFFileDestinationPath=token("FloatTodo/captures/", output("Task ID"), ".json"),
+            WFFileDestinationPath=token("TodoBall/captures/", output("Task ID"), ".json"),
             WFAskWhereToSave=False, WFSaveFileOverwrite=False)
         add("showresult", f"Saved {suffix}", Text=labels["reminderSaved" if with_reminder else "saved"])
 
@@ -160,10 +160,10 @@ def build_workflow(language: str) -> dict:
     add("text.replace", "Task ID", WFInput=token(output("ID hash")),
         WFReplaceTextFind=UUID_PATTERN, WFReplaceTextReplace=UUID_REPLACEMENT,
         WFReplaceTextRegularExpression=True, WFReplaceTextCaseSensitive=True)
-    add("gettext", "Reminder link", WFTextActionText=token("floattodo://task/", output("Task ID")))
+    add("gettext", "Reminder link", WFTextActionText=token("todoball://task/", output("Task ID")))
     # This also checks folder access before creating a system reminder. Both
     # folder parameters intentionally use Apple's default Shortcuts folder.
-    add("file.createfolder", "Root folder", WFFilePath="FloatTodo")
+    add("file.createfolder", "Root folder", WFFilePath="TodoBall")
     add("file.createfolder", "Capture folder", WFFilePath="captures",
         WFFolder=attachment(output("Root folder")))
     menu = action_id("Reminder choice")
@@ -218,7 +218,7 @@ def main() -> None:
     args = parser.parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
     for language in LABELS:
-        path = args.output_dir / f"FloatTodo-Capture-{language}.wflow"
+        path = args.output_dir / f"TodoBall-Capture-{language}.wflow"
         path.write_bytes(plistlib.dumps(build_workflow(language), sort_keys=False))
         print(path)
 

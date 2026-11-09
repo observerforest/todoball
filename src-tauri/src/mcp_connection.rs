@@ -25,10 +25,10 @@ struct BinaryLayout {
 
 fn binary_layout(os: &str, arch: &str) -> Option<BinaryLayout> {
     let (directory, executable, unix_executable) = match (os, arch) {
-        ("macos", "aarch64") => ("darwin-arm64", "float-todo-mcp", true),
-        ("macos", "x86_64") => ("darwin-x64", "float-todo-mcp", true),
-        ("windows", "x86_64") => ("win-x64", "float-todo-mcp.exe", false),
-        ("windows", "aarch64") => ("win-arm64", "float-todo-mcp.exe", false),
+        ("macos", "aarch64") => ("darwin-arm64", "todoball-mcp", true),
+        ("macos", "x86_64") => ("darwin-x64", "todoball-mcp", true),
+        ("windows", "x86_64") => ("win-x64", "todoball-mcp.exe", false),
+        ("windows", "aarch64") => ("win-arm64", "todoball-mcp.exe", false),
         _ => return None,
     };
     Some(BinaryLayout { directory, executable, unix_executable })
@@ -163,7 +163,7 @@ mod tests {
             assert_eq!(info.reason, None);
             let json = serde_json::to_value(info).unwrap();
             assert_eq!(json["dataDirectory"], data);
-            assert!(json["executablePath"].as_str().unwrap().ends_with("float-todo-mcp"));
+            assert!(json["executablePath"].as_str().unwrap().ends_with("todoball-mcp"));
             assert!(json.get("executable_path").is_none());
         }
     }
@@ -175,7 +175,7 @@ mod tests {
             fixture.binary("windows", arch);
             let info = inspect_bundle(&fixture.0, "data".into(), "windows", arch);
             assert!(info.available);
-            assert!(info.executable_path.unwrap().ends_with("float-todo-mcp.exe"));
+            assert!(info.executable_path.unwrap().ends_with("todoball-mcp.exe"));
         }
     }
 

@@ -188,7 +188,7 @@ export function groupByTag(items) {
   return [...groups.entries()].sort(([a], [b]) => (a === NO_TAG) - (b === NO_TAG));
 }
 
-/** Plain-text list for the phone (待办.txt), read by the “浮签看看” Shortcut. */
+/** Plain-text list for the phone (待办.txt), read by the phone view. */
 export function viewText(data, now = Date.now()) {
   const items = visible(data);
   const lines = [];
@@ -206,7 +206,7 @@ export function viewText(data, now = Date.now()) {
     }
   };
   const d = new Date(now);
-  lines.push(`浮签 · 更新于 ${d.getMonth() + 1}月${d.getDate()}日 ${pad(d.getHours())}:${pad(d.getMinutes())}`, "");
+  lines.push(`TodoBall · 更新于 ${d.getMonth() + 1}月${d.getDate()}日 ${pad(d.getHours())}:${pad(d.getMinutes())}`, "");
   section("todo", "");
   section("pending", "搁置");
   if (!items.some((it) => isActive(it))) lines.push("没有待办了");

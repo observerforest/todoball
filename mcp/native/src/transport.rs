@@ -7,8 +7,8 @@ struct Server { store: crate::store::Store, home: PathBuf }
 impl ServerHandler for Server {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
-            .with_server_info(Implementation::new("float-todo", env!("CARGO_PKG_VERSION")))
-            .with_instructions("Start by calling read_protocol for the Float Todo app instructions and the user’s current personal conventions. Use write_protocol only when the user asks to update those conventions, passing the revision from a fresh read. Then use list_todos for the current tasks and local time.")
+            .with_server_info(Implementation::new("todoball", env!("CARGO_PKG_VERSION")))
+            .with_instructions("Start by calling read_protocol for the TodoBall app instructions and the user’s current personal conventions. Use write_protocol only when the user asks to update those conventions, passing the revision from a fresh read. Then use list_todos for the current tasks and local time.")
     }
 
     async fn list_tools(&self, _: Option<PaginatedRequestParams>, _: RequestContext<RoleServer>) -> Result<ListToolsResult, ErrorData> {

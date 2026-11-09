@@ -16,7 +16,7 @@ if (option !== '--cache-dir' || !cacheRoot || !path.isAbsolute(cacheRoot) || ext
   throw new Error('Usage: node scripts/windows/prepare-bundler.mjs --cache-dir <absolute Tauri cache directory>');
 }
 
-const temporary = await mkdtemp(path.join(tmpdir(), 'float-todo-bundler-'));
+const temporary = await mkdtemp(path.join(tmpdir(), 'todoball-bundler-'));
 const run = promisify(execFile);
 try {
   const archive = path.join(temporary, manifest.archive.name);
@@ -41,7 +41,7 @@ try {
     throw new Error('NSIS executable does not match the locked Tauri bundler');
   }
   await mkdir(cacheRoot, { recursive: true });
-  const staging = await mkdtemp(path.join(cacheRoot, '.float-todo-nsis-'));
+  const staging = await mkdtemp(path.join(cacheRoot, '.todoball-nsis-'));
   try {
     await cp(prepared, staging, { recursive: true });
     const destination = path.join(cacheRoot, 'NSIS');

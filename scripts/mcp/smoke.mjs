@@ -41,7 +41,7 @@ const key = target.key;
 const binary = manifest.binaries[key];
 assert.ok(binary, `Missing ${key} native executable`);
 // Ship only the native executable, without Node, source files or project dependencies.
-const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'Float Todo native MCP '));
+const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'TodoBall native MCP '));
 const executable = path.join(temporary, target.executable);
 const data = path.join(temporary, 'Desktop Data');
 const fixtureHome = path.join(temporary, 'Test Home');
@@ -55,12 +55,12 @@ try {
     !['PATH', 'NODE_PATH', 'NODE_OPTIONS', 'HOME', 'USERPROFILE'].includes(name.toUpperCase())));
   client = createStdioClient(executable, [], {
     cwd: temporary, env: { ...isolatedEnv, PATH: '', NODE_PATH: '', NODE_OPTIONS: '',
-      HOME: fixtureHome, USERPROFILE: fixtureHome, FLOAT_TODO_DIR: data },
+      HOME: fixtureHome, USERPROFILE: fixtureHome, TODOBALL_DIR: data },
   });
   const initialized = await client.request('initialize', {
     protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'bundled-mcp-smoke', version: '1' },
   });
-  assert.equal(initialized.serverInfo.name, 'float-todo');
+  assert.equal(initialized.serverInfo.name, 'todoball');
   client.notify('notifications/initialized');
   const tools = (await client.request('tools/list')).tools;
   assert.deepEqual(tools.map(tool => tool.name).sort(), ['add_todo', 'delete_todo', 'list_todos', 'read_protocol', 'update_todo', 'write_protocol']);

@@ -1,7 +1,7 @@
 {
-  "name": "float-todo-mcp",
+  "name": "todoball-mcp",
   "private": true,
-  "version": "0.4.1",
+  "version": "0.5.0",
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.mjs"

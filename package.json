@@ -1,7 +1,7 @@
 {
-  "name": "float-todo",
+  "name": "todoball",
   "private": true,
-  "version": "0.4.1",
+  "version": "0.5.0",
   "type": "module",
   "scripts": {
     "dev": "tauri dev",
@@ -14,6 +14,8 @@
     "test:mcp-native": "node scripts/mcp/verify.mjs"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2"
+    "@tauri-apps/cli": "^2",
+    "acorn": "^8.19.0",
+    "parse5": "^8.1.1"
   }
 }

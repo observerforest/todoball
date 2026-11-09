@@ -1,6 +1,6 @@
 <div align="center">
-  <img src="src-tauri/icons/128x128.png" width="72" height="72" alt="Float Todo 图标" />
-  <h1>Float Todo</h1>
+  <img src="src-tauri/icons/128x128.png" width="72" height="72" alt="TodoBall 图标" />
+  <h1>TodoBall</h1>
   <p><strong>把待办放在眼前，把一天安排清楚。</strong></p>
   <p>桌面悬浮清单 · 日程时间轴 · 专注计时 · Agent 协作</p>
   <p>macOS / Windows · 中文 / English · 无需注册</p>
@@ -9,7 +9,7 @@
 
 ---
 
-Float Todo 是桌面上的一张待办卡片。需要时展开，暂时不用时收成一颗球；记下事项、安排时间、开始计时，都在同一个地方完成。
+TodoBall 是桌面上的一张待办卡片。需要时展开，暂时不用时收成一颗球；记下事项、安排时间、开始计时，都在同一个地方完成。
 
 ## 从记下一件事，到安排一天
 
@@ -19,29 +19,35 @@ Float Todo 是桌面上的一张待办卡片。需要时展开，暂时不用时
 | **日程** | 把待办排进每日时间轴，用颜色和色块长度看清时间分布；重叠事项并排显示。 |
 | **计时** | 独立计时或关联待办，正计时与倒计时可同时运行；收起后在球上查看时间和进度。 |
 | **桌面常驻** | 球与卡片平滑切换，也能固定为半透明面板；语言、快捷键和悬停展开都可调整。 |
-| **iPhone 记录与提醒** | 用现成快捷指令记一条，通过 Mac 连接苹果提醒事项，让手机到点提醒。 |
+| **iPhone 记录与提醒** | 用现成快捷指令记一条并设置手机提醒；可在 Mac 开启联动，让桌面提醒也同步到手机。 |
 | **Agent 协作** | 连接支持本地 MCP 的 AI 客户端，读写待办和提醒，并沿用保存在应用里的个人协作约定。 |
 
 ## 下载与安装
 
-**当前版本：0.4.1。** 安装包由 GitHub Actions 构建，包含可独立运行的原生 MCP 程序。
+**当前版本：0.5.0。** 安装包由 GitHub Actions 构建，包含可独立运行的原生 MCP 程序。
 
-**[前往下载页面 →](https://github.com/observerforest/float-todo/actions/workflows/build.yml)**
+TodoBall 是 Float Todo 的新名称。下列名称用于改名后的构建；旧构建的下载项仍以 `float-todo-` 开头。
+
+**[前往下载页面 →](https://github.com/observerforest/todoball/actions/workflows/build.yml)**
 
 打开最新一次成功的构建，在页面底部 **Artifacts** 选择对应平台，下载并解压：
 
 | 平台 | 下载项 | 安装 |
 | --- | --- | --- |
-| macOS · Apple 芯片 / Intel | `float-todo-macos-latest` | 打开 `.dmg`，将 Float Todo 拖入“应用程序” |
-| Windows · x64 | `float-todo-windows-latest` | 运行 `.exe` 安装程序 |
+| macOS · Apple 芯片 / Intel | `TodoBall-macos-latest` | 打开 `.dmg`，将 TodoBall 拖入“应用程序” |
+| Windows · x64 | `TodoBall-windows-latest` | 运行 `.exe` 安装程序 |
 
 下载需要登录 GitHub 并拥有仓库访问权限。目前没有公开下载站或自动更新。安装包尚未配置应用签名和 macOS 公证，首次打开可能出现系统安全提示，请确认文件来自上述构建页面。
 
-更新前退出旧版 App，已有数据会继续使用。多台电脑或 MCP 共用数据时，请一起更新，避免旧版写入时丢失新字段。**从 0.4.0 升级且已经连接过 MCP 时，请到“协议”页重新复制接入说明，更新客户端中的连接；旧的 Node 启动路径已不再使用。**
+**Artifacts 有保留期限，到期后会自动删除。** 具体期限由仓库设置决定；旧构建无法下载时，请查看较新的成功构建。若没有可用安装包，请联系维护者安排重新构建，已安装的应用不受下载过期影响。参见 [GitHub 下载说明](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)。
+
+**这次改名使用全新的 TodoBall 数据目录与设置。** 安装前退出旧版；原来的数据不会自动导入或删除。请重新添加新版「记入待办球」快捷指令，并从“协议”页复制接入说明、配置 `todoball` 服务，停用旧 MCP 连接。
+
+Mac 更新后若提醒或通知失效，请按[权限恢复步骤](docs/iphone.md#更新后提醒不工作)重新检查授权。
 
 ## 三步开始
 
-1. **展开卡片。** 点击悬浮球，或将鼠标停在球上。默认恢复快捷键为 Mac 的 **Option＋Shift＋T**、Windows 的 **Alt＋Shift＋T**。
+1. **展开卡片。** 点击悬浮球。悬停自动展开和始终置顶默认关闭，可在设置中开启。默认恢复快捷键为 Mac 的 **Option＋Shift＋T**、Windows 的 **Alt＋Shift＋T**。
 2. **记下一件事。** 输入 `#work 写周报` 并按 Enter；加上 `@明天9:00` 可以同时设置提醒。
 3. **安排或开始。** 悬停事项后，点击日历安排日程、铃铛设置提醒，或到“计时”页开始专注。完成后打勾即可。
 
@@ -49,7 +55,7 @@ Float Todo 是桌面上的一张待办卡片。需要时展开，暂时不用时
 
 ## 手机上记，回到桌面接着做
 
-iPhone 使用现成的「浮签记一条」快捷指令，无需自己搭建操作。Mac 会准备好安装文件，你只需在手机添加快捷指令，并选择同一份 iCloud 提醒清单。
+iPhone 使用现成的「记入待办球」快捷指令，无需自己搭建操作。Mac 会准备好安装文件，你只需在手机添加快捷指令，并选择一份 iCloud 提醒清单。手机设置的提醒可直接触发；若 Mac 已开启联动，请选择同一份清单。
 
 启用联动后，Mac 上新增、改时间、清除或完成提醒，会传给苹果提醒事项。**已同步到手机的提醒，电脑关机后仍可触发。**
 
@@ -75,7 +81,7 @@ MCP 可读写待办、提醒与个人约定，目前不提供日程编辑。它�
 
 ## 数据由你保管
 
-无需 Float Todo 账号。待办、日程和个人约定保存在本机文件中；检测到支持的 iCloud 云盘目录时，可通过同一 Apple 账户同步。未检测到时显示“仅本机”，悬停日期可查看实际数据位置。
+无需 TodoBall 账号。待办、日程和个人约定保存在本机文件中；检测到支持的 iCloud 云盘目录时，可通过同一 Apple 账户同步。未检测到时显示“仅本机”，悬停日期可查看实际数据位置。
 
 Windows 需安装并开启 iCloud 云盘，且应用能识别其目录。计时和界面偏好仅保存在当前设备；多台设备同时修改同一事项可能发生覆盖。备份或迁移前先退出应用，再复制数据目录。
 
@@ -87,7 +93,7 @@ Windows 需安装并开启 iCloud 云盘，且应用能识别其目录。计时�
 
 **安排了日程，就会收到提醒吗？**
 
-日程与提醒独立，需要另设提醒。已有日程时，首次设置提醒默认提前 5 分钟；之后修改日程不会自动改变提醒。桌面通知需要 App 运行，iPhone 通知需先完成苹果提醒事项联动。
+日程与提醒独立，需要另设提醒。已有日程时，首次设置提醒默认提前 5 分钟；之后修改日程不会自动改变提醒。桌面通知需要 App 运行；手机快捷指令可直接创建 iPhone 提醒，桌面创建的提醒需开启 Mac 联动才会同步到手机。
 
 **会自动判断冲突、帮我重新排日程吗？**
 
@@ -99,4 +105,4 @@ Windows 需安装并开启 iCloud 云盘，且应用能识别其目录。计时�
 
 ---
 
-[使用指南](docs/usage.md) · [iPhone 记录与提醒](docs/iphone.md) · [Agent 接入](docs/mcp.md) · [开发文档](docs/development.md) · [反馈问题](https://github.com/observerforest/float-todo/issues)
+[使用指南](docs/usage.md) · [iPhone 记录与提醒](docs/iphone.md) · [Agent 接入](docs/mcp.md) · [开发文档](docs/development.md) · [反馈问题](https://github.com/observerforest/todoball/issues)

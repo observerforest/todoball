@@ -30,19 +30,15 @@
 .shell[data-mode="collapsed"].due .bubble { box-shadow: inset 0 0 0 1px #c0583f; }
 .shell[data-busy] { will-change: width, height, top, left, border-radius; }
 header { touch-action: none; }
-body.preview { background: #ededed; }
+body.preview { background: var(--preview-bg); }
 .preview-window { position: fixed; }
 .preview-note {
   position: fixed;
   left: 32px;
   top: 28px;
-  color: #8e857a;
+  color: var(--preview-ink);
   line-height: 1.9;
   font-size: 12px;
   white-space: pre-line;
   pointer-events: none;
-}
-@media (prefers-color-scheme: dark) {
-  body.preview { background: #1c1b1a; }
-  .preview-note { color: #777069; }
 }

@@ -10,7 +10,7 @@ import { parseProtocol } from '../../src/protocol/model.js';
 import { createProtocolStore } from '../protocol-store.mjs';
 import { acquireProtocolLock } from '../protocol-lock.mjs';
 
-const executable = process.env.FLOAT_TODO_MCP_BINARY;
+const executable = process.env.TODOBALL_MCP_BINARY;
 const names = ['add_todo', 'delete_todo', 'list_todos', 'read_protocol', 'update_todo', 'write_protocol'];
 
 /**
@@ -19,7 +19,7 @@ const names = ['add_todo', 'delete_todo', 'list_todos', 'read_protocol', 'update
  * @returns {Promise<object>} Temporary paths, JSON helpers and bounded MCP client.
  */
 async function fixture(t) {
-  assert.ok(executable && path.isAbsolute(executable), 'FLOAT_TODO_MCP_BINARY must be an absolute native executable path');
+  assert.ok(executable && path.isAbsolute(executable), 'TODOBALL_MCP_BINARY must be an absolute native executable path');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'float native contract '));
   const home = path.join(root, 'test home');
   const directory = path.join(root, 'shared task data');
@@ -27,7 +27,7 @@ async function fixture(t) {
   const rpc = createStdioClient(executable, [], {
     cwd: root,
     // Isolate only this owned child. The test runner and user's environment are unchanged.
-    env: { ...process.env, HOME: home, USERPROFILE: home, FLOAT_TODO_DIR: directory },
+    env: { ...process.env, HOME: home, USERPROFILE: home, TODOBALL_DIR: directory },
   });
   t.after(async () => {
     await rpc.close();
@@ -36,7 +36,7 @@ async function fixture(t) {
   const initialized = await rpc.request('initialize', {
     protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'native-contract-test', version: '1' },
   });
-  assert.equal(initialized.serverInfo.name, 'float-todo');
+  assert.equal(initialized.serverInfo.name, 'todoball');
   assert.equal(typeof initialized.protocolVersion, 'string');
   rpc.notify('notifications/initialized');
   const file = name => path.join(directory, name);
@@ -83,7 +83,7 @@ async function fails(result, pattern = null) {
 }
 
 test('native MCP preserves the desktop and legacy JavaScript contract', {
-  skip: executable ? false : 'Set FLOAT_TODO_MCP_BINARY to run native transport compatibility checks',
+  skip: executable ? false : 'Set TODOBALL_MCP_BINARY to run native transport compatibility checks',
   timeout: 120_000,
 }, async t => {
   await t.test('publishes six compatible tools and keeps empty reads side-effect free', async t => {
@@ -135,6 +135,22 @@ test('native MCP preserves the desktop and legacy JavaScript contract', {
     assert.equal(f.read('todos.json'), taskBytes);
     assert.equal(f.read('protocol.json'), protocolBytes);
     assert.deepEqual(fs.readdirSync(f.directory).sort(), ['protocol.json', 'todos.json']);
+  });
+
+  await t.test('writes integer timestamp tokens for existing and newly added tasks', async t => {
+    const f = await fixture(t);
+    f.write('todos.json', `{"version":1,"items":[
+      {"id":"integer","text":"existing integer","createdAt":1800000000000,"updatedAt":1800000000001,"remindAt":1800000000002},
+      {"id":"legacy","text":"legacy integral float","createdAt":1800000000000.0,"updatedAt":1800000000001.0,"remindAt":1800000000002.0}
+    ]}`);
+    await succeeds(f.call('add_todo', { text: 'new reminder', remind_at: '2030-01-02T09:45' }));
+    const raw = f.read('todos.json');
+    const fields = [...raw.matchAll(/"(createdAt|updatedAt|remindAt)"\s*:\s*([^,\s}]+)/g)];
+    assert.equal(fields.length, 9, 'Check every timestamp of all three tasks in the actual saved text');
+    for (const [, field, token] of fields) {
+      assert.match(token, /^-?\d+$/, `${field} must be an integer JSON token, not merely an equal JS number: ${token}`);
+    }
+    assert.equal(f.json('todos.json').items.find(item => item.id === 'legacy').remindAt, 1_800_000_000_002);
   });
 
   await t.test('adds, edits, filters and deletes tasks in the same desktop file format', async t => {
@@ -248,7 +264,7 @@ test('native MCP preserves the desktop and legacy JavaScript contract', {
 
   await t.test('shares protocol text, revisions and locks with the existing JavaScript store', async t => {
     const f = await fixture(t);
-    const lock = path.join(f.home, '.float-todo', 'locks', 'protocol');
+    const lock = path.join(f.home, '.todoball', 'locks', 'protocol');
     const legacy = createProtocolStore(f.directory, lock);
     const notes = '  上午专注\nKeep these words unchanged ✨\n';
     const first = legacy.write(notes, null);

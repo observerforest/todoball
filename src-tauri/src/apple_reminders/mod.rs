@@ -1,6 +1,6 @@
 //! Optional, explicitly connected one-way mirror into an Apple Reminders list.
 //! Every native call and local setting write shares one gate. Only committed
-//! task files are read; this module never writes Float Todo task data.
+//! task files are read; this module never writes TodoBall task data.
 
 #[cfg(any(target_os = "macos", test))]
 mod model;
@@ -38,17 +38,17 @@ mod mac {
     use tauri::Manager;
 
     extern "C" {
-        fn float_todo_reminders_call(request_json: *const c_char) -> *mut c_char;
-        fn float_todo_reminders_free(value: *mut c_char);
+        fn todoball_reminders_call(request_json: *const c_char) -> *mut c_char;
+        fn todoball_reminders_free(value: *mut c_char);
         fn flock(fd: i32, operation: i32) -> i32;
     }
 
     fn native(request: Value) -> Result<Value, String> {
         let request = CString::new(request.to_string()).map_err(|_| "invalid_request")?;
-        let pointer = unsafe { float_todo_reminders_call(request.as_ptr()) };
+        let pointer = unsafe { todoball_reminders_call(request.as_ptr()) };
         if pointer.is_null() { return Err("native_error".into()); }
         let data = unsafe { CStr::from_ptr(pointer).to_bytes().to_vec() };
-        unsafe { float_todo_reminders_free(pointer); }
+        unsafe { todoball_reminders_free(pointer); }
         serde_json::from_slice(&data).map_err(|_| "native_error".into())
     }
 
@@ -243,7 +243,7 @@ mod mac {
 
         #[test]
         fn another_task_store_requires_its_own_explicit_connection() {
-            let parent = std::env::temp_dir().join(format!("float-todo-store-scope-test-{}-{}", std::process::id(),
+            let parent = std::env::temp_dir().join(format!("todoball-store-scope-test-{}-{}", std::process::id(),
                 SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
             fs::create_dir(&parent).unwrap();
             let (name_a, identity_a) = store_scope(Path::new("/synthetic/real-tasks"));

@@ -90,7 +90,7 @@ int main(void) {
         NSDictionary *first = FTRun(store, item, nil, NO);
         assert(store.reminders.count == 1 && store.saves == 1);
         assert([first[@"managedReminders"] count] == 1);
-        assert([store.reminders[0].URL.absoluteString isEqual:@"floattodo://task/synthetic-id"]);
+        assert([store.reminders[0].URL.absoluteString isEqual:@"todoball://task/synthetic-id"]);
 
         FTRun(store, item, FTSignature(item), YES);
         assert(store.saves == 1); // A periodic pass neither rearms nor duplicates.
@@ -127,7 +127,7 @@ int main(void) {
         phone[@"status"] = @"done";
         waiting = FTRun(store, phone, nil, NO);
         assert([waiting[@"pendingIds"] count] == 1); // Completion waits for delayed phone delivery.
-        FTFakeReminder *delivered = [[FTFakeReminder alloc] init]; delivered.notes = @"floattodo://task/synthetic-id";
+        FTFakeReminder *delivered = [[FTFakeReminder alloc] init]; delivered.notes = @"todoball://task/synthetic-id";
         [store.reminders addObject:delivered];
         FTRun(store, phone, nil, NO);
         assert(delivered.completed && delivered.alarms.count == 0 && delivered.URL != nil);
@@ -157,7 +157,7 @@ int main(void) {
         assert([firstAfterDue[@"managedReminders"] count] == 1 && alreadyFired.alarms.count == 0);
         NSDictionary *afterDueAgain = FTRun(pastStore, pastPhone, FTSignature(pastPhone), YES);
         assert([afterDueAgain[@"managedReminders"] count] == 1);
-        assert([FTItemURL(@"a/b #?") isEqual:@"floattodo://task/a%2Fb%20%23%3F"]);
+        assert([FTItemURL(@"a/b #?") isEqual:@"todoball://task/a%2Fb%20%23%3F"]);
         puts("Apple Reminders reconciliation: synthetic create, update, clear, complete, restore, delete, dedup, delayed phone, failure and delivered-alarm checks passed.");
     }
     return 0;

@@ -23,7 +23,7 @@ impl Store {
                 Ok(crate::domain::normalize(items))
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                if self.directory.join(".todos.json.icloud").exists() { return Err("task_data_not_ready: iCloud 中的待办尚未下载，请先打开 Float Todo。".into()); }
+                if self.directory.join(".todos.json.icloud").exists() { return Err("task_data_not_ready: iCloud 中的待办尚未下载，请先打开 TodoBall。".into()); }
                 Ok(vec![])
             }
             Err(error) => Err(format!("读不了 {}：{error}", file.display())),
@@ -32,6 +32,11 @@ impl Store {
 
     /// Re-read before applying and merging changes, preserving desktop edits and tombstones.
     pub fn update(&self, operation: impl FnOnce(&mut Vec<Value>) -> Result<Value, String>) -> Result<Value, String> {
+        self.update_with_home(&crate::paths::home_directory()?, operation)
+    }
+
+    fn update_with_home(&self, home: &Path, operation: impl FnOnce(&mut Vec<Value>) -> Result<Value, String>) -> Result<Value, String> {
+        let _lock = crate::protocol_lock::acquire_tasks(home)?;
         let mut items = self.read()?;
         let result = operation(&mut items)?;
         let current = self.read()?;
@@ -47,4 +52,31 @@ impl Store {
 pub fn find_item<'a>(items: &'a mut [Value], id: &str) -> Result<&'a mut Value, String> {
     items.iter_mut().find(|item| item["id"] == id && crate::domain::visible(item))
         .ok_or_else(|| format!("没有 id 为 {id} 的待办。先用 list_todos 查一下。"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn fixture() -> PathBuf {
+        let root = std::env::temp_dir().join(format!("float-native-tasks-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap(); root
+    }
+    #[test]
+    fn a_busy_task_lock_prevents_even_running_the_mutation() {
+        let home = fixture(); let store = Store { directory: home.join("data") };
+        let lock = crate::protocol_lock::acquire_tasks(&home).unwrap();
+        let result = store.update_with_home(&home, |_| panic!("busy writer must not run"));
+        assert_eq!(result, Err("data_busy".into()));
+        assert!(!store.directory.exists()); drop(lock);
+        store.update_with_home(&home, |_| Ok(json!(true))).unwrap();
+        fs::remove_dir_all(home).unwrap();
+    }
+    #[test]
+    fn failed_operation_releases_lock_without_writing() {
+        let home = fixture(); let store = Store { directory: home.join("data") };
+        assert_eq!(store.update_with_home(&home, |_| Err("invalid change".into())), Err("invalid change".into()));
+        assert!(!store.directory.exists());
+        assert!(crate::protocol_lock::acquire_tasks(&home).is_ok());
+        fs::remove_dir_all(home).unwrap();
+    }
 }

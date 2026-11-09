@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>WFWorkflowName</key>
-	<string>Float Todo Capture</string>
+	<string>记入待办球</string>
 	<key>WFWorkflowClientVersion</key>
 	<string>4018.0.4</string>
 	<key>WFWorkflowMinimumClientVersion</key>
@@ -27,7 +27,7 @@
 				<key>UUID</key>
 				<string>60B5AB1E-FA76-5A00-B2DA-3B74F0352D8C</string>
 				<key>WFCommentActionText</key>
-				<string>Capture into Float Todo with an optional iPhone reminder. Enable phone reminder sync on your Mac first, then choose the same iCloud Reminders list during import. Select the reminder time separately; @tomorrow-style text is not parsed here.</string>
+				<string>记入 TodoBall，可选择同时建立 iPhone 提醒。导入时选择一份 iCloud 提醒事项清单；如已在 Mac 开启联动，请选同一份。时间在下一步单独选择；不要在内容里写 @明天 等提醒指令。</string>
 			</dict>
 		</dict>
 		<dict>
@@ -38,7 +38,7 @@
 				<key>UUID</key>
 				<string>94844AC5-E805-5497-8713-E31CDA95D994</string>
 				<key>WFAskActionPrompt</key>
-				<string>What to remember? Optional #work tag; choose reminder time next.</string>
+				<string>记什么？可用 #work 等标签；提醒时间下一步选。</string>
 				<key>WFInputType</key>
 				<string>Text</string>
 				<key>WFAllowsMultilineText</key>
@@ -338,10 +338,10 @@
 					<key>Value</key>
 					<dict>
 						<key>string</key>
-						<string>floattodo://task/￼</string>
+						<string>todoball://task/￼</string>
 						<key>attachmentsByRange</key>
 						<dict>
-							<key>{17, 1}</key>
+							<key>{16, 1}</key>
 							<dict>
 								<key>Type</key>
 								<string>ActionOutput</string>
@@ -365,7 +365,7 @@
 				<key>UUID</key>
 				<string>36A8AEFF-AC33-52DD-B3F1-2095290F21FC</string>
 				<key>WFFilePath</key>
-				<string>FloatTodo</string>
+				<string>TodoBall</string>
 			</dict>
 		</dict>
 		<dict>
@@ -401,11 +401,11 @@
 				<key>UUID</key>
 				<string>F9CEFB3E-844B-5645-8406-D3E00C72E02B</string>
 				<key>WFMenuPrompt</key>
-				<string>Add a timed reminder?</string>
+				<string>需要到点提醒吗？</string>
 				<key>WFMenuItems</key>
 				<array>
-					<string>Just capture</string>
-					<string>Add reminder</string>
+					<string>仅记录</string>
+					<string>设置提醒</string>
 				</array>
 				<key>WFControlFlowMode</key>
 				<integer>0</integer>
@@ -421,7 +421,7 @@
 				<key>UUID</key>
 				<string>218714F2-F475-5A42-B203-69C01C326212</string>
 				<key>WFMenuItemTitle</key>
-				<string>Just capture</string>
+				<string>仅记录</string>
 				<key>WFControlFlowMode</key>
 				<integer>1</integer>
 				<key>GroupingIdentifier</key>
@@ -459,7 +459,7 @@
 									<key>Value</key>
 									<dict>
 										<key>string</key>
-										<string>float-todo.capture</string>
+										<string>todoball.capture</string>
 									</dict>
 									<key>WFSerializationType</key>
 									<string>WFTextTokenString</string>
@@ -752,10 +752,10 @@
 					<key>Value</key>
 					<dict>
 						<key>string</key>
-						<string>FloatTodo/captures/￼.json</string>
+						<string>TodoBall/captures/￼.json</string>
 						<key>attachmentsByRange</key>
 						<dict>
-							<key>{19, 1}</key>
+							<key>{18, 1}</key>
 							<dict>
 								<key>Type</key>
 								<string>ActionOutput</string>
@@ -783,7 +783,7 @@
 				<key>UUID</key>
 				<string>DE16D68C-3395-5247-A954-3E0FDAF6CCBA</string>
 				<key>Text</key>
-				<string>Saved to iCloud. Float Todo imports it when the desktop app is open and iCloud has synced.</string>
+				<string>已记入 iCloud，桌面打开并同步后会导入 TodoBall。</string>
 			</dict>
 		</dict>
 		<dict>
@@ -794,7 +794,7 @@
 				<key>UUID</key>
 				<string>F0B7E47F-2E00-5B4F-B69B-CCDC886F4E2A</string>
 				<key>WFMenuItemTitle</key>
-				<string>Add reminder</string>
+				<string>设置提醒</string>
 				<key>WFControlFlowMode</key>
 				<integer>1</integer>
 				<key>GroupingIdentifier</key>
@@ -809,7 +809,7 @@
 				<key>UUID</key>
 				<string>5D6AD674-2013-5001-B545-BEBA9DE900D2</string>
 				<key>WFAskActionPrompt</key>
-				<string>When should your iPhone remind you?</string>
+				<string>什么时候提醒？</string>
 				<key>WFInputType</key>
 				<string>Date and Time</string>
 			</dict>
@@ -965,7 +965,7 @@
 									<key>Value</key>
 									<dict>
 										<key>string</key>
-										<string>float-todo.capture</string>
+										<string>todoball.capture</string>
 									</dict>
 									<key>WFSerializationType</key>
 									<string>WFTextTokenString</string>
@@ -1255,10 +1255,10 @@
 					<key>Value</key>
 					<dict>
 						<key>string</key>
-						<string>FloatTodo/captures/￼.json</string>
+						<string>TodoBall/captures/￼.json</string>
 						<key>attachmentsByRange</key>
 						<dict>
-							<key>{19, 1}</key>
+							<key>{18, 1}</key>
 							<dict>
 								<key>Type</key>
 								<string>ActionOutput</string>
@@ -1286,7 +1286,7 @@
 				<key>UUID</key>
 				<string>CB5DA219-D27F-5C21-BF24-003135208DB0</string>
 				<key>Text</key>
-				<string>Phone reminder created and capture saved to iCloud. Float Todo imports it after the desktop app opens and iCloud syncs.</string>
+				<string>已建立手机提醒，并记入 iCloud。桌面打开并同步后会导入 TodoBall。</string>
 			</dict>
 		</dict>
 		<dict>
@@ -1323,7 +1323,7 @@
 				<key>UUID</key>
 				<string>1EFBC263-85D6-58F3-B70E-85EEF62184C0</string>
 				<key>Text</key>
-				<string>Enter a task, then run the shortcut again.</string>
+				<string>请输入事项内容，再重新运行。</string>
 			</dict>
 		</dict>
 		<dict>
@@ -1362,7 +1362,7 @@
 			<key>ParameterKey</key>
 			<string>WFCalendarDescriptor</string>
 			<key>Text</key>
-			<string>Choose the same iCloud Reminders list selected on your Mac (usually Float Todo). Do not choose a local On My iPhone list.</string>
+			<string>选择一份 iCloud 提醒事项清单；如已在 Mac 开启联动，请选同一份。请勿选“在我的 iPhone 上”的本机清单。</string>
 		</dict>
 	</array>
 </dict>

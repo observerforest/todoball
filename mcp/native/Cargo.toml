@@ -1,6 +1,6 @@
 [package]
-name = "float-todo-mcp"
-version = "0.4.1"
+name = "todoball-mcp"
+version = "0.5.0"
 edition = "2024"
 rust-version = "1.88"
 publish = false

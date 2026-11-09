@@ -28,3 +28,7 @@
 .protocol-connection { margin-top: 3px; }
 .protocol-page [hidden] { display: none; }
 body.ghost .protocol-page { display: none; }
+.protocol-auto-collect-row { border-bottom: 0; padding: 10px 0 6px; gap: 10px; }
+.protocol-auto-collect-row .setting-title { font-weight: 600; }
+.protocol-page .protocol-auto-collect-row .setting-switch { background: transparent; padding: 6px 0 6px 4px; }
+#protocol-auto-collect-note { font-size: 10px; }

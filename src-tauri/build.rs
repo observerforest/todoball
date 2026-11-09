@@ -4,7 +4,7 @@ fn main() {
             .files(["src/apple_reminders/native.m", "src/apple_reminders/policy.m"])
             .flag("-fobjc-arc")
             .flag("-fblocks")
-            .compile("float_todo_apple_reminders");
+            .compile("todoball_apple_reminders");
         println!("cargo:rustc-link-lib=framework=Foundation");
         println!("cargo:rustc-link-lib=framework=EventKit");
         println!("cargo:rerun-if-changed=src/apple_reminders/native.h");

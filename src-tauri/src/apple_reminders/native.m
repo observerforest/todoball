@@ -88,11 +88,11 @@ static NSDateComponents *FTComponents(NSNumber *milliseconds) {
 
 static NSString *FTMarker(EKReminder *reminder) {
     NSString *url = reminder.URL.absoluteString;
-    if ([url hasPrefix:@"floattodo://task/"]) return url;
+    if ([url hasPrefix:@"todoball://task/"]) return url;
     // Shortcuts can also carry an exact standalone marker in Notes. Do not
     // accept substrings or interpret an arbitrary note as a command.
     NSString *notes = [reminder.notes stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    if ([notes hasPrefix:@"floattodo://task/"] && [notes rangeOfCharacterFromSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].location == NSNotFound) return notes;
+    if ([notes hasPrefix:@"todoball://task/"] && [notes rangeOfCharacterFromSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].location == NSNotFound) return notes;
     return nil;
 }
 
@@ -171,7 +171,7 @@ static NSDictionary *FTSync(EKEventStore *store, NSDictionary *request) {
             reminder.URL = [NSURL URLWithString:marker];
             NSDictionary *oldItem = previous ? [NSJSONSerialization JSONObjectWithData:[previous dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil] : nil;
             BOOL terminal = [item[@"status"] isEqual:@"done"] || [item[@"status"] isEqual:@"cancelled"];
-            // A phone completion is left untouched until Float Todo explicitly
+            // A phone completion is left untouched until TodoBall explicitly
             // transitions its own completed/cancelled task back to active.
             if (terminal) reminder.completed = YES;
             else if (created || [oldItem[@"status"] isEqual:@"done"] || [oldItem[@"status"] isEqual:@"cancelled"]) reminder.completed = NO;
@@ -216,13 +216,13 @@ static NSDictionary *FTCall(NSDictionary *request) {
         if (!source || !FTUsableSource(source)) return @{@"error":@"source_unavailable"};
         NSMutableArray<EKCalendar *> *matches = [NSMutableArray array];
         for (EKCalendar *candidate in [source calendarsForEntityType:EKEntityTypeReminder]) {
-            if ([candidate.title isEqual:@"Float Todo"] && FTUsableCalendar(candidate)) [matches addObject:candidate];
+            if ([candidate.title isEqual:@"TodoBall"] && FTUsableCalendar(candidate)) [matches addObject:candidate];
         }
         if (matches.count > 1) return @{@"error":@"ambiguous_calendar"};
         EKCalendar *calendar = matches.firstObject;
         if (!calendar) {
             calendar = [EKCalendar calendarForEntityType:EKEntityTypeReminder eventStore:store];
-            calendar.title = @"Float Todo"; calendar.source = source;
+            calendar.title = @"TodoBall"; calendar.source = source;
             NSError *error = nil;
             if (![store saveCalendar:calendar commit:YES error:&error]) return @{@"error":@"calendar_create_failed"};
         }
@@ -232,7 +232,7 @@ static NSDictionary *FTCall(NSDictionary *request) {
     return @{@"error":@"invalid_operation"};
 }
 
-char *float_todo_reminders_call(const char *request_json) {
+char *todoball_reminders_call(const char *request_json) {
     @autoreleasepool {
         NSDictionary *result;
         @try {
@@ -248,4 +248,4 @@ char *float_todo_reminders_call(const char *request_json) {
     }
 }
 
-void float_todo_reminders_free(char *value) { free(value); }
+void todoball_reminders_free(char *value) { free(value); }

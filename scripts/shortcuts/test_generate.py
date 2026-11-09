@@ -52,7 +52,7 @@ class CaptureShortcutContract(unittest.TestCase):
             record = by_id[action_id("Record " + suffix)]
             fields = record["WFWorkflowActionParameters"]["WFItems"]["Value"]["WFDictionaryFieldValueItems"]
             fields = {field["WFKey"]["Value"]["string"]: field for field in fields}
-            self.assertEqual(fields["kind"]["WFValue"]["Value"]["string"], "float-todo.capture")
+            self.assertEqual(fields["kind"]["WFValue"]["Value"]["string"], "todoball.capture")
             self.assertEqual(fields["version"]["WFItemType"], 3)
             self.assertEqual(fields["appleReminder"]["WFItemType"], 4)
             self.assertEqual(fields["appleReminder"]["WFValue"]["Value"], reminder)
@@ -60,8 +60,8 @@ class CaptureShortcutContract(unittest.TestCase):
             self.assertEqual(by_id[action_id("JSON " + suffix)]["WFWorkflowActionIdentifier"], "is.workflow.actions.detect.text")
             save = by_id[action_id("Save " + suffix)]["WFWorkflowActionParameters"]
             self.assertEqual(by_id[action_id("Save " + suffix)]["WFWorkflowActionIdentifier"], "is.workflow.actions.documentpicker.save")
-            self.assertEqual(save["WFFileDestinationPath"]["Value"]["string"], "FloatTodo/captures/\ufffc.json")
-            self.assertEqual(save["WFFileDestinationPath"]["Value"]["attachmentsByRange"]["{19, 1}"]["OutputUUID"], action_id("Task ID"))
+            self.assertEqual(save["WFFileDestinationPath"]["Value"]["string"], "TodoBall/captures/\ufffc.json")
+            self.assertEqual(save["WFFileDestinationPath"]["Value"]["attachmentsByRange"]["{18, 1}"]["OutputUUID"], action_id("Task ID"))
             self.assertFalse(save["WFAskWhereToSave"])
             self.assertFalse(save["WFSaveFileOverwrite"])
         replacement = by_id[action_id("Null reminder time")]["WFWorkflowActionParameters"]

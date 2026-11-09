@@ -28,8 +28,8 @@ def run(*command: str, data: bytes | None = None) -> bytes:
 
 def verify(language: str) -> dict:
     """Validate one signed artifact against its matching generated definition."""
-    signed = ROOT / "src" / "phone" / "shortcuts" / f"FloatTodo-Capture-{language}.shortcut"
-    source = ROOT / "mobile" / "shortcuts" / f"FloatTodo-Capture-{language}.wflow"
+    signed = ROOT / "src" / "phone" / "shortcuts" / f"TodoBall-Capture-{language}.shortcut"
+    source = ROOT / "mobile" / "shortcuts" / f"TodoBall-Capture-{language}.wflow"
     blob = signed.read_bytes()
     if len(blob) < 12 or blob[:4] != b"AEA1":
         raise ValueError("Expected an Apple Encrypted Archive signature envelope")
@@ -52,7 +52,7 @@ def verify(language: str) -> dict:
         ("D", ""), ("F", "Shortcut.wflow"),
     }:
         raise ValueError("Unexpected archive paths or entry types")
-    with tempfile.TemporaryDirectory(prefix="float-todo-shortcut-verify-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="todoball-shortcut-verify-") as temporary:
         run("/usr/bin/aa", "extract", "-d", temporary, data=archive)
         actual = plistlib.loads(Path(temporary, "Shortcut.wflow").read_bytes())
     expected = plistlib.loads(source.read_bytes())

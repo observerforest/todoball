@@ -12,9 +12,9 @@ pub struct PreparedShortcut { path: Option<String>, icloud: bool }
 
 fn workflow(language: &str) -> (&'static str, &'static [u8]) {
     if language == "en" {
-        ("Float Todo Capture.shortcut", include_bytes!("../../src/phone/shortcuts/FloatTodo-Capture-en.shortcut"))
+        ("TodoBall Capture.shortcut", include_bytes!("../../src/phone/shortcuts/TodoBall-Capture-en.shortcut"))
     } else {
-        ("浮签记一条.shortcut", include_bytes!("../../src/phone/shortcuts/FloatTodo-Capture-zh.shortcut"))
+        ("记入待办球.shortcut", include_bytes!("../../src/phone/shortcuts/TodoBall-Capture-zh.shortcut"))
     }
 }
 
@@ -63,7 +63,7 @@ pub async fn prepare_phone_shortcut(app: AppHandle, language: String) -> Result<
 
 #[tauri::command]
 pub async fn export_phone_shortcut(app: AppHandle, language: String) -> Result<PreparedShortcut, String> {
-    let directory = app.path().download_dir().map_err(|_| "downloads_unavailable")?.join("Float Todo");
+    let directory = app.path().download_dir().map_err(|_| "downloads_unavailable")?.join("TodoBall");
     prepare(Some(directory), language, false).await
 }
 
@@ -73,7 +73,7 @@ mod tests {
 
     #[test]
     fn setup_preserves_existing_files_and_recreates_a_removed_installer() {
-        let root = std::env::temp_dir().join(format!("float-todo-shortcut-test-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        let root = std::env::temp_dir().join(format!("todoball-shortcut-test-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
         let path = install_once(&root, "zh").unwrap();
         let before = fs::metadata(&path).unwrap().modified().unwrap();
         assert_eq!(fs::read(&path).unwrap(), workflow("zh").1);

@@ -2,7 +2,8 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <title>Float Todo</title>
+    <title>TodoBall</title>
+    <link rel="stylesheet" href="theme/style.css" />
     <link rel="stylesheet" href="style.css" />
     <link rel="stylesheet" href="todo/actions.css" />
     <link rel="stylesheet" href="todo/reminder-picker.css" />
@@ -10,6 +11,7 @@
     <link rel="stylesheet" href="shell/bubble.css" />
     <link rel="stylesheet" href="timer/style.css" />
     <link rel="stylesheet" href="settings/style.css" />
+    <link rel="stylesheet" href="help/style.css" />
     <link rel="stylesheet" href="phone/style.css" />
     <link rel="stylesheet" href="schedule/style.css" />
     <link rel="stylesheet" href="protocol/style.css" />
@@ -44,6 +46,7 @@
         <button id="protocol-tab" type="button" role="tab" aria-selected="false" aria-controls="protocol-page"><span data-i18n="protocol">协议</span></button>
         <button id="settings-tab" type="button" role="tab" aria-selected="false" aria-controls="settings-page"><span data-i18n="settings">设置</span></button>
       </nav>
+      <p id="storage-status" class="storage-status" role="status" aria-live="polite" hidden></p>
       <section id="todo-page" class="workspace-page" role="tabpanel" aria-labelledby="todo-tab">
       <nav class="tabs" id="tabs">
         <button data-status="todo" class="active"><span data-i18n="todo">待办</span><span class="tab-count"></span></button>

@@ -1,6 +1,6 @@
 import { messages } from './messages.js';
 
-const KEY = 'floattodo.language.v1';
+const KEY = 'todoball.language.v1';
 let language = 'zh';
 try { if (globalThis.localStorage?.getItem(KEY) === 'en') language = 'en'; } catch {}
 const listeners = new Set();

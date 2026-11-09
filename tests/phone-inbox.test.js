@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { phoneCapture, prepareInbox, remainingInbox } from '../src/phone/inbox.js';
 import { normalize, merge, touch } from '../src/core.js';
 
-const capture = (changes = {}) => ({ kind: 'float-todo.capture', version: 1, id: 'ABCDEF01-2345-4567-8901-234567890ABC', text: '#work 写周报', createdAt: '2026-11-08T10:00:00+08:00', remindAt: '2026-11-09T09:00:00+08:00', appleReminder: true, ...changes });
+const capture = (changes = {}) => ({ kind: 'todoball.capture', version: 1, id: 'ABCDEF01-2345-4567-8901-234567890ABC', text: '#work 写周报', createdAt: '2026-11-08T10:00:00+08:00', remindAt: '2026-11-09T09:00:00+08:00', appleReminder: true, ...changes });
 
 test('phone capture keeps exact cross-device identity, explicit alarm and ownership through normalization and MCP edits', () => {
   const task = phoneCapture(capture());
@@ -25,7 +25,7 @@ test('replayed captures and existing tombstones cannot create duplicate tasks or
 test('partial, malformed, future and unzoned records are retained while valid records are acknowledged', () => {
   const bad = [capture({ createdAt: '2026-11-08T10:00:00' }), capture({ id: '../bad' }), capture({ version: 2 }), capture({ remindAt: null }), capture({ appleReminder: 'true' }), capture({ text: '  ' })].map(JSON.stringify);
   const valid = JSON.stringify(capture({ remindAt: null, appleReminder: false, text: 'Unscheduled @明天9点' }));
-  const partial = '{"kind":"float-todo.capture",';
+  const partial = '{"kind":"todoball.capture",';
   const content = [...bad, valid, partial].join('\n');
   const batch = prepareInbox(content, []);
   assert.equal(batch.invalid, bad.length + 1);

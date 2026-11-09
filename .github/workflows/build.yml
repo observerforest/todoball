@@ -21,11 +21,11 @@ jobs:
             mcpTarget: x86_64-pc-windows-msvc
     runs-on: ${{ matrix.platform }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - uses: dtolnay/rust-toolchain@stable
@@ -61,14 +61,14 @@ jobs:
       - run: npx tauri build ${{ matrix.args }}
       - name: Verify MCP inside the Mac app
         if: runner.os == 'macOS'
-        run: npm run test:mcp-bundle -- --resources "src-tauri/target/universal-apple-darwin/release/bundle/macos/Float Todo.app/Contents/Resources/mcp"
+        run: npm run test:mcp-bundle -- --resources "src-tauri/target/universal-apple-darwin/release/bundle/macos/TodoBall.app/Contents/Resources/mcp"
       - name: Verify MCP extracted from the Windows installer
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $installer = Get-ChildItem src-tauri/target/release/bundle/nsis/*.exe | Select-Object -First 1
           if (!$installer) { throw "Windows installer is missing" }
-          $inspection = Join-Path $env:RUNNER_TEMP "float-todo-installer-check"
+          $inspection = Join-Path $env:RUNNER_TEMP "todoball-installer-check"
           & 7z x $installer.FullName "-o$inspection" -y
           if ($LASTEXITCODE -ne 0) { throw "Could not inspect Windows installer" }
           $manifest = Get-ChildItem $inspection -Recurse -Filter manifest.json | Where-Object { $_.Directory.Name -eq "mcp" } | Select-Object -First 1
@@ -76,9 +76,9 @@ jobs:
           npm run test:mcp-bundle -- --resources $manifest.Directory.FullName
           if ($LASTEXITCODE -ne 0) { throw "Installed MCP smoke test failed" }
           ./scripts/mcp/check-windows-imports.ps1 -Resources $manifest.Directory.FullName
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
-          name: float-todo-${{ matrix.platform }}
+          name: TodoBall-${{ matrix.platform }}
           path: |
             src-tauri/target/**/release/bundle/dmg/*.dmg
             src-tauri/target/**/release/bundle/nsis/*.exe

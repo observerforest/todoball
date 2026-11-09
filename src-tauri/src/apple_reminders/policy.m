@@ -2,7 +2,7 @@
 
 NSString *FTItemURL(NSString *identifier) {
     NSCharacterSet *safe = [NSCharacterSet characterSetWithCharactersInString:@"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"];
-    return [@"floattodo://task/" stringByAppendingString:[identifier stringByAddingPercentEncodingWithAllowedCharacters:safe]];
+    return [@"todoball://task/" stringByAppendingString:[identifier stringByAddingPercentEncodingWithAllowedCharacters:safe]];
 }
 
 BOOL FTItemActive(NSDictionary *item) {

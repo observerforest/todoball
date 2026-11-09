@@ -4,7 +4,7 @@ import { initialTimers, restoreTimers, changeClock, advanceTimers, countdownRemi
 import { createTimerView } from './view.js';
 import { isLinkableTask, reconcileTaskLinks } from './task-link.js';
 
-const KEY = 'floattodo.timers.v1';
+const KEY = 'todoball.timers.v1';
 
 /**
  * Connect independent clocks to local persistence, optional todos and the desktop scheduler.

@@ -1,14 +1,19 @@
 import { getLanguage, setLanguage, t, translatePage } from '../i18n/index.js';
 import { createShortcutRecorder } from '../shortcut/recorder.js';
-import { createPhoneSettings } from '../phone/controller.js';
+import { createHelp } from '../help/controller.js';
+import { createWindowLayerSetting } from './window-layer.js';
+import { createThemeSetting } from '../theme/setting.js';
 
 /**
  * Build the preferences page and keep controls in sync with local preferences.
- * @param {{root: HTMLElement, isHoverEnabled: () => boolean, onHoverChange: (enabled: boolean) => void, getOpacity: () => number, onOpacityChange: (opacity: number) => void, shortcuts: object, preview: boolean, phoneSync: object, invoke: Function}} options Settings host, native phone integration and local preferences; opacity uses percentages from 10 to 80.
+ * @param {{root: HTMLElement, isHoverEnabled: () => boolean, onHoverChange: (enabled: boolean) => void, getOpacity: () => number, onOpacityChange: (opacity: number) => void, shortcuts: object, preview: boolean, phoneSync: object, invoke: Function, windowLayer: object, theme: object}} options Settings host, native phone/window integration and local preferences; opacity uses percentages from 10 to 80.
  * @returns {{focus: () => void, refresh: () => void, initialize: () => void}} Focus, translation and non-blocking phone setup controls.
  */
-export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity, onOpacityChange, shortcuts, preview, phoneSync, invoke }) {
+export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity, onOpacityChange, shortcuts, preview, phoneSync, invoke, windowLayer, theme }) {
   root.innerHTML = `
+    <div id="help-settings" class="setting-row setting-help-links"></div>
+    <div id="theme-setting" class="setting-row"></div>
+    <div id="window-layer-setting" class="setting-row"></div>
     <div class="setting-row">
       <div class="setting-copy">
         <p id="hover-expand-label" class="setting-title" data-i18n="hoverExpand"></p>
@@ -26,7 +31,6 @@ export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity
       </div>
       <button id="language" type="button" class="setting-language" data-i18n-title="languageTitle" data-i18n-label="languageTitle"></button>
     </div>
-    <div id="phone-settings" class="setting-row setting-phone"></div>
     <div class="setting-row setting-opacity">
       <div class="setting-opacity-heading">
         <label for="opacity" class="setting-title" data-i18n="opacity"></label>
@@ -42,7 +46,9 @@ export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity
   const opacity = root.querySelector('#opacity');
   const opacityValue = root.querySelector('#opacity-val');
   const recorder = createShortcutRecorder({ root: root.querySelector('#shortcut-settings'), shortcuts, preview });
-  const phone = createPhoneSettings({ root: root.querySelector('#phone-settings'), sync: phoneSync, invoke, preview });
+  const layerSetting = createWindowLayerSetting({ root: root.querySelector('#window-layer-setting'), layer: windowLayer, preview });
+  const themeSetting = createThemeSetting({ root: root.querySelector('#theme-setting'), theme });
+  const help = createHelp({ root: root.querySelector('#help-settings'), preview, invoke, phoneSync });
   function refreshOpacity() {
     opacity.value = getOpacity();
     opacityValue.textContent = `${opacity.value}%`;
@@ -55,7 +61,9 @@ export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity
     language.textContent = getLanguage() === 'zh' ? '中文' : 'English';
     refreshOpacity();
     recorder.refresh();
-    phone.refresh();
+    help.refresh();
+    layerSetting.refresh();
+    themeSetting.refresh();
   }
   hover.addEventListener('click', () => {
     onHoverChange(!isHoverEnabled());
@@ -67,5 +75,5 @@ export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity
     refreshOpacity();
   });
   refresh();
-  return { focus: () => hover.focus(), refresh, initialize: phone.initialize };
+  return { focus: () => hover.focus(), refresh, initialize: help.initialize };
 }

@@ -1,8 +1,8 @@
 //! Data files live in one folder, synced by iCloud:
 //!
 //!   todos.json  – all items (also read/written by the MCP server)
-//!   inbox.txt   – lines appended by the “浮签记一条” Shortcut on the phone
-//!   待办.txt     – plain-text list, read by the “浮签看看” Shortcut
+//!   inbox.txt   – lines appended by the “记入待办球” Shortcut on the phone
+//!   待办.txt     – plain-text list, read by the phone view
 //!
 //! The folder is inside iCloud Drive's “Shortcuts” folder, because Shortcuts can only
 //! read/write files by path in there.
@@ -15,6 +15,8 @@ use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
+#[path = "task_write.rs"]
+mod task_write;
 
 pub const DATA_FILE: &str = "todos.json";
 pub const INBOX_FILE: &str = "inbox.txt";
@@ -50,7 +52,7 @@ fn icloud_candidates(home: &Path) -> Vec<PathBuf> {
 
 impl Storage {
     pub fn init(app: &AppHandle) -> Self {
-        let (dir, icloud) = if let Ok(custom) = std::env::var("FLOAT_TODO_DIR") {
+        let (dir, icloud) = if let Ok(custom) = std::env::var("TODOBALL_DIR") {
             (PathBuf::from(custom), false)
         } else {
             let found = app
@@ -59,12 +61,12 @@ impl Storage {
                 .ok()
                 .and_then(|h| icloud_candidates(&h).into_iter().find(|p| p.is_dir()));
             match found {
-                Some(base) => (base.join("FloatTodo"), true),
+                Some(base) => (base.join("TodoBall"), true),
                 None => (
                     app.path()
                         .app_data_dir()
                         .unwrap_or_else(|_| std::env::temp_dir())
-                        .join("FloatTodo"),
+                        .join("TodoBall"),
                     false,
                 ),
             }
@@ -83,8 +85,12 @@ impl Storage {
     }
 
     fn mark_seen(&self, name: &'static str) {
+        self.mark_seen_at(name, mtime(&self.dir.join(name)));
+    }
+
+    fn mark_seen_at(&self, name: &'static str, modified: Option<SystemTime>) {
         if let Ok(mut s) = self.seen.lock() {
-            s.insert(name, mtime(&self.dir.join(name)));
+            s.insert(name, modified);
         }
     }
 }
@@ -137,10 +143,26 @@ pub fn read_text(storage: tauri::State<Storage>, name: String) -> Result<Option<
 
 /// Save todos.json and the phone-readable list together.
 #[tauri::command]
-pub fn write_data(storage: tauri::State<Storage>, json: String, view: String) -> Result<(), String> {
-    write_atomic(&storage.dir.join(DATA_FILE), &json).map_err(|e| e.to_string())?;
-    storage.mark_seen(DATA_FILE);
-    write_atomic(&storage.dir.join(VIEW_FILE), &view).map_err(|e| e.to_string())
+pub fn write_data(app: AppHandle, storage: tauri::State<Storage>, json: String, view: String) -> Result<(), String> {
+    let home = app.path().home_dir().map_err(|error| error.to_string())?;
+    let modified = task_write::save(&home, &storage.dir, &json, &view, None)?;
+    storage.mark_seen_at(DATA_FILE, modified);
+    Ok(())
+}
+
+/// Reject a stale UI snapshot instead of overwriting changes made by another writer.
+#[tauri::command]
+pub fn write_data_if_unchanged(
+    app: AppHandle,
+    storage: tauri::State<Storage>,
+    json: String,
+    view: String,
+    expected: Option<String>,
+) -> Result<(), String> {
+    let home = app.path().home_dir().map_err(|error| error.to_string())?;
+    let modified = task_write::save(&home, &storage.dir, &json, &view, Some(expected.as_deref()))?;
+    storage.mark_seen_at(DATA_FILE, modified);
+    Ok(())
 }
 
 /// Remove the lines that were just imported from inbox.txt, keeping anything the

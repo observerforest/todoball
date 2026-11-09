@@ -7,8 +7,8 @@ test('cross-builds select native executables and a universal Mac includes both a
   assert.deepEqual(mcpTargets('aarch64-apple-darwin', 'darwin', 'x64').map(target => target.key), ['darwin-arm64']);
   assert.deepEqual(mcpTargets('x86_64-pc-windows-msvc', 'darwin', 'arm64').map(target => target.key), ['win-x64']);
   assert.deepEqual(mcpTargets(undefined, 'win32', 'arm64').map(target => target.key), ['win-arm64']);
-  assert.equal(mcpTargets('x86_64-pc-windows-msvc')[0].executable, 'float-todo-mcp.exe');
-  assert.equal(mcpTargets('aarch64-apple-darwin')[0].executable, 'float-todo-mcp');
+  assert.equal(mcpTargets('x86_64-pc-windows-msvc')[0].executable, 'todoball-mcp.exe');
+  assert.equal(mcpTargets('aarch64-apple-darwin')[0].executable, 'todoball-mcp');
   assert.throws(() => mcpTargets('unknown-target'));
   assert.throws(() => mcpTargets(undefined, 'linux', 'x64'));
 });

@@ -1,6 +1,6 @@
 import { DEFAULT_SHORTCUT, normalizeShortcut, shortcutFromEvent } from './model.js';
 
-const KEY = 'floattodo.shortcut.v1';
+const KEY = 'todoball.shortcut.v1';
 
 /**
  * Apply shortcuts transactionally through the desktop bridge and remember successful choices.

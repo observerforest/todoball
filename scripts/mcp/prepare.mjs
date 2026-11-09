@@ -26,7 +26,7 @@ try {
     const buildEnv = { ...process.env, ...(target.triple.endsWith('apple-darwin') ? { MACOSX_DEPLOYMENT_TARGET: '11.0' } : {}) };
     const flags = buildEnv.CARGO_ENCODED_RUSTFLAGS?.split('\x1f') || buildEnv.RUSTFLAGS?.split(/\s+/).filter(Boolean) || [];
     const cargoHome = path.resolve(root, buildEnv.CARGO_HOME || path.join(os.homedir(), '.cargo'));
-    flags.push('--remap-path-prefix', `${root}=float-todo`, '--remap-path-prefix', `${cargoHome}=cargo`);
+    flags.push('--remap-path-prefix', `${root}=todoball`, '--remap-path-prefix', `${cargoHome}=cargo`);
     if (target.triple.endsWith('windows-msvc')) {
       // Only the child build receives this flag; the desktop's build environment is unchanged.
       flags.push('-C', 'target-feature=+crt-static');

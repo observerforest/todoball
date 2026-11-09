@@ -24,7 +24,7 @@ pub fn set_language(app: AppHandle, language: String) -> Result<(), String> {
     let english = language == "en";
     state.toggle_ball.set_text(if english { "Show / hide bubble" } else { "显示 / 隐藏悬浮球" })
         .map_err(|e| e.to_string())?;
-    state.quit.set_text(if english { "Quit Float Todo" } else { "退出 Float Todo" })
+    state.quit.set_text(if english { "Quit TodoBall" } else { "退出 TodoBall" })
         .map_err(|e| e.to_string())?;
     state.english.store(english, SeqCst);
     Ok(())

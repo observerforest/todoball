@@ -2,6 +2,10 @@ export const protocolMessages = {
   zh: {
     protocol: '协议', protocolTitle: '给 Agent 的协作说明', protocolIntro: '首次复制接入说明；连接后，Agent 直接读取这里的约定。',
     protocolNotes: '个人协作约定', protocolNotesHelp: '记录安排偏好和协作习惯，保存后供 Agent 读取。',
+    protocolAutoCollect: '自动收集未闭环事项',
+    protocolAutoCollectHelp: '让 Agent 将对话中提及、尚未闭环的具体事项记为待办。',
+    protocolAutoCollectNote: '默认关闭。切换后立即保存，Agent 下次读取协议时生效。关闭后仅按明确要求添加。',
+    protocolAutoCollectSaved: '开关已保存，Agent 下次读取协议时生效',
     protocolPlaceholder: '例如：上午优先安排需要专注的事；发现时间重叠时先分析能否同时进行。',
     protocolSave: '保存约定', protocolCopy: '复制接入说明', protocolBuiltin: '内置协议',
     protocolCopyExample: '复制示例说明', protocolMcpReady: 'MCP 已内置，无需另装运行环境。',
@@ -19,6 +23,10 @@ export const protocolMessages = {
   en: {
     protocol: 'Protocol', protocolTitle: 'Working with your agent', protocolIntro: 'Copy setup instructions once. After connecting, your agent reads conventions here.',
     protocolNotes: 'Personal conventions', protocolNotesHelp: 'Save your planning preferences and working habits for your agent.',
+    protocolAutoCollect: 'Collect unresolved tasks',
+    protocolAutoCollectHelp: 'Let your agent capture concrete, unresolved tasks mentioned in conversation.',
+    protocolAutoCollectNote: 'Off by default. Changes save immediately and apply when your agent next reads the protocol. When off, tasks are added only on explicit request.',
+    protocolAutoCollectSaved: 'Switch saved. Applies when your agent next reads the protocol.',
     protocolPlaceholder: 'For example: reserve mornings for focused work; assess whether overlapping activities can happen together.',
     protocolSave: 'Save conventions', protocolCopy: 'Copy setup instructions', protocolBuiltin: 'Built-in protocol',
     protocolCopyExample: 'Copy example instructions', protocolMcpReady: 'MCP is included. No extra runtime needed.',

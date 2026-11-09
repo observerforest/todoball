@@ -213,7 +213,7 @@ fn zoned_time(value: &str) -> bool {
 fn valid_record(name: &str, content: &str) -> bool {
     if !valid_name(name) || content.len() as u64 > LIMIT { return false; }
     let Ok(value) = serde_json::from_str::<serde_json::Value>(content) else { return false; };
-    value["kind"] == "float-todo.capture" && value["version"] == 1 && value["id"] == &name[..36]
+    value["kind"] == "todoball.capture" && value["version"] == 1 && value["id"] == &name[..36]
         && value["text"].as_str().is_some_and(|text| !text.trim().is_empty() && text.encode_utf16().count() <= 8000)
         && value["createdAt"].as_str().is_some_and(zoned_time)
         && value.get("remindAt").is_some_and(|time| time.is_null() || time.as_str().is_some_and(zoned_time))
@@ -379,7 +379,7 @@ mod tests {
     impl TestDirectory {
         fn new() -> Self {
             let sequence = CLAIM_SEQUENCE.fetch_add(1, Ordering::Relaxed);
-            let path = std::env::temp_dir().join(format!("float-todo-captures-test-{}-{}-{sequence}", std::process::id(), SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
+            let path = std::env::temp_dir().join(format!("todoball-captures-test-{}-{}-{sequence}", std::process::id(), SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
             fs::create_dir(&path).unwrap(); Self(path)
         }
         fn captures(&self) -> PathBuf { ensure_capture_dir(&self.0).unwrap() }
@@ -389,7 +389,7 @@ mod tests {
     const ID: &str = "11111111-1111-4111-8111-111111111111";
     const NAME: &str = "11111111-1111-4111-8111-111111111111.json";
     fn record(id: &str, text: &str) -> String {
-        json!({"kind":"float-todo.capture","version":1,"id":id,"text":text,
+        json!({"kind":"todoball.capture","version":1,"id":id,"text":text,
             "createdAt":"2026-11-08T12:00:00+08:00","remindAt":null,"appleReminder":false}).to_string()
     }
 

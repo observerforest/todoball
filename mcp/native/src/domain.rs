@@ -13,13 +13,23 @@ fn truthy(value: &Value) -> bool {
 }
 
 fn number(value: &Value) -> Value {
+    // Keep integer JSON numbers exact, including values beyond f64's safe range.
+    if let Value::Number(number) = value {
+        if number.is_i64() || number.is_u64() { return value.clone(); }
+    }
     let parsed = match value {
         Value::Null => Some(0.0), Value::Bool(v) => Some(if *v { 1.0 } else { 0.0 }),
         Value::Number(v) => v.as_f64(),
         Value::String(v) if v.trim().is_empty() => Some(0.0),
         Value::String(v) => v.trim().parse::<f64>().ok(), _ => None,
     };
-    parsed.and_then(serde_json::Number::from_f64).map(Value::Number).unwrap_or(Value::Null)
+    parsed.and_then(|number| {
+        if number.is_finite() && number.fract() == 0.0 && number.abs() <= 9_007_199_254_740_992.0 {
+            Some(serde_json::Number::from(number as i64))
+        } else {
+            serde_json::Number::from_f64(number)
+        }
+    }).map(Value::Number).unwrap_or(Value::Null)
 }
 
 pub fn timestamp(value: &Value) -> i64 { value.as_f64().unwrap_or(0.0) as i64 }
@@ -132,6 +142,25 @@ pub fn view_text(items: &[Value], now: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn normalization_preserves_integer_timestamp_representation() {
+        for source in [
+            r#"{"id":"integer","text":"task","createdAt":1800000000000,"updatedAt":1800000000001,"remindAt":1800000000002}"#,
+            r#"{"id":"legacy","text":"task","createdAt":1800000000000.0,"updatedAt":1800000000001.0,"remindAt":1800000000002.0}"#,
+        ] {
+            let original: Value = serde_json::from_str(source).unwrap();
+            let normalized = normalize(&[original]);
+            let text = serde_json::to_string(&normalized).unwrap();
+            assert!(!text.contains(".0"), "timestamps must serialize as integers: {text}");
+            for field in ["createdAt", "updatedAt", "remindAt"] {
+                assert!(normalized[0][field].as_i64().is_some(), "{field} must remain an integer");
+            }
+        }
+        assert_eq!(number(&json!(u64::MAX)), json!(u64::MAX));
+        assert_eq!(number(&json!(9_007_199_254_740_992.0)), json!(9_007_199_254_740_992_i64));
+        assert_eq!(number(&json!(123.5)), json!(123.5));
+        assert!(number(&json!(9_007_199_254_740_994.0)).as_i64().is_none());
+    }
     #[test]
     fn metadata_survives_changes_and_reminder_reset_removes_only_phone_time() {
         let original = json!({"id":"a","text":"任务","status":"todo","updatedAt":9999,"appleReminder":true,"phoneReminderAt":123,"schedule":{"start":1,"end":2,"color":"rose"}});

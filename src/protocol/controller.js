@@ -6,6 +6,7 @@ import { copyProtocol } from './clipboard.js';
 import { createProtocolEditor } from './editor-state.js';
 import { MAX_NOTES_LENGTH } from './model.js';
 import { createProtocolRepository } from './repository.js';
+import { createAutoCollect } from './auto-collect.js';
 
 /**
  * Present a first-connection handoff separately from saved collaboration conventions.
@@ -16,10 +17,11 @@ export function createProtocol({ root, invoke, preview }) {
   root.innerHTML = `
     <div class="protocol-heading"><h2 data-i18n="protocolTitle"></h2><p data-i18n="protocolIntro"></p></div>
     <p id="protocol-connection-status" class="protocol-help" role="status" aria-live="polite"></p>
-    <button type="button" id="protocol-copy" data-i18n="${preview ? 'protocolCopyExample' : 'protocolCopy'}" disabled></button>
+    <button type="button" id="protocol-copy" data-i18n="protocolCopy" disabled></button>
     <button type="button" id="protocol-mcp-retry" data-i18n="protocolRetry" hidden></button>
     <p id="protocol-copy-message" class="protocol-message" role="status" aria-live="polite" hidden></p>
     <textarea id="protocol-copy-text" rows="6" data-i18n-label="protocolCopyText" readonly hidden></textarea>
+    <div id="protocol-auto-collect-setting"></div>
     <label class="protocol-label" for="protocol-notes" data-i18n="protocolNotes"></label>
     <p class="protocol-help" id="protocol-notes-help" data-i18n="protocolNotesHelp"></p>
     <textarea id="protocol-notes" rows="5" aria-describedby="protocol-notes-help" data-i18n-placeholder="protocolPlaceholder" spellcheck="false" disabled></textarea>
@@ -35,16 +37,20 @@ export function createProtocol({ root, invoke, preview }) {
     <p id="protocol-message" class="protocol-message" role="status" aria-live="polite"></p>
     <button type="button" id="protocol-retry" data-i18n="protocolRetry" hidden></button>
     <details class="protocol-builtin"><summary data-i18n="protocolBuiltin"></summary><pre id="protocol-builtin-text"></pre></details>
-    <p class="protocol-help" data-i18n="${preview ? 'protocolPreview' : 'protocolStorage'}"></p>
+    <p id="protocol-storage-help" class="protocol-help" data-i18n="protocolStorage"></p>
   `;
   const find = id => root.querySelector(`#protocol-${id}`);
+  find('copy').dataset.i18n = preview ? 'protocolCopyExample' : 'protocolCopy';
+  find('storage-help').dataset.i18n = preview ? 'protocolPreview' : 'protocolStorage';
   const editor = createProtocolEditor(createProtocolRepository(invoke));
+  const autoCollect = createAutoCollect(find('auto-collect-setting'), editor);
   const connection = createMcpConnection({ invoke, preview });
   const notes = find('notes'), save = find('save'), copy = find('copy'), message = find('message');
   let copyStatus = '', copying = false;
   function refresh() {
     translatePage(root);
     const state = editor.snapshot();
+    autoCollect.refresh(state);
     if (notes.value !== state.draft) notes.value = state.draft;
     notes.disabled = !state.loaded || state.saving;
     save.disabled = !state.loaded || state.loading || state.saving || !state.dirty || !state.valid || !!state.latest;
@@ -59,14 +65,14 @@ export function createProtocol({ root, invoke, preview }) {
     find('count').classList.toggle('error', !state.valid);
     notes.setAttribute('aria-invalid', String(!state.valid));
     find('conflict').hidden = !state.latest;
-    find('latest').textContent = state.latest?.notes || t('protocolNoNotes');
+    find('latest').textContent = state.latest ? `${t('protocolAutoCollect')}：${t(state.latest.autoCollect ? 'enabled' : 'disabled')}\n\n${state.latest.notes || t('protocolNoNotes')}` : '';
     const key = state.loading ? 'protocolLoading' : !state.valid ? 'protocolLimit' : state.message;
     message.hidden = !key;
     message.textContent = key ? t(key, { max: MAX_NOTES_LENGTH }) : '';
     message.classList.toggle('error', ['protocolLoadFailed', 'protocolSaveFailed', 'protocolConflict', 'protocolLimit', 'protocolCopyFailed'].includes(key));
     find('retry').hidden = state.message !== 'protocolLoadFailed';
     find('retry').disabled = state.loading || state.saving;
-    find('builtin-text').textContent = protocolText(getLanguage());
+    find('builtin-text').textContent = protocolText(getLanguage(), state.base.autoCollect);
   }
   editor.subscribe(refresh);
   connection.subscribe(refresh);

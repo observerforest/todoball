@@ -10,38 +10,60 @@ export function createPhoneSettings({ root, sync, invoke, preview }) {
   root.innerHTML = `
     <details class="phone-settings">
       <summary data-i18n="phoneTitle"></summary>
-      <p class="setting-help" data-i18n="phoneIntro"></p>
       <p class="setting-help" data-i18n="phoneSetupOrder"></p>
-      <p id="phone-availability" class="setting-help"></p>
-      <div id="phone-native">
-        <p id="phone-permission-help" class="setting-help" data-i18n="phoneConnectHelp"></p>
-        <button type="button" id="phone-connect" data-i18n="phoneConnect"></button>
-        <div id="phone-choose" hidden>
-          <label for="phone-list" data-i18n="phoneChooseList"></label>
-          <select id="phone-list" aria-describedby="phone-list-help"></select>
-          <p id="phone-list-help" class="setting-help" data-i18n="phoneChooseHelp"></p>
-          <button type="button" id="phone-enable" data-i18n="phoneEnable"></button>
-          <details class="phone-create">
-            <summary data-i18n="phoneChooseSource"></summary>
-            <label class="phone-source-label" for="phone-source" data-i18n="phoneChooseSource"></label>
-            <select id="phone-source"></select>
-            <button type="button" id="phone-create-list" data-i18n="phoneCreateList"></button>
-          </details>
-        </div>
-        <p id="phone-linked" class="setting-help"></p>
-        <div class="phone-buttons"><button type="button" id="phone-sync" data-i18n="phoneSync"></button><button type="button" id="phone-pause" data-i18n="phonePause"></button><button type="button" id="phone-resume" data-i18n="phoneResume"></button></div>
-        <p id="phone-status" class="setting-help" role="status" aria-live="polite"></p>
-        <p class="setting-help phone-boundary" data-i18n="phoneBoundary"></p>
-      </div>
-      <div class="phone-capture">
-        <p class="setting-title" data-i18n="phoneCaptureTitle"></p>
-        <p id="phone-import-status" class="setting-help phone-error" role="status"></p>
-        <p id="phone-capture-help" class="setting-help"></p>
+      <section class="phone-step" aria-labelledby="phone-install-title">
+        <h3 id="phone-install-title" data-i18n="phoneInstallTitle"></h3>
+        <p class="setting-help" data-i18n="phoneCaptureHelp"></p>
+        <p id="phone-install-path" class="phone-path setting-help" data-i18n="phoneInstallPath"></p>
+        <p id="phone-install-file" class="setting-help"></p>
         <p id="phone-install-status" class="setting-help" role="status" aria-live="polite"></p>
-        <button type="button" id="phone-prepare" data-i18n="phonePrepareAgain"></button>
-        <button type="button" id="phone-export" data-i18n="phoneSaveLocal"></button>
-        <a id="phone-download" data-i18n="phoneDownload" download></a>
-      </div>
+        <details class="phone-extra" id="phone-install-fallback">
+          <summary data-i18n="phoneInstallFallback"></summary>
+          <p class="setting-help" data-i18n="phoneFallbackHelp"></p>
+          <button type="button" id="phone-prepare" data-i18n="phonePrepareAgain"></button>
+          <button type="button" id="phone-export" data-i18n="phoneSaveLocal"></button>
+          <a id="phone-download" data-i18n="phoneDownload" download></a>
+        </details>
+      </section>
+      <section class="phone-step" aria-labelledby="phone-try-title">
+        <h3 id="phone-try-title" data-i18n="phoneTryTitle"></h3>
+        <p class="setting-help" data-i18n="phoneTryHelp"></p>
+        <p id="phone-import-status" class="setting-help phone-error" role="status"></p>
+        <details class="phone-extra">
+          <summary data-i18n="phoneGestureTitle"></summary>
+          <p class="setting-help" data-i18n="phoneGesturePath"></p>
+          <p class="setting-help" data-i18n="phoneGestureAction"></p>
+        </details>
+      </section>
+      <details class="phone-extra">
+        <summary id="phone-connect-title" data-i18n="phoneConnectTitle"></summary>
+        <p class="setting-help" data-i18n="phoneMirrorHelp"></p>
+        <p id="phone-availability" class="setting-help"></p>
+        <div id="phone-native">
+          <p id="phone-permission-help" class="setting-help" data-i18n="phoneConnectHelp"></p>
+          <button type="button" id="phone-connect" data-i18n="phoneConnect"></button>
+          <div id="phone-choose" hidden>
+            <label for="phone-list" data-i18n="phoneChooseList"></label>
+            <select id="phone-list" aria-describedby="phone-list-help"></select>
+            <p id="phone-list-help" class="setting-help" data-i18n="phoneChooseHelp"></p>
+            <button type="button" id="phone-enable" data-i18n="phoneEnable"></button>
+            <details class="phone-create">
+              <summary data-i18n="phoneChooseSource"></summary>
+              <label class="phone-source-label" for="phone-source" data-i18n="phoneChooseSource"></label>
+              <select id="phone-source"></select>
+              <button type="button" id="phone-create-list" data-i18n="phoneCreateList"></button>
+            </details>
+          </div>
+          <p id="phone-linked" class="setting-help"></p>
+          <div class="phone-buttons"><button type="button" id="phone-sync" data-i18n="phoneSync"></button><button type="button" id="phone-pause" data-i18n="phonePause"></button><button type="button" id="phone-resume" data-i18n="phoneResume"></button></div>
+          <p id="phone-status" class="setting-help" role="status" aria-live="polite"></p>
+        </div>
+      </details>
+      <details class="phone-troubleshooting">
+        <summary data-i18n="phoneTroubleshooting"></summary>
+        <p class="setting-help" data-i18n="phoneTroubleshootingHelp"></p>
+        <p class="setting-help" data-i18n="phoneBoundary"></p>
+      </details>
     </details>`;
   const find = id => root.querySelector(`#phone-${id}`);
   const installer = createShortcutInstaller({ invoke, preview });
@@ -90,18 +112,19 @@ export function createPhoneSettings({ root, sync, invoke, preview }) {
     find('status').classList.toggle('phone-error', ['phoneError', 'phoneDenied', 'phoneMissingList'].includes(key));
     const install = installer.snapshot(getLanguage());
     const installKey = { idle: 'phonePreparing', pending: 'phonePreparing', cloud: 'phonePrepared', local: 'phoneNoCloud', downloaded: 'phoneExportedLocal', error: 'phonePrepareFailed', conflict: 'phonePrepareConflict' }[install.phase];
-    find('capture-help').textContent = t(preview ? 'phoneDownloadHelp' : 'phoneCaptureHelp', { filename: getLanguage() === 'en' ? 'Float Todo Capture.shortcut' : '浮签记一条.shortcut' });
+    find('install-file').textContent = t('phoneInstallFile', { filename: getLanguage() === 'en' ? 'TodoBall Capture.shortcut' : '记入待办球.shortcut' });
     find('install-status').hidden = preview;
     find('install-status').textContent = installKey ? t(installKey) : '';
     find('install-status').classList.toggle('phone-error', ['error', 'conflict'].includes(install.phase));
     find('prepare').hidden = preview;
     find('prepare').disabled = ['idle', 'pending'].includes(install.phase);
-    find('export').hidden = preview || !['local', 'downloaded', 'error', 'conflict'].includes(install.phase);
+    find('export').hidden = preview;
+    find('export').disabled = ['idle', 'pending'].includes(install.phase);
     // Native startup prepares iCloud files; local fallback is an explicit save.
     find('download').hidden = !preview;
-    find('download').href = `phone/shortcuts/FloatTodo-Capture-${getLanguage()}.shortcut`;
+    find('download').href = `phone/shortcuts/TodoBall-Capture-${getLanguage()}.shortcut`;
     find('import-status').textContent = state.captureIssue ? t(state.captureIssue.failed ? 'phoneImportFailed' : 'phoneImportInvalid', { count: state.captureIssue.invalid }) : '';
-    find('download').download = getLanguage() === 'zh' ? '浮签记一条.shortcut' : 'Float Todo Capture.shortcut';
+    find('download').download = getLanguage() === 'zh' ? '记入待办球.shortcut' : 'TodoBall Capture.shortcut';
   }
   find('list').addEventListener('change', refresh);
   find('source').addEventListener('change', refresh);

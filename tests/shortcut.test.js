@@ -4,7 +4,7 @@ import { createShortcuts } from '../src/shortcut/controller.js';
 import { DEFAULT_SHORTCUT, normalizeShortcut, shortcutFromEvent } from '../src/shortcut/model.js';
 
 function fixture(saved = null) {
-  const stored = new Map(saved ? [['floattodo.shortcut.v1', saved]] : []);
+  const stored = new Map(saved ? [['todoball.shortcut.v1', saved]] : []);
   const calls = [];
   const events = {};
   let fail = false;
@@ -41,7 +41,7 @@ test('saved shortcut restores; changing replaces browser matching and remembers 
   assert.equal(service.matches({ code: 'KeyK', ctrlKey: true, altKey: true }), false);
   assert.equal(service.matches({ code: 'KeyT', altKey: true, shiftKey: true }), true);
   assert.equal(service.matches({ code: 'KeyT', altKey: true, shiftKey: true, ctrlKey: true }), false);
-  assert.equal(stored.get('floattodo.shortcut.v1'), DEFAULT_SHORTCUT);
+  assert.equal(stored.get('todoball.shortcut.v1'), DEFAULT_SHORTCUT);
 });
 
 test('registration conflict preserves the working shortcut and saved preference', async () => {
@@ -54,7 +54,7 @@ test('registration conflict preserves the working shortcut and saved preference'
   finally { console.error = original; }
   assert.equal(service.getState().shortcut, DEFAULT_SHORTCUT);
   assert.equal(service.getState().error, 'shortcutUnavailable');
-  assert.equal(stored.get('floattodo.shortcut.v1'), DEFAULT_SHORTCUT);
+  assert.equal(stored.get('todoball.shortcut.v1'), DEFAULT_SHORTCUT);
 });
 
 test('startup conflict leaves the app able to recover with no falsely active shortcut', async () => {

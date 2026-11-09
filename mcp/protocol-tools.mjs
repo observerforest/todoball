@@ -14,20 +14,20 @@ export function registerProtocolTools(server, directory) {
   const fail = error => ({ isError: true, content: [{ type: 'text', text:
     String(error).includes('protocol_conflict') ? 'protocol_conflict: 约定已更新。请先 read_protocol，合并用户要改的部分后再提交新 revision；不要盲目覆盖。'
       : String(error).includes('protocol_busy') ? 'protocol_busy: 另一处正在保存，请稍后重新读取协议再试。'
-        : String(error).includes('protocol_not_ready') ? 'protocol_not_ready: iCloud 中的约定尚未下载。请在电脑上打开 Float Todo，等文件下载后重新读取；不要将其当成空约定覆盖。'
+        : String(error).includes('protocol_not_ready') ? 'protocol_not_ready: iCloud 中的约定尚未下载。请在电脑上打开 TodoBall，等文件下载后重新读取；不要将其当成空约定覆盖。'
         : 'protocol_storage_error: 无法读写个人约定，未确认保存成功。请检查数据文件与目录权限。',
   }] });
   server.registerTool('read_protocol', {
     title: '读取协作协议',
-    description: '开始协作时读取 Float Todo 内置说明和用户的个人约定。返回 personal_notes 和 revision；写约定前必须重新读取。不会包含待办列表。',
+    description: '开始协作时读取 TodoBall 内置说明和用户的个人约定。返回 personal_notes 和 revision；写约定前必须重新读取。不会包含待办列表。',
     inputSchema: { language: z.enum(['zh', 'en']).optional().describe('内置说明语言，默认 zh；用户约定原文不翻译') },
     annotations: { readOnlyHint: true, openWorldHint: false },
   }, async ({ language = 'zh' }) => {
     try {
       const value = store.read();
-      const full = fullProtocolText(language, value.notes);
+      const full = fullProtocolText(language, value.notes, value.autoCollect);
       return { content: [{ type: 'text', text: `${full}\n\nrevision: ${JSON.stringify(value.revision)}\nupdated_at: ${value.updatedAt === null ? 'null' : new Date(value.updatedAt).toISOString()}` }],
-        structuredContent: { protocol_version: 1, builtin_protocol: protocolText(language), personal_notes: value.notes, revision: value.revision, updated_at: value.updatedAt, full_protocol: full } };
+        structuredContent: { protocol_version: 1, builtin_protocol: protocolText(language, value.autoCollect), auto_collect: value.autoCollect, personal_notes: value.notes, revision: value.revision, updated_at: value.updatedAt, full_protocol: full } };
     } catch (error) { return fail(error); }
   });
   server.registerTool('write_protocol', {
@@ -42,7 +42,7 @@ export function registerProtocolTools(server, directory) {
     try {
       const value = store.write(personal_notes, expected_revision);
       return { content: [{ type: 'text', text: `个人约定已保存。revision: ${value.revision}\n内置说明和待办未改动。` }],
-        structuredContent: { personal_notes: value.notes, revision: value.revision, updated_at: value.updatedAt } };
+        structuredContent: { personal_notes: value.notes, auto_collect: value.autoCollect, revision: value.revision, updated_at: value.updatedAt } };
     } catch (error) { return fail(error); }
   });
 }

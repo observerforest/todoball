@@ -5,6 +5,8 @@ import { formatShortcut } from './shortcut/model.js';
 import { createWorkspace } from "./workspace.js";
 import { createTimers } from "./timer/controller.js";
 import { createShell } from "./shell/controller.js";
+import { createWindowLayer } from './shell/window-layer.js';
+import { createTheme } from './theme/controller.js';
 import { createSchedule } from './schedule/controller.js';
 import { createProtocol } from './protocol/controller.js';
 import { MAX_NOTES_LENGTH, parseProtocol } from './protocol/model.js';
@@ -18,9 +20,12 @@ import { defaultReminderTime } from './todo/reminder-default.js';
 import { prepareInbox, remainingInbox } from './phone/inbox.js';
 import { createPhoneSync } from './phone/sync.js';
 import { createCaptureImporter } from './phone/importer.js';
+import { createTaskRepository } from './storage/task-repository.js';
+import { createTaskLifecycle } from './storage/task-lifecycle.js';
+import { renderStorageStatus } from './storage/status.js';
 import {
-  emptyData, normalize, merge, newItem, touch, NO_TAG,
-  visible, isActive, groupByTag, formatWhen, viewText,
+  emptyData, newItem, touch, NO_TAG,
+  visible, isActive, groupByTag, formatWhen,
 } from "./core.js";
 
 // ---- Tauri bridge ----
@@ -29,7 +34,8 @@ const T = window.__TAURI__;
 const fakeFiles = {
   storage_info: () => ({ dir: null, icloud: false }),
   read_text: ({ name }) => localStorage.getItem("file:" + name),
-  write_data: ({ json, view }) => {
+  write_data_if_unchanged: ({ json, view, expected }) => {
+    if (localStorage.getItem("file:todos.json") !== expected) throw new Error("data_conflict");
     localStorage.setItem("file:todos.json", json);
     localStorage.setItem("file:待办.txt", view);
   },
@@ -47,12 +53,12 @@ const invoke = async (cmd, args) =>
 const listen = (ev, fn) => (T ? T.event.listen(ev, fn) : Promise.resolve());
 
 // ---- State ----
-const LEGACY_KEY = "floattodo.items.v1"; // where v0.1 kept items, before the iCloud file
-const SETTINGS = "floattodo.settings.v1"; // per-computer settings stay local
+const LEGACY_KEY = "todoball.items.v1"; // legacy local-only items, before the shared file
+const SETTINGS = "todoball.settings.v1"; // per-computer settings stay local
 
 let data = emptyData();
 let dataLoaded = false;
-let settings = Object.assign({ pinned: false, ghostOpacity: 35, hoverExpand: true }, loadLocal(SETTINGS, {}));
+let settings = Object.assign({ pinned: false, ghostOpacity: 35, hoverExpand: false, alwaysOnTop: false, theme: 'system' }, loadLocal(SETTINGS, {}));
 let tab = "todo";
 let reminderDraft = null;
 let storageInfo = null;
@@ -63,51 +69,20 @@ function loadLocal(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
 }
 const saveSettings = () => localStorage.setItem(SETTINGS, JSON.stringify(settings));
+const theme = createTheme({
+  root: document.documentElement, media: window.matchMedia('(prefers-color-scheme: dark)'),
+  read: () => settings.theme,
+  save(mode) { settings.theme = mode; saveSettings(); },
+});
 
 // ---- File sync ----
-async function readDisk() {
-  const txt = await invoke("read_text", { name: "todos.json" });
-  if (txt == null) return emptyData();
-  try {
-    const parsed = JSON.parse(txt);
-    if (!Array.isArray(parsed?.items)) return null;
-    return normalize(parsed);
-  } catch { return null; } // A partial sync is unknown data, not an empty task list.
-}
-
-// Writes are queued so two saves never overlap. Each save re-reads the file and merges,
-// so changes made meanwhile by the MCP server or another computer are kept.
-let writing = Promise.resolve();
-function persist() {
-  writing = writing.catch(() => {}).then(async () => {
-    const disk = await readDisk();
-    if (!disk) throw new Error('Task data is not ready to merge');
-    data = merge(disk, data);
-    await invoke("write_data", { json: JSON.stringify(data, null, 1), view: viewText(data) });
-    dataLoaded = true;
-    timers.updateTasks(data.items, true);
-    schedule.updateItems(data.items);
-    phoneSync.setDataReady(true);
-    void phoneSync.sync();
-  });
-  return writing;
-}
-
-// todos.json changed on disk (MCP, other computer): merge it in.
-async function reload() {
-  const disk = await readDisk();
-  if (!disk) return;
-  data = merge(data, disk);
-  dataLoaded = true;
-  render(false);
-  phoneSync.setDataReady(true);
-  void phoneSync.sync();
-}
+function persist() { return repository.save(); }
+function reload() { return taskLifecycle.reload(); }
 
 // Lines added on the phone: turn them into items, then remove them from the inbox.
 let importing = false;
 async function importInbox() {
-  if (importing) return;
+  if (importing || !dataLoaded) return;
   importing = true;
   try {
     let previous = '';
@@ -129,14 +104,17 @@ async function importInbox() {
   }
 }
 
-listen("file-changed", (e) => e.payload === 'protocol.json' ? protocol.reload() : (e.payload === "inbox.txt" ? importInbox() : reload()));
-window.addEventListener('storage', event => { if (!T && event.key === 'file:protocol.json') protocol.reload(); });
 
 // ---- Elements ----
 const $ = (id) => document.getElementById(id);
 const list = $("list"), input = $("input"), pinBtn = $("pin"), ghostBtn = $("ghost");
 const shortcuts = createShortcuts({ invoke, listen });
 const phoneSync = createPhoneSync({ invoke, preview: !T });
+const windowLayer = createWindowLayer({
+  invoke, preview: !T,
+  read: () => settings.alwaysOnTop === true,
+  save(enabled) { settings.alwaysOnTop = enabled; saveSettings(); },
+});
 const shell = createShell({ isPinned: () => settings.pinned, isHoverEnabled: () => settings.hoverExpand === true, matchesShortcut: event => shortcuts.matches(event), onExpanded: () => workspace.focus() });
 const timers = createTimers({
   root: $("timer-page"),
@@ -151,7 +129,7 @@ const timers = createTimers({
 });
 const preferences = createSettings({
   root: $("settings-page"),
-  shortcuts, preview: !T, phoneSync, invoke,
+  shortcuts, preview: !T, phoneSync, invoke, windowLayer, theme,
   isHoverEnabled: () => settings.hoverExpand === true,
   onHoverChange(enabled) { settings.hoverExpand = enabled; saveSettings(); },
   getOpacity: () => settings.ghostOpacity,
@@ -160,6 +138,7 @@ const preferences = createSettings({
 const schedule = createSchedule({
   root: $('schedule-page'),
   onSave(id, value) {
+    if (!dataLoaded) return false;
     if (id) {
       const item = find(id);
       if (!item || item.deleted || !['todo', 'done'].includes(item.status)) return false;
@@ -181,7 +160,40 @@ const captures = createCaptureImporter({
   changed: () => render(false), report: issue => phoneSync.setCaptureIssue(issue),
 });
 listen('phone-captures-changed', () => { if (dataLoaded) void captures.request(); });
-function editSchedule(id) { workspace.show('schedule'); schedule.edit(id); }
+function editSchedule(id) { if (dataLoaded) { workspace.show('schedule'); schedule.edit(id); } }
+
+const repository = createTaskRepository({
+  invoke, getData: () => data, setData: value => { data = value; },
+  onSaved() { render(false); if (dataLoaded) void phoneSync.sync(); },
+  onUnavailable: error => taskLifecycle.unavailable(error),
+});
+const taskLifecycle = createTaskLifecycle({
+  repository, getData: () => data, setData: value => { data = value; },
+  readLegacy: () => loadLocal(LEGACY_KEY, null),
+  clearLegacy: () => localStorage.removeItem(LEGACY_KEY),
+  initializeContext: () => protocol.reload(),
+  onWaiting() {
+    dataLoaded = false; phoneSync.setDataReady(false); refreshStorageStatus();
+  },
+  onReady() {
+    dataLoaded = true; phoneSync.setDataReady(true); refreshStorageStatus(); render(false);
+    void importInbox(); void captures.request(); void phoneSync.sync();
+  },
+});
+function refreshStorageStatus() {
+  renderStorageStatus({ root: $('storage-status'), pages: [$('todo-page'), $('schedule-page')], input,
+    ready: dataLoaded, pending: repository.hasPending(), translate: t });
+}
+listen('file-changed', event => {
+  if (event.payload === 'protocol.json') void protocol.reload();
+  else if (event.payload === 'inbox.txt') void importInbox();
+  else void reload();
+});
+window.addEventListener('storage', event => {
+  if (T) return;
+  if (event.key === 'file:protocol.json') void protocol.reload();
+  else if (event.key === 'file:todos.json') void reload();
+});
 
 function renderDate() {
   $("date").textContent = new Date().toLocaleDateString(getLanguage() === "en" ? "en-US" : "zh-CN", {
@@ -192,6 +204,7 @@ function renderDate() {
 // ---- Adding ----
 $("add").addEventListener("submit", (e) => {
   e.preventDefault();
+  if (!dataLoaded) return;
   const parsed = parseGroupInput(input);
   if (!parsed.text) return;
   data.items.push(newItem(parsed));
@@ -226,11 +239,13 @@ const ACTIONS = {
 };
 
 // ---- Reminders: handed to the Rust side, which fires the notifications ----
+let lastTaskReminders = [];
 function syncReminders() {
   if (!remindersReady) return;
-  const list = visible(data)
+  if (dataLoaded) lastTaskReminders = visible(data)
     .filter((it) => isActive(it) && it.remindAt && !it.notified && it.phoneReminderAt !== it.remindAt && !phoneSync.manages(it))
     .map((it) => ({ id: it.id, text: it.text, at: it.remindAt }));
+  const list = [...lastTaskReminders];
   const countdown = timers.reminder();
   if (countdown) list.push(countdown);
   invoke("set_reminders", { list });
@@ -283,7 +298,10 @@ function render(save = true) {
   const shown = items.filter((x) => x.status === tab);
   list.innerHTML = "";
   if (!shown.length) {
-    list.innerHTML = `<div class="empty">${t(tab === "todo" ? "emptyTodo" : "empty")}</div>`;
+    const empty = document.createElement("div");
+    empty.className = "empty";
+    empty.textContent = dataLoaded ? t(tab === "todo" ? "emptyTodo" : "empty") : "";
+    list.append(empty);
     return;
   }
 
@@ -404,6 +422,7 @@ function applyLanguage() {
   schedule.refreshLanguage();
   protocol.refreshLanguage();
   refreshShortcutHints();
+  refreshStorageStatus();
   render(false);
   invoke("set_language", { language: getLanguage() }).catch(console.error);
 }
@@ -425,6 +444,7 @@ async function start() {
   renderDate();
   applyPin();
   applyOpacity();
+  await windowLayer.initialize();
   await shell.ready();
   preferences.initialize();
   await shortcuts.initialize();
@@ -445,21 +465,9 @@ async function start() {
     $("local-only").hidden = info.icloud;
   }
 
-  const disk = await readDisk();
-  if (disk) { data = disk; dataLoaded = true; phoneSync.setDataReady(true); }
-
-  // One-time move of items saved by v0.1 (inside the app) into the file.
-  const legacy = loadLocal(LEGACY_KEY, null);
-  if (Array.isArray(legacy) && legacy.length) {
-    data = merge(data, { items: legacy });
-    await persist();
-    localStorage.removeItem(LEGACY_KEY);
-  }
-
-  render(false);
-  await protocol.reload();
-  await importInbox();
-  if (dataLoaded) await captures.request();
-  if (dataLoaded) void phoneSync.sync();
+  await taskLifecycle.start();
 }
-start();
+start().catch(error => {
+  console.error('Startup initialization failed', error);
+  void taskLifecycle.start();
+});

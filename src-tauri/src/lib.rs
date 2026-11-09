@@ -8,6 +8,7 @@ mod apple_reminders;
 mod phone_shortcut;
 mod phone_captures;
 mod mcp_connection;
+mod help;
 
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -80,6 +81,10 @@ pub fn run() {
         .manage(Reminders::default())
         .manage(apple_reminders::AppleRemindersState::default())
         .manage(shortcut::ShortcutStateData::default())
+        // Detect a second launch before notifications, shortcuts or app setup run.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            shell::reveal(app);
+        }))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_positioner::init())
         .plugin(
@@ -92,6 +97,7 @@ pub fn run() {
             shortcut::set_shortcut_recording,
             language::set_language,
             shell::set_pinned,
+            shell::set_always_on_top,
             shell::set_ghost,
             shell::fit_ghost,
             shell::shell_ready,
@@ -111,8 +117,10 @@ pub fn run() {
             phone_captures::ack_phone_capture,
             storage::storage_info,
             mcp_connection::mcp_connection_info,
+            help::open_project_homepage,
             storage::read_text,
             storage::write_data,
+            storage::write_data_if_unchanged,
             protocol::write_protocol,
             storage::consume_inbox
         ])
@@ -126,7 +134,7 @@ pub fn run() {
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
             let toggle_ball = MenuItem::with_id(app, "ball", "显示 / 隐藏悬浮球", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "退出 Float Todo", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "退出 TodoBall", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&toggle_ball, &quit])?;
             app.manage(language::LanguageState::new(toggle_ball, quit));
             let icon = Image::from_bytes(include_bytes!("../icons/tray.png"))?;
@@ -134,7 +142,7 @@ pub fn run() {
             TrayIconBuilder::with_id("main-tray")
                 .icon(icon)
                 .icon_as_template(true) // Mac: follows light/dark menu bar automatically
-                .tooltip("Float Todo")
+                .tooltip("TodoBall")
                 .menu(&menu)
                 .show_menu_on_left_click(false) // left click opens the panel, right click shows the menu
                 .on_menu_event(|app, event| {
@@ -173,5 +181,5 @@ pub fn run() {
             }
         })
         .run(tauri::generate_context!())
-        .expect("error while running Float Todo");
+        .expect("error while running TodoBall");
 }

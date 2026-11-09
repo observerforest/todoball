@@ -154,6 +154,11 @@ pub fn finish_shell(app: AppHandle, expanded: bool) -> Result<SavedPosition, Str
 }
 
 #[tauri::command]
+pub fn set_always_on_top(app: AppHandle, enabled: bool) -> Result<(), String> {
+    window(&app)?.set_always_on_top(enabled).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub fn set_pinned(app: AppHandle, pinned: bool) {
     app.state::<ShellState>().pinned.store(pinned, SeqCst);
 }
@@ -212,6 +217,20 @@ pub fn fit_ghost(app: AppHandle, height: Option<f64>) -> Result<Option<Geometry>
     }
     let (x, y) = *state.offset.lock().map_err(|e| e.to_string())?;
     Ok(Some(Geometry { x, y, width, height: fitted_height }))
+}
+
+/// A second launch reveals the existing app without toggling it closed or reloading data.
+pub fn reveal(app: &AppHandle) {
+    let state = app.state::<ShellState>();
+    state.hidden.store(false, SeqCst);
+    if let Some(flag) = hidden_flag(app) { let _ = std::fs::remove_file(flag); }
+    if state.ghost.load(SeqCst) { let _ = set_ghost(app.clone(), false); }
+    if let Ok(w) = window(app) {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+    request(app, true);
 }
 
 /// Tray and keyboard use the same morph request as clicking the ball.

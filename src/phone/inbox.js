@@ -10,7 +10,7 @@ const zonedTime = value => typeof value === 'string' && ZONED_DATE.test(value) &
  * @returns {object|null} A task with the phone's stable ID, or null for an incomplete/unsupported capture.
  */
 export function phoneCapture(value) {
-  if (value?.kind !== 'float-todo.capture' || value.version !== 1 ||
+  if (value?.kind !== 'todoball.capture' || value.version !== 1 ||
       typeof value.id !== 'string' || !UUID.test(value.id) ||
       typeof value.text !== 'string' || !value.text.trim() || value.text.length > 8000 ||
       !zonedTime(value.createdAt) ||

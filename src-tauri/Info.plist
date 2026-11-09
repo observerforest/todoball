@@ -3,8 +3,8 @@
 <plist version="1.0">
 <dict>
     <key>NSRemindersFullAccessUsageDescription</key>
-    <string>Float Todo needs access to create and update its linked reminders in the list you choose, so iCloud can deliver them to your iPhone.</string>
+    <string>TodoBall needs access to create and update its linked reminders in the list you choose, so iCloud can deliver them to your iPhone.</string>
     <key>NSRemindersUsageDescription</key>
-    <string>Float Todo needs access to create and update its linked reminders in the list you choose, so iCloud can deliver them to your iPhone.</string>
+    <string>TodoBall needs access to create and update its linked reminders in the list you choose, so iCloud can deliver them to your iPhone.</string>
 </dict>
 </plist>

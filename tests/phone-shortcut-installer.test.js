@@ -19,7 +19,7 @@ test('unavailable iCloud does not write Downloads automatically; saving there re
   const calls = [];
   const installer = createShortcutInstaller({ preview: false, invoke: async command => {
     calls.push(command);
-    return { icloud: false, path: command === 'export_phone_shortcut' ? '/Downloads/Float Todo/capture.shortcut' : null };
+    return { icloud: false, path: command === 'export_phone_shortcut' ? '/Downloads/TodoBall/capture.shortcut' : null };
   } });
   await installer.ensure('zh');
   assert.equal(installer.snapshot('zh').phase, 'local');

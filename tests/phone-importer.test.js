@@ -4,7 +4,7 @@ import { createCaptureImporter } from '../src/phone/importer.js';
 import { phoneCapture } from '../src/phone/inbox.js';
 import { normalize, touch } from '../src/core.js';
 
-const payload = n => ({ kind: 'float-todo.capture', version: 1, id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, text: `Capture ${n}`, createdAt: '2026-11-08T09:00:00Z', remindAt: '2026-11-08T10:00:00Z', appleReminder: true });
+const payload = n => ({ kind: 'todoball.capture', version: 1, id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, text: `Capture ${n}`, createdAt: '2026-11-08T09:00:00Z', remindAt: '2026-11-08T10:00:00Z', appleReminder: true });
 const record = n => ({ name: `${payload(n).id}.json`, content: JSON.stringify(payload(n)) });
 
 test('per-file importer persists first, drains a record arriving during acknowledgement and deduplicates a replay', async () => {

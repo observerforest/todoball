@@ -10,6 +10,8 @@
 .setting-switch[aria-checked="true"] .setting-switch-track { background: var(--accent); }
 .setting-switch[aria-checked="true"] .setting-switch-track::after { background: var(--bg); transform: translateX(12px); }
 .setting-switch-value { min-width: 18px; color: var(--muted); font-size: 11px; }
+.setting-switch:disabled { opacity: .5; cursor: default; }
+.setting-error { color: #bd5b43; }
 .setting-language { min-width: 64px; padding: 7px 9px; background: var(--soft); font-size: 11px; }
 .setting-language:hover { background: var(--line); }
 .setting-opacity { display: block; }

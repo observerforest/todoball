@@ -15,6 +15,7 @@ fn validate(raw: &str, max_notes_length: usize) -> Result<serde_json::Value, Str
     let value: serde_json::Value = serde_json::from_str(raw).map_err(|_| "invalid_protocol")?;
     let valid = value["version"].as_u64() == Some(1)
         && value["notes"].as_str().is_some_and(|s| s.encode_utf16().count() <= max_notes_length)
+        && value.get("autoCollect").is_none_or(serde_json::Value::is_boolean)
         && value["revision"].as_str().is_some_and(|s| !s.is_empty() && s.encode_utf16().count() <= 128)
         && value["updatedAt"].as_u64().is_some_and(|n| n <= 9_007_199_254_740_991);
     if !valid { return Err("invalid_protocol".into()); }
@@ -52,6 +53,22 @@ pub fn write_protocol(app: tauri::AppHandle, storage: tauri::State<Storage>, jso
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn auto_collect_is_optional_and_explicit_values_must_be_booleans() {
+        let mut value = serde_json::json!({ "version": 1, "notes": "", "revision": "r1", "updatedAt": 1 });
+        let legacy = validate(&value.to_string(), MAX_NOTES_LENGTH).unwrap();
+        assert!(legacy.get("autoCollect").is_none());
+        assert!(!legacy["autoCollect"].as_bool().unwrap_or(false));
+        for enabled in [true, false] {
+            value["autoCollect"] = serde_json::json!(enabled);
+            assert_eq!(validate(&value.to_string(), MAX_NOTES_LENGTH).unwrap(), value);
+        }
+        for invalid in [serde_json::Value::Null, serde_json::json!(0), serde_json::json!("false"), serde_json::json!([]), serde_json::json!({})] {
+            value["autoCollect"] = invalid;
+            assert!(validate(&value.to_string(), MAX_NOTES_LENGTH).is_err());
+        }
+    }
 
     #[test]
     fn new_limit_preserves_legacy_reads_and_counts_utf16_like_the_editor() {

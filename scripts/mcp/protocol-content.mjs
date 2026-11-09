@@ -1,7 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { protocolText } from '../../src/protocol/content.js';
+import { baseProtocolText } from '../../src/protocol/content.js';
+import { autoCollectRule } from '../../src/protocol/auto-collect-rule.js';
 import { protocolMessages } from '../../src/protocol/messages.js';
 
 /**
@@ -11,7 +12,9 @@ import { protocolMessages } from '../../src/protocol/messages.js';
  */
 export async function generateProtocolContent(root) {
   const content = Object.fromEntries(['zh', 'en'].map(language => [language, {
-    builtin: protocolText(language),
+    builtin: baseProtocolText(language),
+    autoCollectOn: autoCollectRule(language, true),
+    autoCollectOff: autoCollectRule(language, false),
     personalHeading: protocolMessages[language].protocolPersonalHeading,
     emptyNotes: protocolMessages[language].protocolNoNotes,
   }]));

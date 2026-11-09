@@ -10,7 +10,7 @@ pub fn home_directory() -> Result<PathBuf, String> {
 
 /// Prefer an explicit desktop data directory, then the supported iCloud directory, then local app data.
 pub fn data_directory(home: &std::path::Path) -> PathBuf {
-    if let Some(custom) = env::var_os("FLOAT_TODO_DIR").filter(|v| !v.is_empty()) {
+    if let Some(custom) = env::var_os("TODOBALL_DIR").filter(|v| !v.is_empty()) {
         return PathBuf::from(custom);
     }
     let candidates = if cfg!(target_os = "macos") {
@@ -19,10 +19,10 @@ pub fn data_directory(home: &std::path::Path) -> PathBuf {
         vec![home.join("iCloudDrive/iCloud~is~workflow~my~workflows"), home.join("iCloudDrive/Shortcuts")]
     } else { vec![] };
     if let Some(directory) = candidates.into_iter().find(|candidate| candidate.is_dir()) {
-        return directory.join("FloatTodo");
+        return directory.join("TodoBall");
     }
     let local = if cfg!(target_os = "macos") { home.join("Library/Application Support") }
         else if cfg!(windows) { env::var_os("APPDATA").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| home.join("AppData/Roaming")) }
         else { env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| home.join(".local/share")) };
-    local.join("com.floattodo.app/FloatTodo")
+    local.join("com.todoball.app/TodoBall")
 }

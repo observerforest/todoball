@@ -2,14 +2,29 @@
 //! enter its signature, so marking a desktop notification delivered cannot
 //! rearm an already-synchronized phone notification.
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
+
+/// Accept legacy JSON timestamps ending in `.0`, without accepting fractional
+/// milliseconds, strings, or numbers outside i64. Domain range checks stay in validate.
+fn deserialize_reminder_timestamp<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<i64>, D::Error> {
+    let Some(number) = Option::<serde_json::Number>::deserialize(deserializer)? else { return Ok(None); };
+    if let Some(integer) = number.as_i64() { return Ok(Some(integer)); }
+    if let Some(value) = number.as_f64() {
+        // i64::MAX rounds up in f64, so the upper bound must be exclusive.
+        if value.is_finite() && value.fract() == 0.0
+            && value >= i64::MIN as f64 && value < -(i64::MIN as f64)
+        { return Ok(Some(value as i64)); }
+    }
+    Err(serde::de::Error::custom("remindAt must be an integer timestamp"))
+}
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct MirrorItem {
     pub id: String,
     pub text: String,
+    #[serde(default, deserialize_with = "deserialize_reminder_timestamp")]
     pub remind_at: Option<i64>,
     pub status: String,
     pub deleted: bool,
@@ -120,6 +135,21 @@ mod tests {
         let mut invalid = item(); invalid["remindAt"] = json!("1800000000000");
         assert!(parse_tasks(&json!({"version":1,"items":[invalid]}).to_string()).is_err());
         assert!(parse_tasks("{\"version\":1,\"items\":[]}").unwrap().is_empty());
+    }
+
+    #[test]
+    fn accepts_integral_legacy_reminders_without_relaxing_validation() {
+        let document = |timestamp: &str| format!(
+            r#"{{"version":1,"items":[{{"id":"legacy","text":"task","status":"todo","deleted":false,"remindAt":{timestamp}}}]}}"#
+        );
+        for timestamp in ["1800000000000", "1800000000000.0"] {
+            let parsed = parse_tasks(&document(timestamp)).unwrap();
+            assert_eq!(parsed[0].remind_at, Some(1_800_000_000_000));
+        }
+        for timestamp in ["1800000000000.5", "\"1800000000000\"", "0.0", "-1.0", "253402300799001.0", "9223372036854775808.0"] {
+            assert!(parse_tasks(&document(timestamp)).is_err(), "must reject {timestamp}");
+        }
+        assert_eq!(parse_tasks(&document("null")).unwrap()[0].remind_at, None);
     }
 
     #[test]

@@ -7,10 +7,10 @@
  */
 export function mcpTargets(target, platform = process.platform, arch = process.arch) {
   const layouts = {
-    'aarch64-apple-darwin': ['darwin-arm64', 'float-todo-mcp'],
-    'x86_64-apple-darwin': ['darwin-x64', 'float-todo-mcp'],
-    'x86_64-pc-windows-msvc': ['win-x64', 'float-todo-mcp.exe'],
-    'aarch64-pc-windows-msvc': ['win-arm64', 'float-todo-mcp.exe'],
+    'aarch64-apple-darwin': ['darwin-arm64', 'todoball-mcp'],
+    'x86_64-apple-darwin': ['darwin-x64', 'todoball-mcp'],
+    'x86_64-pc-windows-msvc': ['win-x64', 'todoball-mcp.exe'],
+    'aarch64-pc-windows-msvc': ['win-arm64', 'todoball-mcp.exe'],
   };
   const hosts = {
     'darwin-arm64': 'aarch64-apple-darwin', 'darwin-x64': 'x86_64-apple-darwin',

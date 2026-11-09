@@ -12,7 +12,7 @@ mod protocol_lock;
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
     if let Err(error) = transport::run().await {
-        eprintln!("Float Todo MCP: {error}");
+        eprintln!("TodoBall MCP: {error}");
         std::process::exit(1);
     }
 }

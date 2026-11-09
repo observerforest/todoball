@@ -11,6 +11,8 @@ const binary = manifest.binaries?.[mcpTargets()[0].key];
 if (manifest.implementation !== 'native' || !binary) throw new Error('Prepare native MCP before running compatibility tests');
 const executable = path.join(resources, binary.path);
 await fs.access(executable);
-await runCommand(process.execPath, ['--test', 'mcp/tests/native-compat.test.mjs'], {
-  cwd: root, env: { ...process.env, FLOAT_TODO_MCP_BINARY: executable },
+const tests = (await fs.readdir(path.join(root, 'mcp/tests')))
+  .filter(name => name.endsWith('.test.mjs')).sort().map(name => `mcp/tests/${name}`);
+await runCommand(process.execPath, ['--test', ...tests], {
+  cwd: root, env: { ...process.env, TODOBALL_MCP_BINARY: executable },
 });

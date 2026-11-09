@@ -5,7 +5,7 @@ import { createPreview } from './preview.js';
 import { bindDrag } from './drag.js';
 import { createGhostLayout } from './ghost-layout.js';
 
-const POSITION_KEY = 'floattodo.ball.position';
+const POSITION_KEY = 'todoball.ball.position';
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 
 /**

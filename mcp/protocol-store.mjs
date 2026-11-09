@@ -23,11 +23,13 @@ export function createProtocolStore(directory, lockDirectory) {
   return {
     read,
     write(notes, expectedRevision) {
-      const next = nextProtocol(notes, Date.now(), randomUUID());
       const release = acquireProtocolLock(lockDirectory);
-      const temporary = path.join(directory, `.protocol.mcp.${next.revision}.tmp`);
+      const revision = randomUUID();
+      const temporary = path.join(directory, `.protocol.mcp.${revision}.tmp`);
       try {
-        if (read().revision !== expectedRevision) throw new Error('protocol_conflict');
+        const current = read();
+        if (current.revision !== expectedRevision) throw new Error('protocol_conflict');
+        const next = nextProtocol(notes, Date.now(), revision, current.autoCollect);
         fs.mkdirSync(directory, { recursive: true });
         fs.writeFileSync(temporary, JSON.stringify(next, null, 2));
         fs.renameSync(temporary, file);
