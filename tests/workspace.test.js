@@ -96,6 +96,17 @@ test('headings distinguish adjacent calendar dates across month and year boundar
   assert.equal(navigationDate('2027-01-04', 'zh', now).key, null);
 });
 
+test('absolute headings do not repeat the calendar date in the supporting detail', () => {
+  const now = new Date(2026, 10, 10, 12).getTime();
+  for (const language of ['zh', 'en']) {
+    const label = navigationDate('2026-11-12', language, now);
+    assert.equal(label.key, null);
+    assert.ok(label.date);
+    assert.ok(!label.detail.includes(label.date), 'the title already supplies the month and day');
+    assert.equal(label.detail, language === 'zh' ? '星期四' : 'Thu');
+  }
+});
+
 test('overlay keyboard loop includes native links and disclosure summaries', t => {
   const { workspace, element, handlers } = fixture(t);
   workspace.show('protocol');

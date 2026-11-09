@@ -18,5 +18,5 @@ export function navigationDate(day, language, now = Date.now()) {
   const locale = language === 'en' ? 'en-US' : 'zh-CN';
   const date = selected.toLocaleDateString(locale, { month: language === 'en' ? 'short' : 'long', day: 'numeric' });
   const weekday = selected.toLocaleDateString(locale, { weekday: language === 'en' ? 'short' : 'long' });
-  return { key, date, detail: `${date} ${weekday}` };
+  return { key, date, detail: key ? `${date} ${weekday}` : weekday };
 }

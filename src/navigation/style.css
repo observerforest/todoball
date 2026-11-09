@@ -1,8 +1,10 @@
 .workspace-base { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .workspace-header { padding: 16px 12px 8px 18px; gap: 6px; flex: none; }
-.workspace-heading { min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 7px; }
-.workspace-heading h1 { font-size: 25px; font-weight: 750; line-height: 1.2; letter-spacing: -.03em; }
-.workspace-heading .date { font-size: 10px; letter-spacing: 0; font-weight: 400; }
+.workspace-heading { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+.workspace-heading h1 { min-width: 0; flex-shrink: 0; font-size: 17px; font-weight: 700; line-height: 1.2; letter-spacing: -.03em; }
+.workspace-heading .date { overflow: hidden; text-overflow: ellipsis; font-size: 10px; letter-spacing: 0; font-weight: 400; }
+.workspace-heading .date:empty { display: none; }
+.workspace-heading .badge { flex: none; margin-left: 0; }
 .workspace-header .tools .icon { width: 28px; height: 28px; position: relative; }
 .workspace-header .timer-dot { position: absolute; right: 2px; top: 2px; width: 5px; height: 5px; border-radius: 50%; background: #34a365; }
 .workspace-header .timer-dot.finished { background: #d4a127; }
