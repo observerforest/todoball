@@ -12,7 +12,8 @@ import { createSchedule } from './schedule/controller.js';
 import { createProtocol } from './protocol/controller.js';
 import { MAX_NOTES_LENGTH, parseProtocol } from './protocol/model.js';
 import { scheduleDay } from './schedule/model.js';
-import { createItemAction } from './todo/action-button.js';
+import { createTodoRow } from './todo/row.js';
+import { createStatusMenu } from './todo/status-menu.js';
 import { createGroupTitle } from './todo/group-title.js';
 import { parseGroupInput } from './todo/group-input.js';
 import { createReminderPicker } from './todo/reminder-picker.js';
@@ -202,6 +203,8 @@ window.addEventListener('storage', event => {
 function renderDate() {
   const label = navigationDate(schedule.selectedDay(), getLanguage());
   const all = workspace.basePage() === 'todo';
+  $('status-context').hidden = !all;
+  if (!all) statusMenu.close();
   $('view-title').textContent = all ? t('allTasks') : label.key ? t(label.key) : label.date;
   $('date').textContent = all ? '' : label.detail;
 }
@@ -227,21 +230,22 @@ function change(id, changes) {
   if (it) touch(it, changes);
   render();
 }
+const statusMenu = createStatusMenu({ root: $('status-context'), onSelect(status) { tab = status; render(false); } });
 const setStatus = (id, status) => change(id, { status });
 const remove = (id) => change(id, { deleted: true });
+function taskAction(id, action) {
+  if (!dataLoaded) return;
+  if (action === 'schedule') editSchedule(id);
+  else if (action === 'editReminder' || action === 'remind') { editing = id; reminderDraft = null; render(false); }
+  else if (action === 'clearReminder') setReminder(id, null);
+  else if (action === 'delete') remove(id);
+  else setStatus(id, action);
+}
 function setReminder(id, at) {
   editing = null;
   reminderDraft = null;
   change(id, { remindAt: at, notified: false });
 }
-
-// Hover buttons shown on each item, per tab. "remind" adds or clears a reminder.
-const ACTIONS = {
-  todo: [["scheduleAdd", "schedule"], ["remind", "remind"], ["pending", "pending"], ["cancelAction", "cancelled"], ["delete", null]],
-  pending: [["remind", "remind"], ["moveBack", "todo"], ["cancelAction", "cancelled"], ["delete", null]],
-  done: [["delete", null]],
-  cancelled: [["moveBack", "todo"], ["delete", null]],
-};
 
 // ---- Reminders: handed to the Rust side, which fires the notifications ----
 let lastTaskReminders = [];
@@ -305,11 +309,7 @@ function render(save = true) {
   timers.updateTasks(data.items, dataLoaded);
   schedule.updateItems(data.items);
   updateBall(items);
-  for (const b of document.querySelectorAll("#tabs button")) {
-    const n = items.filter((x) => x.status === b.dataset.status).length;
-    b.classList.toggle("active", b.dataset.status === tab);
-    b.querySelector(".tab-count").textContent = n || "";
-  }
+  statusMenu.update(items, tab);
 
   const shown = items.filter((x) => x.status === tab);
   list.innerHTML = "";
@@ -325,62 +325,10 @@ function render(save = true) {
     list.appendChild(createGroupTitle({ tag, input }));
 
     for (const it of group) {
-      const row = document.createElement("div");
-      row.className = `item ${it.status}`;
-
-      const check = document.createElement("button");
-      check.className = "check";
-      check.title = t(isActive(it) ? "done" : "restoreTodo");
-      check.onclick = () => setStatus(it.id, isActive(it) ? "done" : "todo");
-
-      const text = document.createElement("div");
-      text.className = "text";
-      text.textContent = it.text;
-      if (it.schedule && ['todo', 'done'].includes(it.status)) {
-        const planned = document.createElement('button');
-        planned.type = 'button'; planned.className = 'when schedule-when';
-        const ending = scheduleDay(it.schedule.start) === scheduleDay(it.schedule.end)
-          ? formatReminderTime(it.schedule.end).slice(11) : formatWhen(it.schedule.end, Date.now(), getLanguage());
-        planned.textContent = '▦ ' + formatWhen(it.schedule.start, Date.now(), getLanguage()) + ' → ' + ending;
-        planned.title = t('scheduleEdit'); planned.setAttribute('aria-label', t('scheduleEdit') + ': ' + it.text);
-        planned.onclick = () => editSchedule(it.id); text.append(planned);
-      }
-      if (it.remindAt && isActive(it)) {
-        const when = document.createElement("button");
-        when.type = "button";
-        when.className = "when" + (it.remindAt <= Date.now() ? " due" : "");
-        when.textContent = "⏰ " + formatWhen(it.remindAt, Date.now(), getLanguage());
-        when.title = t("editReminder");
-        when.setAttribute("aria-label", t("editReminder") + ": " + formatWhen(it.remindAt, Date.now(), getLanguage()));
-        when.onclick = () => { editing = it.id; reminderDraft = null; render(false); };
-        text.appendChild(when);
-      }
-
-      const actions = document.createElement("div");
-      actions.className = "actions";
-      for (const [label, to] of ACTIONS[it.status]) {
-        const action = to === "remind" && it.remindAt ? "clearReminder" : to || "delete";
-        const b = createItemAction({ action, label: t(action === "clearReminder" ? action : label), onClick: () => {
-          if (to === 'schedule') editSchedule(it.id);
-          else if (to === "remind") {
-            if (it.remindAt) setReminder(it.id, null);
-            else { editing = it.id; reminderDraft = null; render(false); }
-          }
-          else if (to) setStatus(it.id, to);
-          else remove(it.id);
-        } });
-        actions.appendChild(b);
-      }
-
-      row.append(check, text, actions);
-      list.appendChild(row);
+      list.append(createTodoRow({ item: it, onAction: taskAction }));
       if (editing === it.id) list.appendChild(picker(it));
     }
   }
-}
-
-for (const b of document.querySelectorAll("#tabs button")) {
-  b.addEventListener("click", () => { tab = b.dataset.status; render(false); });
 }
 
 // ---- Pin ----
@@ -415,6 +363,7 @@ function applyOpacity() {
 
 document.addEventListener("keydown", (e) => {
   if (e.defaultPrevented || e.key !== "Escape") return;
+  if (statusMenu.close(true)) { e.preventDefault(); return; }
   if (workspace.dismiss()) { e.preventDefault(); return; }
   if (schedule.dismiss()) return;
   if (editing) { editing = null; render(false); }

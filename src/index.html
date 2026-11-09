@@ -18,6 +18,7 @@
     <link rel="stylesheet" href="protocol/style.css" />
     <link rel="stylesheet" href="navigation/style.css" />
     <link rel="stylesheet" href="todo/tag-color.css" />
+    <link rel="stylesheet" href="todo/interaction.css" />
     <link rel="stylesheet" href="scrollbar.css" />
   </head>
   <body>
@@ -53,17 +54,10 @@
           <button id="schedule-tab" type="button" role="tab" aria-selected="true" aria-controls="schedule-page"><span data-i18n="schedule">日程</span></button>
           <button id="todo-tab" type="button" role="tab" aria-selected="false" aria-controls="todo-page"><span data-i18n="allTasks">全部</span></button>
         </nav>
-        <div id="workspace-context"></div>
+        <div id="workspace-context"><div id="status-context" class="status-context" hidden></div></div>
       </div>
       <p id="storage-status" class="storage-status" role="status" aria-live="polite" hidden></p>
       <section id="todo-page" class="workspace-page" role="tabpanel" aria-labelledby="todo-tab" hidden>
-      <nav class="tabs" id="tabs">
-        <button data-status="todo" class="active"><span data-i18n="todo">待办</span><span class="tab-count"></span></button>
-        <button data-status="pending"><span data-i18n="pending">搁置</span><span class="tab-count"></span></button>
-        <button data-status="done"><span data-i18n="done">完成</span><span class="tab-count"></span></button>
-        <button data-status="cancelled"><span data-i18n="cancelled">取消</span><span class="tab-count"></span></button>
-      </nav>
-
       <main id="list"></main>
 
       <footer>

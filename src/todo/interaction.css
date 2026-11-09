@@ -1,0 +1,6 @@
+.status-context { position: relative; }
+.status-context[hidden] { display: none; }
+.status-trigger { padding: 6px; color: var(--muted); font-size: 11px; border-radius: 6px; }
+.status-trigger:hover { background: var(--soft); color: var(--ink); }
+.status-menu { top: 30px; right: 0; }
+.status-menu [aria-checked="true"] { font-weight: 700; background: var(--soft); }
