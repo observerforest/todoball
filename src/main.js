@@ -19,6 +19,8 @@ import { formatReminderTime } from './todo/reminder-time.js';
 import { defaultReminderTime } from './todo/reminder-default.js';
 import { prepareInbox, remainingInbox } from './phone/inbox.js';
 import { createPhoneSync } from './phone/sync.js';
+import { createReminderBridge } from './reminders/bridge.js';
+import { isReminderReceipt, taskForReminderReceipt } from './reminders/receipt.js';
 import { createCaptureImporter } from './phone/importer.js';
 import { createTaskRepository } from './storage/task-repository.js';
 import { createTaskLifecycle } from './storage/task-lifecycle.js';
@@ -240,6 +242,9 @@ const ACTIONS = {
 
 // ---- Reminders: handed to the Rust side, which fires the notifications ----
 let lastTaskReminders = [];
+const reminderBridge = createReminderBridge({ invoke,
+  onError: error => console.error('Reminder schedule could not be updated', error),
+});
 function syncReminders() {
   if (!remindersReady) return;
   if (dataLoaded) lastTaskReminders = visible(data)
@@ -248,11 +253,19 @@ function syncReminders() {
   const list = [...lastTaskReminders];
   const countdown = timers.reminder();
   if (countdown) list.push(countdown);
-  invoke("set_reminders", { list });
+  void reminderBridge.replace(list);
 }
 
-const reminderListener = listen("reminder-fired", (e) => {
-  if (!timers.handleReminder(e.payload)) change(e.payload, { notified: true });
+const reminderListener = listen("reminder-accepted", (e) => {
+  const receipt = e.payload;
+  if (!isReminderReceipt(receipt)) return;
+  if (receipt.id.startsWith('countdown:')) {
+    const pending = timers.reminder();
+    if (pending?.id === receipt.id && pending.at === receipt.at) timers.handleReminder(receipt.id);
+    return;
+  }
+  const item = taskForReminderReceipt(data.items, receipt);
+  if (item) change(item.id, { notified: true });
 });
 phoneSync.subscribe(syncReminders);
 

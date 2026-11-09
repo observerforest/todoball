@@ -11,72 +11,18 @@ mod mcp_connection;
 mod help;
 mod notification_settings;
 mod desktop_notifications;
-
-use std::sync::Mutex;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
-
-use serde::Deserialize;
+mod reminders;
 use tauri::{
     image::Image,
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Emitter, Manager, WindowEvent,
+    Manager, WindowEvent,
 };
-
-/// A pending reminder, sent over from the panel. `at` is a Unix time in milliseconds.
-#[derive(Deserialize, Clone)]
-struct Reminder {
-    id: String,
-    text: String,
-    at: i64,
-}
-
-/// Reminders are checked here in Rust rather than in the page, because the page's
-/// timers can be slowed down while the panel is hidden.
-#[derive(Default)]
-struct Reminders(Mutex<Vec<Reminder>>);
-
-#[tauri::command]
-fn set_reminders(app: AppHandle, list: Vec<Reminder>) {
-    if let Ok(mut l) = app.state::<Reminders>().0.lock() {
-        *l = list;
-    }
-}
-
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
-}
-
-/// Every second: fire a system notification for each reminder that is due,
-/// and tell the panel so it marks that item as reminded.
-fn start_reminder_loop(app: AppHandle) {
-    std::thread::spawn(move || loop {
-        std::thread::sleep(Duration::from_secs(1));
-        let due: Vec<Reminder> = {
-            let state = app.state::<Reminders>();
-            let Ok(mut l) = state.0.lock() else { continue };
-            let now = now_ms();
-            let (due, keep) = l.drain(..).partition(|r| r.at <= now);
-            *l = keep;
-            due
-        };
-        for r in due {
-            let _ = desktop_notifications::send(
-                &app, &format!("{}:{}", r.id, r.at),
-                app.state::<language::LanguageState>().reminder_title(), &r.text,
-            );
-            let _ = app.emit("reminder-fired", r.id);
-        }
-    });
-}
 
 pub fn run() {
     tauri::Builder::default()
         .manage(shell::ShellState::default())
-        .manage(Reminders::default())
+        .manage(reminders::Reminders::default())
         .manage(apple_reminders::AppleRemindersState::default())
         .manage(shortcut::ShortcutStateData::default())
         // Detect a second launch before notifications, shortcuts or app setup run.
@@ -102,7 +48,7 @@ pub fn run() {
             shell::plan_shell,
             shell::prepare_shell,
             shell::finish_shell,
-            set_reminders,
+            reminders::set_reminders,
             apple_reminders::apple_reminders_status,
             apple_reminders::apple_reminders_connect,
             apple_reminders::apple_reminders_enable,
@@ -171,7 +117,7 @@ pub fn run() {
                 .build(app)?;
 
             // The page restores the saved shortcut. A conflict must not prevent launch.
-            start_reminder_loop(app.handle().clone());
+            reminders::start(app.handle().clone());
             Ok(())
         })
         .on_window_event(|window, event| {
