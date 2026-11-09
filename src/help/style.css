@@ -1,12 +1,14 @@
-.setting-help-links { display: block; padding-top: 10px; }
-.help-links { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.help-links :is(button, a) { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; background: var(--soft); border-radius: 9px; color: var(--ink); font-size: 12px; text-decoration: none; }
+.setting-help-links { display: block; }
+.help-links { display: flex; flex-direction: column; }
+.help-links :is(button, a) { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; color: var(--ink); font-size: 13px; text-decoration: none; }
+.help-links > :first-child { border-radius: 14px 14px 0 0; }
+.help-links > :last-child { border-top: 1px solid var(--line); border-radius: 0 0 14px 14px; }
 .help-links :is(button, a):hover { background: var(--line); }
 .help-links :is(button, a):focus-visible, .help-guide :is(summary, button):focus-visible { outline: 1px solid var(--accent); outline-offset: 3px; }
 .help-links [aria-expanded="true"] { background: var(--line); }
 .help-chevron { display: block; flex: none; width: 18px; height: 18px; transform-origin: center; transition: transform 150ms ease; }
 .help-links [aria-expanded="true"] .help-chevron { transform: rotate(180deg); }
-.help-guide { padding-top: 8px; }
+.help-guide { padding: 0 14px 14px; border-top: 1px solid var(--line); }
 .help-guide[hidden], .help-error[hidden] { display: none; }
 .help-guide summary { cursor: pointer; font-size: 12px; font-weight: 500; }
 .help-topic { margin-top: 16px; }
@@ -14,7 +16,7 @@
 .help-guide ol { padding-left: 20px; font-size: 11px; line-height: 1.7; color: var(--muted); }
 .help-guide li { margin-top: 10px; padding-left: 2px; }
 .help-guide li::marker { color: var(--accent); }
-.help-error { color: #bd5b43; overflow-wrap: anywhere; user-select: text; }
+.help-error { color: #bd5b43; overflow-wrap: anywhere; user-select: text; padding: 0 14px 12px; }
 @media (prefers-reduced-motion: reduce) {
   .help-chevron { transition: none; }
 }

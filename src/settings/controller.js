@@ -1,9 +1,10 @@
-import { getLanguage, setLanguage, t, translatePage } from '../i18n/index.js';
+import { t, translatePage } from '../i18n/index.js';
 import { createShortcutRecorder } from '../shortcut/recorder.js';
 import { createHelp } from '../help/controller.js';
 import { createWindowLayerSetting } from './window-layer.js';
 import { createThemeSetting } from '../theme/setting.js';
 import { createNotificationSetting } from '../notifications/setting.js';
+import { createLanguageSetting } from './language.js';
 
 /**
  * Build the preferences page and keep controls in sync with local preferences.
@@ -12,9 +13,12 @@ import { createNotificationSetting } from '../notifications/setting.js';
  */
 export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity, onOpacityChange, shortcuts, preview, phoneSync, invoke, windowLayer, theme }) {
   root.innerHTML = `
-    <div id="help-settings" class="setting-row setting-help-links"></div>
-    <div id="theme-setting" class="setting-row"></div>
-    <div id="notification-setting" class="setting-row"></div>
+    <div class="preference-group">
+      <div id="theme-setting" class="setting-row"></div>
+      <div id="language-setting" class="setting-row"></div>
+    </div>
+    <div class="preference-group"><div id="notification-setting" class="setting-row"></div></div>
+    <div class="preference-group">
     <div id="window-layer-setting" class="setting-row"></div>
     <div class="setting-row">
       <div class="setting-copy">
@@ -26,13 +30,8 @@ export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity
         <span class="setting-switch-value" aria-hidden="true"></span>
       </button>
     </div>
-    <div class="setting-row">
-      <div class="setting-copy">
-        <p class="setting-title" data-i18n="languageSetting"></p>
-        <p class="setting-help" data-i18n="languageHelp"></p>
-      </div>
-      <button id="language" type="button" class="setting-language" data-i18n-title="languageTitle" data-i18n-label="languageTitle"></button>
     </div>
+    <div class="preference-group">
     <div class="setting-row setting-opacity">
       <div class="setting-opacity-heading">
         <label for="opacity" class="setting-title" data-i18n="opacity"></label>
@@ -41,10 +40,12 @@ export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity
       <input id="opacity" type="range" min="10" max="80" step="5" />
     </div>
     <div id="shortcut-settings" class="setting-row setting-shortcut"></div>
+    </div>
+    <div id="help-settings" class="preference-group setting-help-links"></div>
     <p class="settings-note" data-i18n="settingsNote"></p>
   `;
   const hover = root.querySelector('#hover-expand');
-  const language = root.querySelector('#language');
+  const languageSetting = createLanguageSetting({ root: root.querySelector('#language-setting') });
   const opacity = root.querySelector('#opacity');
   const opacityValue = root.querySelector('#opacity-val');
   const recorder = createShortcutRecorder({ root: root.querySelector('#shortcut-settings'), shortcuts, preview });
@@ -61,7 +62,7 @@ export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity
     translatePage(root);
     hover.setAttribute('aria-checked', String(isHoverEnabled()));
     hover.querySelector('.setting-switch-value').textContent = t(isHoverEnabled() ? 'enabled' : 'disabled');
-    language.textContent = getLanguage() === 'zh' ? '中文' : 'English';
+    languageSetting.refresh();
     refreshOpacity();
     recorder.refresh();
     help.refresh();
@@ -73,14 +74,17 @@ export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity
     onHoverChange(!isHoverEnabled());
     refresh();
   });
-  language.addEventListener('click', () => setLanguage(getLanguage() === 'zh' ? 'en' : 'zh'));
   opacity.addEventListener('input', () => {
     onOpacityChange(Number(opacity.value));
     refreshOpacity();
   });
   refresh();
   return {
-    focus() { hover.focus(); void notificationSetting.check(); },
+    focus() {
+      root.querySelector('#theme-setting input:checked')?.focus({ preventScroll: true });
+      root.scrollTop = 0;
+      void notificationSetting.check();
+    },
     refresh,
     initialize() { help.initialize(); void notificationSetting.check(); },
   };

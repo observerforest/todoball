@@ -1,0 +1,23 @@
+.preferences-overlay {
+  --preference-group: #f6f6f8;
+  --preference-blue: #0869d6;
+  --preference-green: #269952;
+}
+:root[data-theme="dark"] .preferences-overlay {
+  --preference-group: #33312f;
+  --preference-blue: #78b6ff;
+  --preference-green: #35a960;
+}
+.preferences-overlay .overlay-heading { padding: 18px 16px 12px 20px; }
+.preferences-overlay .overlay-heading button { color: var(--preference-blue); font-size: 14px; }
+.preference-group { flex: none; min-width: 0; background: var(--preference-group); border-radius: 14px; }
+.preferences-overlay .setting-row { padding: 12px 14px; border: 0; gap: 10px; }
+.preferences-overlay .setting-row + .setting-row { border-top: 1px solid var(--line); }
+.preferences-overlay .setting-title { font-size: 13px; font-weight: 500; line-height: 1.5; }
+.preferences-overlay .setting-help { margin-top: 3px; font-size: 11px; line-height: 1.5; }
+.preferences-overlay .setting-switch { padding: 4px 0 4px 4px; }
+.preferences-overlay .setting-switch-track { width: 40px; height: 24px; border-radius: 12px; }
+.preferences-overlay .setting-switch-track::after { left: 2px; top: 2px; width: 20px; height: 20px; background: #fff; box-shadow: 0 1px 3px #0003; }
+.preferences-overlay .setting-switch[aria-checked="true"] .setting-switch-track { background: var(--preference-green); }
+.preferences-overlay .setting-switch[aria-checked="true"] .setting-switch-track::after { transform: translateX(16px); background: #fff; }
+.preferences-overlay .setting-switch-value { display: none; }
