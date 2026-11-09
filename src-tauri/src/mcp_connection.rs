@@ -120,15 +120,23 @@ pub fn mcp_connection_info(
 mod tests {
     use super::*;
     use std::fs;
+    use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    static NEXT_FIXTURE: AtomicU64 = AtomicU64::new(0);
 
     struct Fixture(PathBuf);
 
     impl Fixture {
         fn new() -> Self {
             let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
-            let root = std::env::temp_dir().join(format!("float mcp paths {} {stamp}", std::process::id()));
-            fs::create_dir_all(&root).unwrap();
+            Self::at_stamp(stamp)
+        }
+
+        fn at_stamp(stamp: u128) -> Self {
+            let sequence = NEXT_FIXTURE.fetch_add(1, Ordering::Relaxed);
+            let root = std::env::temp_dir().join(format!("float mcp paths {} {stamp} {sequence}", std::process::id()));
+            fs::create_dir(&root).unwrap();
             Self(root)
         }
 
@@ -149,6 +157,17 @@ mod tests {
 
     impl Drop for Fixture {
         fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); }
+    }
+
+    #[test]
+    fn simultaneous_fixtures_never_share_or_remove_each_others_files() {
+        let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let first = Fixture::at_stamp(stamp);
+        let second = Fixture::at_stamp(stamp);
+        assert_ne!(first.0, second.0, "a shared clock tick must not reuse another test's directory");
+        let executable = second.binary("macos", "aarch64");
+        drop(first);
+        assert!(executable.is_file(), "dropping one fixture must leave the other's files intact");
     }
 
     #[test]
