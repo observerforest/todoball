@@ -55,10 +55,10 @@
 .timer-error { width: 100%; color: #ffb4a4; font-size: 10px; text-align: center; }
 .timer-error:empty { display: none; }
 .timer-actions { display: flex; align-items: center; justify-content: center; gap: 22px; margin-top: auto; padding-top: 8px; }
-.timer-actions button { border-radius: 50%; text-align: center; font-size: 12px; font-weight: 600; }
+.timer-actions button { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; padding: 0; border-radius: 50%; text-align: center; font-size: 12px; font-weight: 600; }
 .timer-primary { width: 66px; height: 66px; color: #101816; background: #f3f8f6; }
 .timer-page[data-status="running"] .timer-primary { background: #ffffff20; color: #fff; }
-.timer-secondary { width: 46px; height: 46px; color: #d1dcd8; background: #ffffff12; }
+.timer-actions .timer-secondary { min-width: 46px; height: 46px; padding-inline: 12px; border-radius: 999px; white-space: nowrap; color: #d1dcd8; background: #ffffff12; }
 .timer-page button:disabled { opacity: .3; cursor: default; }
 .timer-page button:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 3px; }
 .timer-note { color: var(--muted); text-align: center; font-size: 10px; }
