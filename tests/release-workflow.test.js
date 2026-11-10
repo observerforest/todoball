@@ -19,7 +19,7 @@ test('normal builds disable updater signing and release mode preserves every ori
   assert.match(source, /workflow_call:/); assert.match(source, /signedRelease:/);
   assert.match(source, /--config scripts\/release\/unsigned.json/);
   assert.match(source, /node scripts\/release\/cli.mjs validate/);
-  for (const gate of ['npm test', 'npm test --prefix mcp', 'npm run prepare:mcp', 'npm run test:mcp-bundle', 'npm run test:mcp-native', 'cargo test --locked --manifest-path mcp/native/Cargo.toml', "python -m unittest discover -s scripts/shortcuts -p 'test_*.py'", 'cargo test --locked --manifest-path src-tauri/Cargo.toml --lib', 'bash scripts/test-apple-reminders.sh', "python -m unittest discover -s scripts/macos -p 'test_*.py'", 'python scripts/check-macos-bundle.py', './scripts/mcp/check-windows-imports.ps1']) assert.ok(source.includes(gate), gate);
+  for (const gate of ['npm test', 'npm test --prefix mcp', 'npm run prepare:bundle', 'npm run test:mcp-bundle', 'npm run test:mcp-native', 'cargo test --locked --manifest-path mcp/native/Cargo.toml', "python -m unittest discover -s scripts/shortcuts -p 'test_*.py'", 'cargo test --locked --manifest-path src-tauri/Cargo.toml --lib', 'bash scripts/test-apple-reminders.sh', "python -m unittest discover -s scripts/macos -p 'test_*.py'", 'python scripts/check-macos-bundle.py', './scripts/mcp/check-windows-imports.ps1']) assert.ok(source.includes(gate), gate);
   assert.equal((source.match(/TAURI_SIGNING_PRIVATE_KEY: \$\{\{ secrets\./g) ?? []).length, 1);
   assert.equal((source.match(/TAURI_SIGNING_PRIVATE_KEY_PASSWORD: \$\{\{ secrets\./g) ?? []).length, 1);
   const afterChecks = source.indexOf('Stage verified signed release artifacts');

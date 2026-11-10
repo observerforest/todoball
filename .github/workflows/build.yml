@@ -68,8 +68,8 @@ jobs:
         run: npm ci --prefix mcp --ignore-scripts --no-audit --no-fund
       - name: Verify MCP behavior
         run: npm test --prefix mcp
-      - name: Compile bundled native MCP
-        run: npm run prepare:mcp -- --target ${{ matrix.mcpTarget }}
+      - name: Prepare complete bundle resources before native tests
+        run: npm run prepare:bundle -- --target ${{ matrix.mcpTarget }}
       - name: Verify MCP without system Node or project dependencies
         run: npm run test:mcp-bundle
       - name: Verify native MCP data compatibility
