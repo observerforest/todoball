@@ -128,6 +128,24 @@ test('checked-in notice snapshots have unique package versions and intact byte d
   }
 });
 
+test('Mac updater OSAKit dependency includes its exact upstream statement and all declared license texts', async t => {
+  const { root, dependency, item, graphs } = await fixture(t);
+  Object.assign(item, { name: 'objc2-osa-kit', version: '0.3.2',
+    repository: 'https://github.com/madsmtm/objc2', license: 'Zlib OR Apache-2.0 OR MIT' });
+  await fs.rm(path.join(dependency, 'LICENSE'));
+  await fs.writeFile(path.join(dependency, '.cargo_vcs_info.json'), JSON.stringify({
+    git: { sha1: '7b1abfd750a2cacaea71d6a56ecfb83cb7de560b' },
+    path_in_vcs: 'framework-crates/objc2-osa-kit',
+  }));
+  const snapshots = fileURLToPath(new URL('../scripts/licenses/', import.meta.url));
+  assert.equal(await writeDependencyNotices(graphs, root, snapshots), 1);
+  const text = await fs.readFile(path.join(root, 'THIRD-PARTY-NOTICES.txt'), 'utf8');
+  assert.match(text, /objc2-osa-kit 0\.3\.2/);
+  for (const name of ['LICENSE.md', 'MIT standard license text', 'Apache-2.0 standard license text', 'Zlib standard license text']) {
+    assert.ok(text.includes(name), name);
+  }
+});
+
 test('generation includes Rust std and preserves previous resources when a notice is missing', async t => {
   const { root, dependency, metadata } = await fixture(t);
   const sysroot = path.join(root, 'toolchain');
