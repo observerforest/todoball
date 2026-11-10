@@ -32,6 +32,10 @@ The bundled MCP program communicates with a client you configure through local s
 
 Your client may send tool results to its AI provider. Review that client’s data practices before connecting it. TodoBall has no built-in cloud AI calls. “Collect unresolved items” supplies a rule to the connected Agent; the app does not actively read your conversations.
 
+## Application updates
+
+Automatic update checks are enabled by default in the desktop app. About 30 seconds after each launch, the app checks GitHub once. You can turn this off in Settings → About or check manually. GitHub receives your IP address, app version and ordinary request information, but no tasks, personal conventions or local data paths. A new version only adds an indicator; you choose when to download and install, and the signature is verified before installation.
+
 ## Contacting the developer and visiting the website
 
 Email you send to lyra.opensource@tideprobe.com gives the developer and email service providers your message, sender address and any attachments for handling your request. Include only information needed to explain the issue. The in-app feedback template does not automatically attach tasks, personal conventions, file paths or screenshots. Feedback emails, including attachments, are retained for 6 months after the corresponding issue is resolved, then deleted. You can request earlier deletion at any time.

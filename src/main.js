@@ -19,6 +19,9 @@ import { createTodoRow } from './todo/row.js';
 import { createStatusMenu } from './todo/status-menu.js';
 import { createUndo } from './todo/undo.js';
 import { createCompletion } from './todo/completion.js';
+import { createUpdater } from './updater/controller.js';
+import { nativeUpdater } from './updater/native.js';
+import { hasActiveTimers, prepareUpdateStorage, updateBlocker } from './updater/storage-guard.js';
 import { createGroupTitle } from './todo/group-title.js';
 import { parseGroupInput } from './todo/group-input.js';
 import { createReminderPicker } from './todo/reminder-picker.js';
@@ -67,7 +70,8 @@ const SETTINGS = "todoball.settings.v1"; // per-computer settings stay local
 
 let data = emptyData();
 let dataLoaded = false;
-let settings = Object.assign({ pinned: false, ghostOpacity: 35, hoverExpand: false, alwaysOnTop: false, theme: 'system' }, loadLocal(SETTINGS, {}));
+let settings = Object.assign({ pinned: false, ghostOpacity: 35, hoverExpand: false, alwaysOnTop: false, theme: 'system', autoCheckUpdates: true }, loadLocal(SETTINGS, {}));
+let updateLocked = false;
 let tab = "todo";
 let reminderDraft = null;
 let storageInfo = null;
@@ -86,12 +90,12 @@ const theme = createTheme({
 
 // ---- File sync ----
 function persist() { return repository.save(); }
-function reload() { return taskLifecycle.reload(); }
+function reload() { if (!updateLocked) return taskLifecycle.reload(); }
 
 // Lines added on the phone: turn them into items, then remove them from the inbox.
 let importing = false;
 async function importInbox() {
-  if (importing || !dataLoaded) return;
+  if (importing || !dataLoaded || updateLocked) return;
   importing = true;
   try {
     let previous = '';
@@ -125,7 +129,7 @@ const windowLayer = createWindowLayer({
   save(enabled) { settings.alwaysOnTop = enabled; saveSettings(); },
 });
 let expandingTimerMode = null;
-const shell = createShell({ isPinned: () => settings.pinned, isHoverEnabled: () => settings.hoverExpand === true, matchesShortcut: event => shortcuts.matches(event),
+const shell = createShell({ isPinned: () => settings.pinned, isHoverEnabled: () => settings.hoverExpand === true, isInteractionLocked: () => updateLocked, matchesShortcut: event => shortcuts.matches(event),
   matchesCaptureShortcut: event => shortcuts.capture.matches(event), onCapture: () => quickCapture.focus(), capturePending: () => quickCapture.pending(),
   onStopPointExtend: () => timers.extendStop(), onStopPointEnd: () => timers.reset('stopwatch'),
   onTimerOpen: kind => { expandingTimerMode = kind; }, onExpanded: () => {
@@ -147,9 +151,31 @@ const timers = createTimers({
   },
 });
 const focusNavigation = createFocusNavigation({ timers, control: $('timer-toggle'), showPage: () => workspace.show('timer', false) });
+const updater = createUpdater({
+  available: !!T, native: nativeUpdater(invoke),
+  readEnabled: () => settings.autoCheckUpdates !== false,
+  saveEnabled(enabled) {
+    const next = { ...settings, autoCheckUpdates: enabled };
+    localStorage.setItem(SETTINGS, JSON.stringify(next)); settings = next;
+  },
+  blocker: updateStorageBlocker,
+  activeTimers: () => hasActiveTimers(timers.snapshot()),
+  lock(locked) { updateLocked = locked; $('shell').inert = locked; if (!locked) { void reload(); } },
+  prepare: () => prepareUpdateStorage({
+    blocker: updateStorageBlocker, flush: () => repository.drainForUpdate(),
+    hasPending: () => repository.hasPending(), persistTimers: () => timers.persistForUpdate(),
+  }),
+});
+function updateStorageBlocker() {
+  return updateBlocker({
+    capture: quickCapture.snapshot(), protocol: protocol.snapshot(), inputText: parseGroupInput(input).text,
+    editorOpen: !!editing || schedule.editing(),
+    importing: !dataLoaded || importing || captures.pending() || phoneSync.snapshot().busy || completion.active.size > 0,
+  });
+}
 const preferences = createSettings({
   root: $("settings-page"),
-  shortcuts, captureShortcuts: shortcuts.capture, preview: !T, phoneSync, invoke, windowLayer, theme,
+  shortcuts, captureShortcuts: shortcuts.capture, preview: !T, phoneSync, invoke, windowLayer, theme, updater,
   stopPoint: {
     read: () => settings,
     save(value) {
@@ -197,12 +223,12 @@ const captures = createCaptureImporter({
   invoke, items: () => data.items, append: items => data.items.push(...items), persist,
   changed: () => render(false), report: issue => phoneSync.setCaptureIssue(issue),
 });
-listen('phone-captures-changed', () => { if (dataLoaded) void captures.request(); });
+listen('phone-captures-changed', () => { if (dataLoaded && !updateLocked) void captures.request(); });
 function editSchedule(id) { if (dataLoaded) { workspace.show('schedule'); schedule.edit(id); } }
 
 const repository = createTaskRepository({
   invoke, getData: () => data, setData: value => { data = value; },
-  onSaved() { render(false); if (dataLoaded) void phoneSync.sync(); },
+  onSaved() { render(false); if (dataLoaded && !updateLocked) void phoneSync.sync(); },
   onUnavailable: error => taskLifecycle.unavailable(error),
 });
 const taskLifecycle = createTaskLifecycle({
@@ -215,16 +241,17 @@ const taskLifecycle = createTaskLifecycle({
   },
   onReady() {
     dataLoaded = true; phoneSync.setDataReady(true); refreshStorageStatus(); render(false);
-    void importInbox(); void captures.request(); void phoneSync.sync();
+    if (!updateLocked) { void importInbox(); void captures.request(); void phoneSync.sync(); }
   },
 });
-const quickCapture = createQuickCapture({ root: $('quick-capture'), save: item => repository.add(item), ready: () => dataLoaded,
+const quickCapture = createQuickCapture({ root: $('quick-capture'), save: item => repository.add(item), ready: () => dataLoaded && !updateLocked,
   close: options => shell.closeCapture(options) });
 function refreshStorageStatus() {
   renderStorageStatus({ root: $('storage-status'), pages: [$('todo-page'), $('schedule-page')], input,
     ready: dataLoaded, pending: repository.hasPending(), translate: t });
 }
 listen('file-changed', event => {
+  if (updateLocked) return;
   if (event.payload === 'protocol.json') void protocol.reload();
   else if (event.payload === 'inbox.txt') void importInbox();
   else void reload();
@@ -432,6 +459,7 @@ function applyOpacity() {
 }
 
 document.addEventListener("keydown", (e) => {
+  if (updateLocked) return;
   if (e.defaultPrevented || e.key !== "Escape") return;
   if (statusMenu.close(true)) { e.preventDefault(); return; }
   if (workspace.dismiss()) { e.preventDefault(); return; }
@@ -440,11 +468,11 @@ document.addEventListener("keydown", (e) => {
   else if (!settings.pinned) shell.collapse();
 });
 
-window.addEventListener("focus", () => { renderDate(); render(false); if (shell.captureActive()) quickCapture.focus(); else workspace.focus(); });
+window.addEventListener("focus", () => { if (updateLocked) return; renderDate(); render(false); if (shell.captureActive()) quickCapture.focus(); else workspace.focus(); });
 setInterval(() => render(false), 60e3); // refresh "due" highlighting
 // A single coalesced request checks for delayed iCloud records while the app is open.
 setInterval(() => {
-  if (!dataLoaded) return;
+  if (!dataLoaded || updateLocked) return;
   void phoneSync.sync(); void captures.request(); void importInbox();
 }, 30e3);
 
@@ -477,6 +505,7 @@ applyLanguage();
 
 // ---- Start ----
 async function start() {
+  updater.start();
   renderDate();
   applyPin();
   applyOpacity();

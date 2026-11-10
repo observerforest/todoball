@@ -31,6 +31,13 @@
       "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; frame-src 'none'; form-action 'none'"
     }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEEzRDE2NTVBNDkxNjgyMjIKUldRaWdoWkpXbVhSbzVlZXhJYUYydzE4QnppOHphWFlUUjBGbmhScTlidFk5bU13QXhHMmY1RUQK",
+      "endpoints": ["https://github.com/observerforest/todoball/releases/latest/download/latest.json"],
+      "windows": { "installMode": "passive" }
+    }
+  },
   "bundle": {
     "active": true,
     "createUpdaterArtifacts": true,

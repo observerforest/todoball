@@ -14,10 +14,10 @@ const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
 
 /**
  * Own the ball/card lifecycle and serialize transitions, including rapid toggles.
- * @param {{isPinned: () => boolean, isHoverEnabled?: () => boolean, matchesShortcut?: Function, matchesCaptureShortcut?: Function, onExpanded: () => void, onCapture?: () => void, capturePending?: () => boolean, onTimerOpen?: Function, onStopPointExtend?:()=>void, onStopPointEnd?:()=>void}} options Local preferences, shortcut matchers, focus callbacks and stopwatch stop-point actions. A pending capture save blocks dismissing its surface.
+ * @param {{isPinned: () => boolean, isHoverEnabled?: () => boolean, isInteractionLocked?: () => boolean, matchesShortcut?: Function, matchesCaptureShortcut?: Function, onExpanded: () => void, onCapture?: () => void, capturePending?: () => boolean, onTimerOpen?: Function, onStopPointExtend?:()=>void, onStopPointEnd?:()=>void}} options Local preferences, shortcut matchers, focus callbacks and stopwatch stop-point actions. A pending capture save blocks dismissing its surface.
  * @returns {{ready: Function, collapse: Function, minimize: Function, captureActive: Function, closeCapture: Function, updateCount: Function, updateTimer: Function}} Serialized ball/card/capture controls; existing page drafts and timers stay intact.
  */
-export function createShell({ isPinned, isHoverEnabled = () => false, matchesShortcut = () => false, matchesCaptureShortcut = () => false, onExpanded, onCapture = () => {}, capturePending = () => false, onTimerOpen = () => {}, onStopPointExtend = () => {}, onStopPointEnd = () => {} }) {
+export function createShell({ isPinned, isHoverEnabled = () => false, isInteractionLocked = () => false, matchesShortcut = () => false, matchesCaptureShortcut = () => false, onExpanded, onCapture = () => {}, capturePending = () => false, onTimerOpen = () => {}, onStopPointExtend = () => {}, onStopPointEnd = () => {} }) {
   const host = document.getElementById('shell');
   const card = document.getElementById('card');
   const bubble = document.getElementById('bubble');
@@ -212,6 +212,7 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
     }
   }
   function request(open) {
+    if (isInteractionLocked()) return;
     if ((capture || desiredCapture) && capturePending()) return;
     hoverExpand.pause();
     if (open) { wantsMinimized = false; minimizeControls.clear(); savedFeedbackPending = false; savedFeedback.cancel(); }
@@ -219,6 +220,7 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
     desiredCapture = false; desired = open; void drain();
   }
   function requestCapture(event) {
+    if (isInteractionLocked()) return;
     savedFeedbackPending = false; savedFeedback.cancel();
     if (Number.isInteger(event?.payload)) captureGeneration = event.payload;
     hoverExpand.pause(); wantsMinimized = false; minimizeControls.clear();
@@ -230,6 +232,7 @@ export function createShell({ isPinned, isHoverEnabled = () => false, matchesSho
     hoverExpand.pause(); desired = false; desiredCapture = false; returnCaptureFocus = { restore: true, generation: captureGeneration }; void drain();
   }
   function minimize() {
+    if (isInteractionLocked()) return;
     savedFeedbackPending = false; savedFeedback.cancel();
     hoverExpand.pause(); minimizeControls.clear(); wantsMinimized = true; void drain();
   }

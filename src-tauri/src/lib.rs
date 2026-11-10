@@ -14,6 +14,7 @@ mod help;
 mod notification_settings;
 mod desktop_notifications;
 mod reminders;
+mod updater;
 use tauri::{
     image::Image,
     menu::{Menu, MenuItem},
@@ -29,11 +30,14 @@ pub fn run() {
         .manage(apple_reminders::AppleRemindersState::default())
         .manage(shortcut::ShortcutStateData::default())
         .manage(capture::CaptureState::default())
+        .manage(updater::UpdaterState::default())
         // Detect a second launch before notifications, shortcuts or app setup run.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             shell::reveal(app);
         }))
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_positioner::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
@@ -41,6 +45,9 @@ pub fn run() {
                 .build(),
         )
         .invoke_handler(tauri::generate_handler![
+            updater::updater_check,
+            updater::updater_download,
+            updater::updater_install,
             shortcut::set_shortcut,
             shortcut::set_shortcut_recording,
             capture::finish_capture,

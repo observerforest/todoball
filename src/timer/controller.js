@@ -4,6 +4,7 @@ import { initialTimers, restoreTimers, changeClock, advanceTimers, countdownRemi
 import { STOP_POINT_MIN, STOP_POINT_MAX, stopPointDuration, createStopPoint, extendStopPoint, stopPointReminder, acceptStopPoint } from './stop-point.js';
 import { createTimerView } from './view.js';
 import { isLinkableTask, reconcileTaskLinks } from './task-link.js';
+import { persistTimerState } from './persistence.js';
 
 const KEY = 'todoball.timers.v1';
 const KINDS = ['stopwatch', 'countdown'];
@@ -155,6 +156,8 @@ export function createTimers({ root, onChange, onIndicator, isVisible, onCollaps
   }
   return {
     show,
+    /** @returns {void} Acknowledges the current snapshot or throws; updates must not proceed after a failed write. */
+    persistForUpdate() { persistTimerState(localStorage, KEY, state); },
     /** @returns {object} Detached timer state, safe for callers to inspect without mutating active clocks. */
     snapshot() { return structuredClone(state); },
     toggle,

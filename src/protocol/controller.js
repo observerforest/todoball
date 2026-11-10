@@ -11,7 +11,7 @@ import { createAutoCollect } from './auto-collect.js';
 /**
  * Present a first-connection handoff separately from saved collaboration conventions.
  * @param {{root: HTMLElement, invoke: Function, preview: boolean}} options Host, native bridge and preview flag. Connection metadata is read without starting services or changing client settings.
- * @returns {{focus: () => void, reload: () => Promise<boolean>, refreshLanguage: () => void}} Page lifecycle controls; tab switches and translation preserve drafts.
+ * @returns {{focus: () => void, reload: () => Promise<boolean>, refreshLanguage: () => void, snapshot: () => object}} Page lifecycle and editor snapshot; tab switches and translation preserve drafts.
  */
 export function createProtocol({ root, invoke, preview }) {
   root.innerHTML = `
@@ -109,6 +109,7 @@ export function createProtocol({ root, invoke, preview }) {
     } finally { copying = false; refresh(); }
   });
   return {
+    snapshot: editor.snapshot,
     focus() { copy.focus({ preventScroll: true }); root.scrollTop = 0; copyStatus = ''; void editor.load(); void connection.load(); },
     async reload() { const results = await Promise.all([editor.load(), connection.load()]); return results.every(Boolean); },
     refreshLanguage: refresh,

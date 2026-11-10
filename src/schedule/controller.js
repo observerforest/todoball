@@ -8,7 +8,7 @@ import { createTimerBanner } from './timer-banner.js';
 /**
  * Own the daily timeline, task trays and editing over the shared todo data source.
  * @param {{root:HTMLElement, navigation:HTMLElement, actionHost:HTMLElement, onSave:Function, onRemove:Function, onAction:Function, onPlanAll:Function, onTimer:Function, onOpenTimer:Function, onToggleTimer:Function, onEndTimer:Function, onDayChange?:Function}} options Shared task/clock operations and selected-day navigation.
- * @returns {object} Selected day, task/timer refresh, editing and focus controls.
+ * @returns {object} Selected day, task/timer refresh, editing() state and focus controls.
  */
 export function createSchedule({ root, navigation, actionHost, onSave, onRemove, onAction, onPlanAll, onTimer,
   onOpenTimer, onToggleTimer, onEndTimer, onDayChange = () => {} }) {
@@ -64,6 +64,7 @@ export function createSchedule({ root, navigation, actionHost, onSave, onRemove,
   navigation.querySelector('[data-today]').addEventListener('click', () => { day = scheduleDay(); render(); timeline.scrollToNow(); });
   translatePage(root); translatePage(navigation);
   return {
+    editing: editor.isOpen,
     selectedDay: () => day,
     focus() { if (!root.contains(document.activeElement)) viewport.focus({ preventScroll: true }); },
     updateItems(next, fading = new Set()) { items = next; completing = fading; render(); }, edit,

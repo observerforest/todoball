@@ -18,11 +18,17 @@ export async function readTaskSnapshot(invoke) {
  * Serialize local saves and retry changed disk versions without losing in-flight edits.
  * Failed edits remain pending in memory only; callers must keep the app open for recovery.
  * @param {{invoke: Function, getData: Function, setData: Function, onSaved?: Function, onUnavailable?: Function, wait?: Function, attempts?: number}} options Data access, lifecycle callbacks and bounded retry controls.
- * @returns {{read: Function, save: Function, flush: Function, add: Function, patchIf: Function, transact: Function, hasPending: Function}} Adds are acknowledged after storage, deduplicated by ID and serialized with ordinary saves. Failed writes reject without adding the draft to memory.
+ * @returns {{read: Function, save: Function, flush: Function, drainForUpdate: Function, add: Function, patchIf: Function, transact: Function, hasPending: Function}} Adds are acknowledged after storage, deduplicated by ID and serialized with ordinary saves. Failed writes reject without adding the draft to memory.
  */
 export function createTaskRepository({ invoke, getData, setData, onSaved = () => {}, onUnavailable = () => {},
   wait = ms => new Promise(resolve => setTimeout(resolve, ms)), attempts = 5 }) {
   let requested = 0, saved = 0, queue = Promise.resolve();
+  const operations = new Set();
+  function track(result) {
+    operations.add(result);
+    result.then(() => operations.delete(result), () => operations.delete(result));
+    return result;
+  }
   async function commit() {
     if (saved === requested) return;
     const generation = requested;
@@ -52,7 +58,7 @@ export function createTaskRepository({ invoke, getData, setData, onSaved = () =>
   }
   function flush() {
     queue = queue.catch(() => {}).then(commit);
-    return queue;
+    return track(queue);
   }
   async function add(item) {
     await commit();
@@ -121,17 +127,23 @@ export function createTaskRepository({ invoke, getData, setData, onSaved = () =>
     read: () => readTaskSnapshot(invoke),
     save() { requested++; return flush(); },
     flush,
+    /** @returns {Promise<void>} Strict acknowledgement for shutdown: failed in-flight edits must block installation, even if a later queue entry succeeds. The caller prevents new local edits. */
+    async drainForUpdate() {
+      await Promise.all([queue, ...operations]);
+      await commit();
+      if (saved !== requested || operations.size) throw Error('unsaved_work');
+    },
     add(item) {
       const result = queue.catch(() => {}).then(() => add(item));
-      queue = result; return result;
+      queue = result; return track(result);
     },
     patchIf(id, expected, changes) {
       const result = queue.catch(() => {}).then(() => patch(id, expected, changes));
-      queue = result; return result;
+      queue = result; return track(result);
     },
     transact(propose) {
       const result = queue.catch(() => {}).then(() => transact(propose));
-      queue = result; return result;
+      queue = result; return track(result);
     },
     hasPending: () => requested > saved,
   };

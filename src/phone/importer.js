@@ -3,7 +3,7 @@ import { phoneCapture } from './inbox.js';
 /**
  * Drain immutable phone capture files, acknowledging only after a successful save.
  * @param {{invoke: Function, items: () => object[], append: (items: object[]) => void, persist: () => Promise<unknown>, changed: () => void, report: (state: {invalid: number, failed: boolean}) => void}} options Storage and task-model operations.
- * @returns {{request: () => Promise<void>}} Coalesced importer; burst work is bounded and the caller schedules catch-up while open.
+ * @returns {{request: () => Promise<void>, pending: () => boolean}} Coalesced importer; burst work is bounded and the caller schedules catch-up while open.
  */
 export function createCaptureImporter({ invoke, items, append, persist, changed, report }) {
   let running = null;
@@ -42,6 +42,7 @@ export function createCaptureImporter({ invoke, items, append, persist, changed,
     }
   }
   return {
+    pending: () => running !== null,
     request() {
       if (running) return running;
       running = drain().catch(error => {

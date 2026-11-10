@@ -10,10 +10,10 @@ import { createStopPointSetting } from './stop-point.js';
 
 /**
  * Build the preferences page and keep controls in sync with local preferences.
- * @param {{root: HTMLElement, isHoverEnabled: () => boolean, onHoverChange: (enabled: boolean) => void, getOpacity: () => number, onOpacityChange: (opacity: number) => void, shortcuts: object, captureShortcuts?: object, preview: boolean, phoneSync: object, invoke: Function, windowLayer: object, theme: object, stopPoint: {read:()=>object,save:(value:object)=>void}}} options Settings host, native phone/window integration and local preferences; opacity uses percentages from 10 to 80; stop defaults apply only to future runs.
+ * @param {{root: HTMLElement, isHoverEnabled: () => boolean, onHoverChange: (enabled: boolean) => void, getOpacity: () => number, onOpacityChange: (opacity: number) => void, shortcuts: object, captureShortcuts?: object, preview: boolean, phoneSync: object, invoke: Function, windowLayer: object, theme: object, stopPoint: {read:()=>object,save:(value:object)=>void}, updater?: object}} options Settings host, native phone/window integration and local preferences; opacity uses percentages from 10 to 80; stop defaults apply only to future runs.
  * @returns {{focus: () => void, refresh: () => void, initialize: () => void}} Focus, translation, read-only notification checks and non-blocking phone setup.
  */
-export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity, onOpacityChange, shortcuts, captureShortcuts, preview, phoneSync, invoke, windowLayer, theme, stopPoint }) {
+export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity, onOpacityChange, shortcuts, captureShortcuts, preview, phoneSync, invoke, windowLayer, theme, stopPoint, updater }) {
   root.innerHTML = `
     <div class="preference-group">
       <div id="theme-setting" class="setting-row"></div>
@@ -61,7 +61,7 @@ export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity
   const themeSetting = createThemeSetting({ root: root.querySelector('#theme-setting'), theme });
   const notificationSetting = createNotificationSetting({ root: root.querySelector('#notification-setting'), invoke, preview });
   const help = createHelp({ root: root.querySelector('#help-settings'), preview, invoke, phoneSync });
-  const about = createAbout({ root: root.querySelector('#about-settings') });
+  const about = createAbout({ root: root.querySelector('#about-settings'), updater });
   const stopSetting = createStopPointSetting({ root: root.querySelector('#stop-point-setting'), ...stopPoint });
   function refreshOpacity() {
     opacity.value = getOpacity();

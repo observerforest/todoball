@@ -22,7 +22,7 @@ Data: requested tool results may include tasks, task reminder settings, conventi
 
 ## GitHub
 
-Purpose: the current project page, build downloads and issue links. Its website services are involved when you visit those destinations or submit content there. The app does not automatically attach tasks to GitHub requests.
+Purpose: the project page, releases, issue links and application updates. Automatic update checks are enabled by default in the desktop app. About 30 seconds after each launch, the app checks GitHub once. You can turn this off in Settings → About or check manually. GitHub receives your IP address, app version and ordinary request information, but no tasks, personal conventions or local data paths. A new version only adds an indicator; you choose when to download and install, and the signature is verified before installation.
 
 The repository remains private before publication. Download availability depends on the actual release status. GitHub may process visit and account information under its policy: https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement.
 

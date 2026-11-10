@@ -4,7 +4,7 @@ Draft prepared: 2026-11-10
 
 Pre-release draft: the website is still being built. Website logs and service configuration remain to be confirmed. This is not an effective global compliance statement.
 
-Updates are downloaded and installed manually. There is no background update check, download or automatic installation.
+The app can check for new versions after launch. You choose when to download and install.
 
 ## Unreleased
 
@@ -17,9 +17,9 @@ These describe the current development version, not an already available public 
 
 ## How to update
 
-Use the Website entry in Settings to view actual releases and installation instructions. There is no background update check, and this page does not contact a server to check for newer versions.
+Automatic update checks are enabled by default in the desktop app. About 30 seconds after each launch, the app checks GitHub once. You can turn this off in Settings → About or check manually. GitHub receives your IP address, app version and ordinary request information, but no tasks, personal conventions or local data paths. A new version only adds an indicator; you choose when to download and install, and the signature is verified before installation.
 
-Quit the old app, back up data and read that release’s compatibility notes before installing. Any need to change MCP configuration or grant permissions again will be described in the release notes. Do not run old and new copies writing to the same data directory simultaneously.
+Save your work, back up data and read the release’s compatibility notes before installing. In-app installation restarts TodoBall; quit the old app before manually replacing it. Any need to change MCP configuration or grant permissions again will be described in the release notes. Do not run old and new copies writing to the same data directory simultaneously.
 
 ## Application version and policy date
 
