@@ -1,0 +1,8 @@
+.wrangler/
+.dev.vars*
+.env*
+wrangler.json
+wrangler.jsonc
+wrangler.toml
+*.pem
+*.key
