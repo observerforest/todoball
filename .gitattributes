@@ -1,0 +1,7 @@
+# These sources are copied verbatim or checked against upstream byte digests.
+/LICENSE -text
+/scripts/licenses/sources/** -text
+
+# Generated notices are compared with deterministic LF output on every platform.
+/src/about/generated.js text eol=lf
+/docs/legal/*.md text eol=lf
