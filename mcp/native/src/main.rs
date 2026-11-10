@@ -1,6 +1,8 @@
 mod domain;
 mod paths;
 mod protocol;
+mod protocol_response;
+mod protocol_version;
 mod store;
 mod time;
 mod tools;

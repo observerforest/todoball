@@ -42,7 +42,7 @@ const copy = {
     paths: '以下路径由桌面 App 生成，只适用于这台电脑。只合并 todoball 项，保留其他服务；同名项指向不同目录时先确认。移动或重装 App 后重新复制配置。',
     preview: '这是浏览器预览示例，含占位符，不能用于连接。请在已安装的桌面 App 中复制本机配置；缺项先询问用户，不猜路径或自行安装。',
     unavailable: '内置 MCP 尚未就绪，无法生成连接配置。请先在桌面 App 中检查安装，不要克隆项目或安装依赖。',
-    verify: '接入后调用 read_protocol 获取规则和个人约定，再用 list_todos 核对数据目录，仅通过读取验证连接。以后开始协作直接 read_protocol，无需重复这份接入说明。',
+    verify: '接入后调用 read_protocol 获取规则和个人约定，再用 list_todos 核对数据目录，仅通过读取验证连接。以后每次读写待办前用 read_protocol 检查：仍记得对应内容时传 known_content_version，忘记时不传版本获取全文；无需重复这份接入说明。',
   },
   en: {
     title: 'Connect TodoBall',
@@ -51,7 +51,7 @@ const copy = {
     paths: 'These paths come from the desktop app and apply only to this computer. Merge only todoball, preserving other servers. Confirm before replacing an existing entry that points elsewhere. Copy a fresh configuration after moving or reinstalling the app.',
     preview: 'This browser preview contains placeholders and cannot be used to connect. Copy the device configuration from the installed desktop app. Ask the user about missing items; do not guess paths or install anything.',
     unavailable: 'Bundled MCP is not ready, so no connection configuration is available. Check the desktop app installation first; do not clone the project or install dependencies.',
-    verify: 'After connecting, call read_protocol for rules and personal conventions, then list_todos to verify the data directory. Validate with reads only. For later sessions, start with read_protocol; this setup text is no longer needed.',
+    verify: 'After connecting, call read_protocol for rules and personal conventions, then list_todos to verify the data directory. Validate with reads only. Before each later task read or write, check read_protocol: pass known_content_version only while you remember its contents; otherwise omit it for the full text. This setup text is no longer needed.',
   },
 };
 

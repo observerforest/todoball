@@ -10,7 +10,7 @@
 2. 点击“**复制接入说明**”，交给目标 Agent，请它为当前客户端配置连接。复制内容已包含本机原生程序路径和桌面数据目录，客户端直接运行该程序。
 3. 连接后先调用 `read_protocol`，再用 `list_todos` 核对数据目录与事项。验证只读，不需要创建或删除真实事项。
 
-只合并客户端中的 `todoball` 配置，保留其他服务；同名项指向不同目录时先确认。复制说明不会自动修改其他客户端。后续开始协作直接读取协议，不用重复发送接入说明。
+只合并客户端中的 `todoball` 配置，保留其他服务；同名项指向不同目录时先确认。复制说明不会自动修改其他客户端。后续通过 `read_protocol` 检查协议版本，不用重复发送接入说明。
 
 从旧名 Float Todo 更新到 TodoBall 时，应用安装路径、数据目录和 MCP 服务键一并更新。请在新版协议页重新复制配置，连接 `todoball` 并停用旧连接。旧数据不会自动迁移，新服务与桌面统一使用 `TodoBall` 目录。
 
@@ -49,10 +49,20 @@ iCloud 的 `TodoBall` 文件夹与 `TODOBALL_DIR` 指定的目录不受应用标
 
 | 工具 | 用途 |
 | --- | --- |
-| `read_protocol` | 返回内置说明、个人约定原文、完整协议和当前 `revision`；`language` 可选 `zh` / `en`，不翻译个人约定 |
+| `read_protocol` | 默认返回全文、`content_version` 和当前 `revision`；可传 `known_content_version` 检查变化。`language` 可选 `zh` / `en`，不翻译个人约定 |
 | `write_protocol` | 只更新个人约定；提供完整 `personal_notes`，并将刚读取的 `revision` 传入 `expected_revision`，不修改内置说明或待办 |
 
-首次没有保存过约定时，读取返回 `revision: null`。之后每次成功写入会生成新版本。先读取，再把返回的 `revision` 原样传给写入工具的 `expected_revision`：
+每次读写待办前，Agent 应调用 `read_protocol` 检查规则：
+
+- 首次读取或已忘记正文：不传 `known_content_version`，返回全文及 `unchanged: false`。
+- 仍记得完整内容：将那次返回的 `content_version` 原样作为 `known_content_version` 传入。匹配时返回 `unchanged: true`、当前内容版本和最新的 `revision` / `updated_at`，省略正文；这不表示个人约定被清空。
+- 版本不匹配：同一次调用直接返回最新全文、新内容版本及 `unchanged: false`，无需再调用一次获取全文。
+
+内容版本根据内置说明、个人约定原文、自动收集规则及语言自动计算，不写入数据文件。它与应用版本、固定的数据格式版本 `protocol_version`、保存约定使用的 `revision` 不同。仅保存时间或 `revision` 改变、内容没变时，仍可省略全文。旧客户端不传新参数时，继续返回完整内容，无需修改连接配置。
+
+Before each task read or write, call `read_protocol`. Pass `known_content_version` only when you still remember the corresponding complete contents. A match returns `unchanged: true` and current version/write metadata without the body; a mismatch returns the full protocol immediately with `unchanged: false`. On first use or after forgetting the contents, omit the parameter. Content versions cover bundled rules, original personal notes, the automatic-collection rule and language; they are computed on read and are separate from write revisions. Existing clients that omit the parameter still receive the full protocol.
+
+首次没有保存过约定时，读取返回 `revision: null`。之后每次成功写入会生成新保存版本。修改约定前，不传 `known_content_version` 完整重读，再把返回的 `revision`（不是 `content_version`）原样传给写入工具的 `expected_revision`：
 
 ```json
 {
@@ -67,7 +77,7 @@ iCloud 的 `TodoBall` 文件夹与 `TODOBALL_DIR` 指定的目录不受应用标
 
 同一电脑的写入使用共享本机锁；确认原写入进程已经退出时可以恢复。锁位置不依赖客户端的临时目录设置。跨电脑的 iCloud 同步仍是文件同步，不提供同时离线编辑时的事务保证。
 
-服务在连接说明中提示 Agent 先读协议，但客户端是否使用该说明取决于其实现。可在新对话开始时说：“先读取 TodoBall 协议，再帮我处理待办。”
+服务在连接说明中提示 Agent 检查协议，但是否遵守取决于客户端和 Agent；没有新增对待办工具的强制拦截，也无法替 Agent 判断是否仍记得正文。读取失败时不能当成“未变化”。可在新对话开始时说：“先读取 TodoBall 协议，再帮我处理待办。”
 
 ## 开发与兼容性验证
 

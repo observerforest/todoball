@@ -13,7 +13,7 @@ pub fn definitions() -> Vec<Tool> {
         {"name":"add_todo","title":"添加待办","description":"给用户添加一条待办。tag 是分组（如 work、life），可不填。remind_at 接受 ISO 日期时间；无时区按本地时间。仅日期 YYYY-MM-DD 使用该日期加操作当下的本地时、分、秒；明确给出时间时按所填时间。需要相对时间时先用 list_todos 看现在几点。","inputSchema":schema(json!({"text":text(),"tag":string(),"remind_at":{"type":"string","description":"ISO 提醒时间，无时区按本地时间；仅日期 YYYY-MM-DD 保留该日期并使用操作当下的本地时、分、秒"}}), &["text"])},
         {"name":"update_todo","title":"修改待办","description":"修改一条待办：改内容、分组、状态（todo 待办 / pending 搁置 / done 完成 / cancelled 取消）或提醒时间。remind_at 传 null 取消提醒；仅日期 YYYY-MM-DD 使用该日期加操作当下的本地时、分、秒，明确给出时间时按所填时间，无时区按本地时间。只传要改的字段。","inputSchema":schema(json!({"id":string(),"text":text(),"tag":string(),"status":status(),"remind_at":{"type":["string","null"],"description":"ISO 提醒时间，无时区按本地时间；仅日期 YYYY-MM-DD 保留该日期并使用操作当下的本地时、分、秒；null 取消提醒"}}), &["id"])},
         {"name":"delete_todo","title":"删除待办","description":"彻底删除一条待办。如果只是做完了，用 update_todo 把状态改成 done 更合适。","inputSchema":schema(json!({"id":string()}), &["id"])},
-        {"name":"read_protocol","title":"读取协作协议","description":"开始协作时读取 TodoBall 内置说明和用户的个人约定。返回 personal_notes 和 revision；写约定前必须重新读取。不会包含待办列表。","inputSchema":schema(json!({"language":{"type":"string","enum":["zh","en"]}}), &[]),"annotations":{"readOnlyHint":true,"openWorldHint":false}},
+        {"name":"read_protocol","title":"读取协作协议","description":"每次读写待办前检查协议。仍记得对应内容时传 known_content_version；匹配返回 unchanged: true 和最新 revision，省略正文，否则直接返回全文及 content_version。首次读取或忘记内容时不传版本。写约定前须不传版本完整重读。不会包含待办列表。","inputSchema":schema(json!({"language":{"type":"string","enum":["zh","en"]},"known_content_version":{"type":"string","description":"仍记得其完整内容的 content_version；首次读取、忘记内容或写约定前省略，以获取全文。"}}), &[]),"annotations":{"readOnlyHint":true,"openWorldHint":false}},
         {"name":"write_protocol","title":"更新个人协作约定","description":"仅在用户要求时更新个人约定，不改内置说明或待办。先 read_protocol，保留未涉及内容，再提交完整 personal_notes 和该次读取的 revision。空字符串清空约定；版本冲突需重读合并。","inputSchema":schema(json!({"personal_notes":{"type":"string","maxLength":8000,"description":"更新后的完整个人约定，最多 8000 字符；不是追加内容。空字符串清空。"},"expected_revision":{"type":["string","null"],"minLength":1,"maxLength":128,"description":"read_protocol 返回的 revision；首次尚无文件时为 null，不能省略。"}}), &["personal_notes","expected_revision"]),"annotations":{"readOnlyHint":false,"destructiveHint":true,"idempotentHint":false,"openWorldHint":false}}
     ]);
     serde_json::from_value(definitions).expect("static tool schemas")
@@ -100,7 +100,8 @@ fn run(name: &str, args: &Map<String, Value>, store: &crate::store::Store, home:
         "read_protocol" => {
             let language = optional_string(args, "language", false)?.unwrap_or("zh");
             if !["zh", "en"].contains(&language) { return Err("invalid_arguments: language must be zh or en".into()); }
-            crate::protocol::read_result(&store.directory, language).map_err(|error| crate::protocol::error_message(&error).into())
+            let known = optional_string(args, "known_content_version", false)?;
+            crate::protocol::read_result(&store.directory, language, known).map_err(|error| crate::protocol::error_message(&error).into())
         }
         "write_protocol" => {
             let notes = required_string(args, "personal_notes", false)?;

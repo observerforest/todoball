@@ -1,10 +1,9 @@
 //! Revision-checked personal notes; built-in instructions are embedded from the shared JS source at build time.
-use std::{fs, path::Path, sync::OnceLock};
+use std::{fs, path::Path};
 use serde_json::{Value, json};
 
 const MAX_NOTES: usize = 8000;
 const LEGACY_MAX_NOTES: usize = 16000;
-const GENERATED: &str = include_str!("../generated/protocol-content.json");
 
 #[derive(Debug)]
 pub struct Protocol { pub notes: String, pub auto_collect: bool, pub revision: Option<String>, pub updated_at: Option<i64> }
@@ -44,22 +43,8 @@ pub fn write(directory: &Path, home: &Path, notes: &str, expected_revision: Opti
     Ok(value)
 }
 
-pub fn read_result(directory: &Path, language: &str) -> Result<Value, String> {
-    let value = read(directory)?;
-    static CONTENT: OnceLock<Value> = OnceLock::new();
-    let content = CONTENT.get_or_init(|| serde_json::from_str(GENERATED).expect("generated protocol JSON"));
-    let words = &content[if language == "en" { "en" } else { "zh" }];
-    let base = words["builtin"].as_str().ok_or("invalid bundled protocol content")?;
-    let auto_collect = words[if value.auto_collect { "autoCollectOn" } else { "autoCollectOff" }].as_str().ok_or("invalid bundled protocol content")?;
-    let builtin = format!("{base}\n\n- {auto_collect}");
-    let heading = words["personalHeading"].as_str().ok_or("invalid bundled protocol content")?;
-    let empty = words["emptyNotes"].as_str().ok_or("invalid bundled protocol content")?;
-    let full = format!("{builtin}\n\n## {heading}\n\n{}", if value.notes.is_empty() { empty } else { &value.notes });
-    let updated = value.updated_at.map(crate::time::utc_iso).transpose()?.unwrap_or_else(|| "null".into());
-    Ok(json!({
-        "content":[{"type":"text","text":format!("{full}\n\nrevision: {}\nupdated_at: {updated}", serde_json::to_string(&value.revision).unwrap())}],
-        "structuredContent": {"protocol_version":1,"builtin_protocol":builtin,"personal_notes":value.notes,"auto_collect":value.auto_collect,"revision":value.revision,"updated_at":value.updated_at,"full_protocol":full}
-    }))
+pub fn read_result(directory: &Path, language: &str, known_version: Option<&str>) -> Result<Value, String> {
+    crate::protocol_response::read_result(read(directory)?, language, known_version)
 }
 
 pub fn write_result(directory: &Path, home: &Path, notes: &str, expected: Option<&str>) -> Result<Value, String> {

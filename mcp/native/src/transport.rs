@@ -8,7 +8,7 @@ impl ServerHandler for Server {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(Implementation::new("todoball", env!("CARGO_PKG_VERSION")))
-            .with_instructions("Start by calling read_protocol for the TodoBall app instructions and the user’s current personal conventions. Use write_protocol only when the user asks to update those conventions, passing the revision from a fresh read. Then use list_todos for the current tasks and local time.")
+            .with_instructions("Before each task read or write, call read_protocol. Pass known_content_version only while you still remember the contents of that content_version; unchanged: true means reuse them, otherwise read the returned full protocol. Omit known_content_version on first use or if the contents are forgotten. Use write_protocol only when the user asks to change conventions, after a fresh full read without known_content_version, passing its revision as expected_revision. Use list_todos to check tasks and local time.")
     }
 
     async fn list_tools(&self, _: Option<PaginatedRequestParams>, _: RequestContext<RoleServer>) -> Result<ListToolsResult, ErrorData> {

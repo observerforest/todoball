@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { fullProtocolText, protocolText } from '../src/protocol/content.js';
+import { protocolReadResult } from './protocol-response.mjs';
 import { MAX_NOTES_LENGTH } from '../src/protocol/model.js';
 import { createProtocolStore } from './protocol-store.mjs';
 
@@ -19,15 +19,16 @@ export function registerProtocolTools(server, directory) {
   }] });
   server.registerTool('read_protocol', {
     title: '读取协作协议',
-    description: '开始协作时读取 TodoBall 内置说明和用户的个人约定。返回 personal_notes 和 revision；写约定前必须重新读取。不会包含待办列表。',
-    inputSchema: { language: z.enum(['zh', 'en']).optional().describe('内置说明语言，默认 zh；用户约定原文不翻译') },
+    description: '每次读写待办前检查协议。仍记得对应内容时传 known_content_version；匹配返回 unchanged: true 和最新 revision，省略正文，否则直接返回全文及 content_version。首次读取或忘记内容时不传版本。写约定前须不传版本完整重读。不会包含待办列表。',
+    inputSchema: {
+      language: z.enum(['zh', 'en']).optional().describe('内置说明语言，默认 zh；用户约定原文不翻译'),
+      known_content_version: z.string().optional().describe('仍记得其完整内容的 content_version；首次读取、忘记内容或写约定前省略，以获取全文。'),
+    },
     annotations: { readOnlyHint: true, openWorldHint: false },
-  }, async ({ language = 'zh' }) => {
+  }, async ({ language = 'zh', known_content_version }) => {
     try {
       const value = store.read();
-      const full = fullProtocolText(language, value.notes, value.autoCollect);
-      return { content: [{ type: 'text', text: `${full}\n\nrevision: ${JSON.stringify(value.revision)}\nupdated_at: ${value.updatedAt === null ? 'null' : new Date(value.updatedAt).toISOString()}` }],
-        structuredContent: { protocol_version: 1, builtin_protocol: protocolText(language, value.autoCollect), auto_collect: value.autoCollect, personal_notes: value.notes, revision: value.revision, updated_at: value.updatedAt, full_protocol: full } };
+      return protocolReadResult(value, language, known_content_version);
     } catch (error) { return fail(error); }
   });
   server.registerTool('write_protocol', {
