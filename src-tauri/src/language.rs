@@ -14,7 +14,11 @@ impl LanguageState {
     }
 
     pub fn reminder_title(&self) -> &'static str {
-        if self.english.load(SeqCst) { "Task reminder" } else { "待办提醒" }
+        if self.is_english() { "Task reminder" } else { "待办提醒" }
+    }
+
+    pub fn is_english(&self) -> bool {
+        self.english.load(SeqCst)
     }
 }
 

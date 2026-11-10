@@ -17,9 +17,11 @@ pub struct Receipt {
 
 pub struct Attempt {
     pub reminder: Reminder,
+    pub catch_up: bool,
     generation: u64,
 }
 
+#[derive(Clone, Copy)]
 pub enum Outcome {
     Accepted,
     Rejected,
@@ -34,12 +36,14 @@ struct Entry {
     next_attempt: Option<i64>,
     in_flight: bool,
     accepted: bool,
+    catch_up: bool,
 }
 
 #[derive(Default)]
 pub struct Queue {
     entries: BTreeMap<String, Entry>,
     generation: u64,
+    last_poll: Option<i64>,
     // One stopwatch is active at a time. Keep its accepted stop across pause
     // cancellation until the frontend can persist the receipt. A new stop has a new ID.
     accepted_stop: Option<Receipt>,
@@ -51,7 +55,8 @@ pub struct Queue {
 impl Queue {
     /// Preserve attempts and receipts across page redraws. Removing an alarm
     /// cancels it; rescheduling also invalidates any old in-flight completion.
-    pub fn replace(&mut self, reminders: Vec<Reminder>) {
+    pub fn replace(&mut self, reminders: Vec<Reminder>, now: i64) {
+        self.last_poll.get_or_insert(now);
         let mut previous = std::mem::take(&mut self.entries);
         for reminder in reminders {
             let id = reminder.id.clone();
@@ -63,6 +68,7 @@ impl Queue {
                 _ => {
                     self.generation = self.generation.wrapping_add(1);
                     Entry {
+                        catch_up: is_task(&reminder) && reminder.at < now,
                         next_attempt: Some(reminder.at), reminder,
                         generation: self.generation, attempts: 0,
                         in_flight: false, accepted: false,
@@ -74,6 +80,10 @@ impl Queue {
     }
 
     pub fn due(&mut self, now: i64) -> Vec<Attempt> {
+        // The worker polls once a second. Allow ordinary scheduling jitter;
+        // longer gaps mean missed scheduling, not necessarily system sleep.
+        let missed_poll = self.last_poll.is_some_and(|last| now.saturating_sub(last) > 5_000);
+        self.last_poll = Some(now);
         let mut due = Vec::new();
         for entry in self.entries.values_mut() {
             let stop_accepted = self.accepted_stop.as_ref()
@@ -81,9 +91,12 @@ impl Queue {
             let stop_uncertain = self.uncertain_stop.as_ref().is_some_and(|id| id == &entry.reminder.id);
             if !entry.accepted && !stop_accepted && !stop_uncertain && !entry.in_flight &&
                 entry.next_attempt.is_some_and(|at| at <= now) {
+                if entry.attempts == 0 && missed_poll && entry.reminder.at < now && is_task(&entry.reminder) {
+                    entry.catch_up = true;
+                }
                 entry.in_flight = true;
                 entry.attempts += 1;
-                due.push(Attempt { reminder: entry.reminder.clone(), generation: entry.generation });
+                due.push(Attempt { reminder: entry.reminder.clone(), catch_up: entry.catch_up, generation: entry.generation });
             }
         }
         due.sort_by_key(|attempt| attempt.reminder.at);
@@ -131,6 +144,10 @@ impl Queue {
     }
 }
 
+fn is_task(reminder: &Reminder) -> bool {
+    !reminder.id.starts_with("countdown:") && !reminder.id.starts_with("stop-point:")
+}
+
 #[cfg(test)]
 #[path = "queue_tests.rs"]
 mod tests;
@@ -138,3 +155,7 @@ mod tests;
 #[cfg(test)]
 #[path = "stop_point_tests.rs"]
 mod stop_point_tests;
+
+#[cfg(test)]
+#[path = "catch_up_tests.rs"]
+mod catch_up_tests;

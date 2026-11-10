@@ -1,5 +1,6 @@
 //! Pending alarm scheduling is separate from platform delivery and page state.
 mod queue;
+mod delivery;
 pub use queue::Reminder;
 
 use crate::{desktop_notifications, language};
@@ -14,7 +15,7 @@ pub struct Reminders(Mutex<Queue>);
 #[tauri::command]
 pub fn set_reminders(app: AppHandle, list: Vec<Reminder>) {
     if let Ok(mut queue) = app.state::<Reminders>().0.lock() {
-        queue.replace(list);
+        queue.replace(list, now_ms());
     }
 }
 
@@ -42,21 +43,17 @@ pub fn start(app: AppHandle) {
             Ok(mut queue) => queue.due(now_ms()),
             Err(_) => continue,
         };
-        for attempt in attempts {
-            if !state.0.lock().is_ok_and(|queue| queue.is_current(&attempt)) { continue; }
-            let reminder = &attempt.reminder;
+        delivery::dispatch(&state.0, attempts, app.state::<language::LanguageState>().is_english(), |id, body| {
             let result = desktop_notifications::send(
-                &app, &format!("{}:{}", reminder.id, reminder.at),
-                app.state::<language::LanguageState>().reminder_title(), &reminder.text,
+                &app, id,
+                app.state::<language::LanguageState>().reminder_title(), body,
             );
             if let Err(error) = &result {
                 // No task text or user data in diagnostics.
                 eprintln!("Desktop reminder was not confirmed: {error}");
             }
-            if let Ok(mut queue) = state.0.lock() {
-                queue.complete(&attempt, outcome(&result), now_ms());
-            }
-        }
+            outcome(&result)
+        }, now_ms);
         let receipts = match state.0.lock() {
             Ok(queue) => queue.receipts(),
             Err(_) => continue,
