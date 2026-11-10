@@ -49,6 +49,12 @@ parameter in this action.” The condition is **Has Any Value** (integer `100`),
 which needs no comparison value. Generator tests cover this serialization and
 ensure both checked-in workflow sources match the generator.
 
+Date-field parameters (`format.date`'s `WFDate` and the reminder's
+`WFAlertCustomTime`) use a one-variable `WFTextTokenString`, not a bare
+attachment. The reminder references the original date-and-time selection;
+the record uses its separately formatted ISO 8601 value. Tests check both
+bindings so a disconnected date field cannot silently pass the contract.
+
 User text is placed in a native Dictionary and converted to JSON by Shortcuts.
 The workflow removes JSON formatting line breaks after encoding, preserving
 escaped line breaks inside text. Plain capture adds the fixed `remindAt:null`

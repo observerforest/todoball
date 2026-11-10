@@ -45,6 +45,31 @@ class CaptureShortcutContract(unittest.TestCase):
             source = ROOT / "mobile" / "shortcuts" / f"TodoBall-Capture-{language}.wflow"
             self.assertEqual(plistlib.loads(source.read_bytes()), build_workflow(language))
 
+    def test_date_fields_preserve_magic_variables_in_text_token_envelopes(self):
+        # Date-field slots read text tokens even when they contain only one date
+        # variable. Bare attachments leave the UI placeholder disconnected.
+        bindings = [
+            ("Capture time ISO", "WFDate", "Capture time"),
+            ("Reminder time ISO", "WFDate", "Reminder time"),
+            ("Apple reminder", "WFAlertCustomTime", "Reminder time"),
+        ]
+        for language in LABELS:
+            actions = build_workflow(language)["WFWorkflowActions"]
+            parameters = {a["WFWorkflowActionParameters"]["UUID"]:
+                          a["WFWorkflowActionParameters"] for a in actions}
+            for action, key, source in bindings:
+                with self.subTest(language=language, action=action, parameter=key):
+                    field = parameters[action_id(action)][key]
+                    self.assertEqual(field["WFSerializationType"], "WFTextTokenString")
+                    self.assertEqual(field["Value"]["string"], "\ufffc")
+                    references = field["Value"]["attachmentsByRange"]
+                    self.assertEqual(set(references), {"{0, 1}"})
+                    self.assertEqual(references["{0, 1}"]["Type"], "ActionOutput")
+                    self.assertEqual(references["{0, 1}"]["OutputUUID"], action_id(source))
+            for action in ["Capture time ISO", "Reminder time ISO"]:
+                self.assertEqual(parameters[action_id(action)]["WFDateFormatStyle"], "ISO 8601")
+                self.assertTrue(parameters[action_id(action)]["WFISO8601IncludeTime"])
+
     def test_every_magic_variable_refers_to_an_earlier_action(self):
         for language in LABELS:
             seen = set()
@@ -68,7 +93,7 @@ class CaptureShortcutContract(unittest.TestCase):
             self.assertEqual(reminder["WFURL"]["Value"]["attachmentsByRange"]["{0, 1}"]["OutputUUID"], action_id("Reminder link"))
             self.assertEqual(reminder["WFAlertEnabled"], "Alert")
             self.assertEqual(reminder["WFAlertCondition"], "At Time")
-            self.assertEqual(reminder["WFAlertCustomTime"]["Value"]["OutputUUID"], action_id("Reminder time"))
+            self.assertEqual(reminder["WFAlertCustomTime"]["Value"]["attachmentsByRange"]["{0, 1}"]["OutputUUID"], action_id("Reminder time"))
 
     def test_payload_uses_native_json_encoding_and_a_unique_file_per_record(self):
         actions = build_workflow("zh")["WFWorkflowActions"]

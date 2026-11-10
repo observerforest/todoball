@@ -154,7 +154,9 @@ def build_workflow(language: str) -> dict:
     add("conditional", "Check content", WFInput=conditional_input(output("Task text")),
         WFCondition=100, WFControlFlowMode=0, GroupingIdentifier=nonempty)
     add("date", "Capture time", WFDateActionMode="Current Date")
-    add("format.date", "Capture time ISO", WFDate=attachment(output("Capture time")),
+    # Date-field parameters require a text-token envelope even for one date
+    # variable; a bare attachment can import as an unbound placeholder.
+    add("format.date", "Capture time ISO", WFDate=token(output("Capture time")),
         WFDateFormatStyle="ISO 8601", WFISO8601IncludeTime=True)
     for index in range(4):
         add("number.random", f"Nonce {index}", WFRandomNumberMinimum=0, WFRandomNumberMaximum=2147483647)
@@ -180,12 +182,12 @@ def build_workflow(language: str) -> dict:
     add("choosefrommenu", "Reminder branch", WFMenuItemTitle=labels["remind"],
         WFControlFlowMode=1, GroupingIdentifier=menu)
     add("ask", "Reminder time", WFAskActionPrompt=labels["when"], WFInputType="Date and Time")
-    add("format.date", "Reminder time ISO", WFDate=attachment(output("Reminder time")),
+    add("format.date", "Reminder time ISO", WFDate=token(output("Reminder time")),
         WFDateFormatStyle="ISO 8601", WFISO8601IncludeTime=True)
     reminder_index = len(actions)
     add("addnewreminder", "Apple reminder", WFCalendarItemTitle=token(output("Task text")),
         WFAlertEnabled="Alert", WFAlertCondition="At Time",
-        WFAlertCustomTime=attachment(output("Reminder time")),
+        WFAlertCustomTime=token(output("Reminder time")),
         WFURL=token(output("Reminder link")), WFCalendarItemNotes=token(output("Reminder link")))
     # If creation fails or permission is denied, Shortcuts stops here. The
     # appleReminder:true capture is never written before the system reminder.
