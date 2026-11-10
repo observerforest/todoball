@@ -1,7 +1,7 @@
 import { t, translatePage } from '../i18n/index.js';
 import { createPhoneSettings } from '../phone/controller.js';
 
-const HOMEPAGE = 'https://github.com/observerforest/todoball';
+const HOMEPAGE = 'https://todoball.com/';
 
 /**
  * Present optional onboarding beside the official homepage without leaving settings.
@@ -11,7 +11,7 @@ const HOMEPAGE = 'https://github.com/observerforest/todoball';
 export function createHelp({ root, preview, invoke, phoneSync }) {
   root.innerHTML = `
     <div class="help-links">
-      <a id="help-website" href="https://github.com/observerforest/todoball" target="_blank" rel="noopener noreferrer" data-i18n-title="helpWebsiteHint">
+      <a id="help-website" href="https://todoball.com/" target="_blank" rel="noopener noreferrer" data-i18n-title="helpWebsiteHint">
         <span data-i18n="helpWebsite"></span><span aria-hidden="true">↗</span>
       </a>
       <p id="help-website-error" class="setting-help help-error" role="status" hidden></p>

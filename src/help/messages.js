@@ -1,6 +1,6 @@
 export const helpMessages = {
   zh: {
-    helpGuide: '新手引导', helpWebsite: '官网', helpWebsiteHint: 'GitHub 项目主页',
+    helpGuide: '新手引导', helpWebsite: '官网', helpWebsiteHint: 'TodoBall 官网',
     helpWebsiteError: '暂时未能打开，请在浏览器访问：',
     helpDesktop: '桌面怎么用',
     helpDesktopCapture: '点球展开，输入事项按 Enter。用 #分组 归类，完成后打勾。',
@@ -8,7 +8,7 @@ export const helpMessages = {
     helpDesktopFocus: '计时页可正计时或倒计时，收起后继续。',
   },
   en: {
-    helpGuide: 'Getting started', helpWebsite: 'Website', helpWebsiteHint: 'GitHub project page',
+    helpGuide: 'Getting started', helpWebsite: 'Website', helpWebsiteHint: 'TodoBall website',
     helpWebsiteError: 'Could not open the page. Visit this address in your browser:',
     helpDesktop: 'Desktop basics',
     helpDesktopCapture: 'Click the bubble, type a task and press Enter. Add #group to organize; check it off when done.',

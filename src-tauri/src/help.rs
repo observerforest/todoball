@@ -1,6 +1,6 @@
 use std::process::Command;
 
-const HOMEPAGE: &str = "https://github.com/observerforest/todoball";
+const HOMEPAGE: &str = "https://todoball.com/";
 
 /// Open only the product homepage in the user's default browser, outside the card.
 #[tauri::command]
