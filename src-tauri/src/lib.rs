@@ -15,6 +15,7 @@ mod notification_settings;
 mod desktop_notifications;
 mod reminders;
 mod updater;
+mod feedback;
 use tauri::{
     image::Image,
     menu::{Menu, MenuItem},
@@ -45,6 +46,8 @@ pub fn run() {
                 .build(),
         )
         .invoke_handler(tauri::generate_handler![
+            feedback::feedback_environment,
+            feedback::submit_feedback,
             updater::updater_check,
             updater::updater_download,
             updater::updater_install,

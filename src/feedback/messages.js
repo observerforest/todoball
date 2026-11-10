@@ -1,0 +1,38 @@
+export const feedbackMessages = {
+  zh: {
+    title: '反馈问题或想法', open: '写反馈', back: '返回', done: '完成', category: '类型', area: '涉及功能',
+    bug: '问题', suggestion: '建议', capture: '快速记录', tasks: '待办', schedule: '日程', timer: '计时', sync: '同步', mcp: 'MCP', other: '其他',
+    message: '想告诉我们什么？', placeholder: '发生了什么？你希望怎样改进？', email: '联系邮箱（选填）', emailHelp: '留下邮箱，方便回复。',
+    consent: '附带应用版本和系统信息', environmentHelp: '开启后显示本次将发送的信息。不会读取待办、协议、日志或设备标识。', loading: '正在读取…',
+    precaution: '请勿填写密码、密钥、真实待办或他人的个人信息。首版不接收附件。',
+    notice: '原文经 Cloudflare 发至开发者邮箱，仅用于处理反馈。私有 GitHub 临时记录只含分类、编号和你允许的环境信息。',
+    retention: '反馈资料在处理结束后 6 个月或收到后 12 个月删除，以较早者为准；可联系邮箱申请提前删除。',
+    submit: '提交反馈', sending: '正在提交…', accepted: '已提交，谢谢你的反馈。',
+    unknown: '提交结果待确认。请保留编号并联系邮箱核对，避免重复提交。', reference: '反馈编号',
+    preview: '浏览器演示：使用示例环境信息，不会实际发送。', previewAccepted: '演示完成，未发送反馈。', count: '字',
+    errors: {
+      empty_message: '先写一点内容。', too_long: '描述最多 4000 字。', invalid_email: '请检查邮箱格式，或留空。',
+      invalid_request: '请检查所填内容。', sensitive_content: '内容中可能有密钥。请移除后再提交；检查不能识别所有敏感信息。',
+      environment_unavailable: '暂时无法读取环境信息，可以取消勾选后提交。', rate_limited: '提交较频繁，请稍后再试。',
+      unavailable: '反馈服务暂不可用，可以通过下面的邮箱联系。', expired_request: '本次提交已过期，请检查电脑时间后重试。', delivery_unknown: '提交结果待确认。',
+    },
+  },
+  en: {
+    title: 'Share feedback', open: 'Write feedback', back: 'Back', done: 'Done', category: 'Type', area: 'Feature',
+    bug: 'Problem', suggestion: 'Suggestion', capture: 'Quick capture', tasks: 'Tasks', schedule: 'Schedule', timer: 'Timer', sync: 'Sync', mcp: 'MCP', other: 'Other',
+    message: 'What would you like to share?', placeholder: 'What happened? What would make it better?', email: 'Contact email (optional)', emailHelp: 'Leave an email if you would like a reply.',
+    consent: 'Include app version and OS information', environmentHelp: 'Turn this on to see what will be sent. No tasks, protocol, logs or device identifier are read.', loading: 'Reading…',
+    precaution: 'Please leave out passwords, keys, real tasks and other people’s personal information. Attachments are not supported.',
+    notice: 'Your message goes through Cloudflare to the developer’s mailbox, only to handle feedback. The temporary private GitHub record contains only categories, a reference and approved environment information.',
+    retention: 'Feedback records are deleted 6 months after resolution or 12 months after receipt, whichever is earlier. Email us to request earlier deletion.',
+    submit: 'Send feedback', sending: 'Sending…', accepted: 'Submitted. Thank you for your feedback.',
+    unknown: 'Delivery is uncertain. Keep the reference and email us to check before sending again.', reference: 'Feedback reference',
+    preview: 'Browser demo: sample environment information; nothing is actually sent.', previewAccepted: 'Demo complete. No feedback was sent.', count: 'characters',
+    errors: {
+      empty_message: 'Please write a message first.', too_long: 'Keep your message within 4,000 characters.', invalid_email: 'Check the email address or leave it empty.',
+      invalid_request: 'Please check the form.', sensitive_content: 'This may contain a secret key. Remove it before submitting. This check cannot detect all sensitive information.',
+      environment_unavailable: 'Environment information is unavailable. You can uncheck the option and submit.', rate_limited: 'Too many submissions. Please try again later.',
+      unavailable: 'Feedback is unavailable right now. You can use the email address below.', expired_request: 'This submission expired. Check your computer’s clock and try again.', delivery_unknown: 'Delivery is uncertain.',
+    },
+  },
+};

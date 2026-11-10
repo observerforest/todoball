@@ -4242,6 +4242,9 @@ name = "todoball"
 version = "0.5.0"
 dependencies = [
  "cc",
+ "chrono",
+ "reqwest",
+ "rustls",
  "semver",
  "serde",
  "serde_json",
