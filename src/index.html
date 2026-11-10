@@ -20,6 +20,7 @@
     <link rel="stylesheet" href="schedule/style.css" />
     <link rel="stylesheet" href="protocol/style.css" />
     <link rel="stylesheet" href="navigation/style.css" />
+    <link rel="stylesheet" href="storage/sync.css" />
     <link rel="stylesheet" href="navigation/preferences.css" />
     <link rel="stylesheet" href="todo/tag-color.css" />
     <link rel="stylesheet" href="todo/interaction.css" />
@@ -36,7 +37,10 @@
         <div class="workspace-heading" data-tauri-drag-region>
           <h1 id="view-title" data-tauri-drag-region></h1>
           <span id="date" class="date" data-tauri-drag-region></span>
-          <span id="local-only" class="badge" hidden data-i18n="local" data-i18n-title="localTitle">仅本机</span>
+          <button id="data-sync" type="button" class="icon data-sync" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6.1 6.1A8 8 0 0 1 20 12M17.9 17.9A8 8 0 0 1 4 12" /></svg>
+          </button>
+          <span id="data-sync-status" class="data-sync-status" role="status" aria-live="polite"></span>
         </div>
         <div class="tools">
           <button id="timer-tab" type="button" class="icon" data-i18n-title="focusPage" data-i18n-label="focusPage" aria-expanded="false" aria-controls="timer-overlay">

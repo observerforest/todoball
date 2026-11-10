@@ -4,6 +4,7 @@ import { phoneMessages } from '../phone/messages.js';
 import { helpMessages } from '../help/messages.js';
 import { notificationMessages } from '../notifications/messages.js';
 import { navigationMessages } from '../navigation/messages.js';
+import { syncMessages } from '../storage/sync-messages.js';
 
 import { interactionMessages } from '../todo/interaction-messages.js';
 
@@ -14,6 +15,7 @@ import { todayMessages } from '../schedule/today-messages.js';
 
 export const messages = {
   zh: {
+    ...syncMessages.zh,
     ...navigationMessages.zh,
     ...todayMessages.zh,
     ...focusMessages.zh,
@@ -79,6 +81,7 @@ export const messages = {
     expand: '展开 TodoBall，{detail}', separator: '，', bubbleHelp: '；点击展开，拖动移动',
   },
   en: {
+    ...syncMessages.en,
     ...navigationMessages.en,
     ...todayMessages.en,
     ...focusMessages.en,

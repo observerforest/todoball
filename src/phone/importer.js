@@ -3,7 +3,7 @@ import { phoneCapture } from './inbox.js';
 /**
  * Drain immutable phone capture files, acknowledging only after a successful save.
  * @param {{invoke: Function, items: () => object[], append: (items: object[]) => void, persist: () => Promise<unknown>, changed: () => void, report: (state: {invalid: number, failed: boolean}) => void}} options Storage and task-model operations.
- * @returns {{request: () => Promise<void>, pending: () => boolean}} Coalesced importer; burst work is bounded and the caller schedules catch-up while open.
+ * @returns {{request: () => Promise<boolean>, pending: () => boolean}} Coalesced importer; true means an empty, valid batch confirmed completion. Bounded or stalled work returns false for later catch-up.
  */
 export function createCaptureImporter({ invoke, items, append, persist, changed, report }) {
   let running = null;
@@ -21,10 +21,10 @@ export function createCaptureImporter({ invoke, items, append, persist, changed,
         valid.push({ record, item });
       }
       report({ invalid, failed: false });
-      if (!valid.length) break;
+      if (!valid.length) return invalid === 0;
       // Unchanged records can remain after a failed acknowledgement. Never spin.
       const signature = JSON.stringify(valid.map(({ record }) => record));
-      if (signature === previous) break;
+      if (signature === previous) return false;
       previous = signature;
       const known = new Set(items().map(item => item.id));
       const additions = [];
@@ -40,6 +40,7 @@ export function createCaptureImporter({ invoke, items, append, persist, changed,
       changed();
       // Read again even when no event arrived: file watchers may coalesce writes.
     }
+    return false;
   }
   return {
     pending: () => running !== null,
@@ -48,6 +49,7 @@ export function createCaptureImporter({ invoke, items, append, persist, changed,
       running = drain().catch(error => {
         report({ invalid: 0, failed: true });
         console.error('Phone capture files retained for retry', error);
+        return false;
       }).finally(() => { running = null; });
       return running;
     },

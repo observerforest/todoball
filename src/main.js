@@ -27,7 +27,8 @@ import { parseGroupInput } from './todo/group-input.js';
 import { createReminderPicker } from './todo/reminder-picker.js';
 import { formatReminderTime } from './todo/reminder-time.js';
 import { defaultReminderTime } from './todo/reminder-default.js';
-import { prepareInbox, remainingInbox } from './phone/inbox.js';
+import { remainingInbox } from './phone/inbox.js';
+import { createLegacyImporter } from './phone/legacy-importer.js';
 import { createPhoneSync } from './phone/sync.js';
 import { createReminderBridge } from './reminders/bridge.js';
 import { isReminderReceipt, taskForReminderReceipt } from './reminders/receipt.js';
@@ -35,6 +36,8 @@ import { createCaptureImporter } from './phone/importer.js';
 import { createTaskRepository } from './storage/task-repository.js';
 import { createTaskLifecycle } from './storage/task-lifecycle.js';
 import { renderStorageStatus } from './storage/status.js';
+import { createDataSync } from './storage/sync.js';
+import { createSyncButton } from './storage/sync-button.js';
 import {
   emptyData, newItem, touch, NO_TAG,
   visible, isActive, groupByTag,
@@ -92,31 +95,7 @@ const theme = createTheme({
 function persist() { return repository.save(); }
 function reload() { if (!updateLocked) return taskLifecycle.reload(); }
 
-// Lines added on the phone: turn them into items, then remove them from the inbox.
-let importing = false;
-async function importInbox() {
-  if (importing || !dataLoaded || updateLocked) return;
-  importing = true;
-  try {
-    let previous = '';
-    for (let pass = 0; pass < 5; pass++) {
-      const content = await invoke("read_text", { name: "inbox.txt" });
-      if (!content || !content.trim() || content === previous) return;
-      previous = content;
-      const batch = prepareInbox(content, data.items);
-      if (!batch.processed) return;
-      data.items.push(...batch.items);
-      await persist();
-      await invoke("consume_inbox", { processed: batch.processed });
-      render(false);
-    }
-  } catch (error) {
-    console.error('Phone inbox is retained until it can be saved', error);
-  } finally {
-    importing = false;
-  }
-}
-
+function importInbox() { return dataLoaded && !updateLocked ? inboxImporter.request() : Promise.resolve(false); }
 
 // ---- Elements ----
 const $ = (id) => document.getElementById(id);
@@ -170,7 +149,7 @@ function updateStorageBlocker() {
   return updateBlocker({
     capture: quickCapture.snapshot(), protocol: protocol.snapshot(), inputText: parseGroupInput(input).text,
     editorOpen: !!editing || schedule.editing(),
-    importing: !dataLoaded || importing || captures.pending() || phoneSync.snapshot().busy || completion.active.size > 0,
+    importing: !dataLoaded || inboxImporter.pending() || captures.pending() || dataSync.snapshot().phase === 'syncing' || phoneSync.snapshot().busy || completion.active.size > 0,
   });
 }
 const preferences = createSettings({
@@ -223,6 +202,10 @@ const captures = createCaptureImporter({
   invoke, items: () => data.items, append: items => data.items.push(...items), persist,
   changed: () => render(false), report: issue => phoneSync.setCaptureIssue(issue),
 });
+const inboxImporter = createLegacyImporter({
+  invoke, items: () => data.items, append: items => data.items.push(...items), persist,
+  changed: () => render(false),
+});
 listen('phone-captures-changed', () => { if (dataLoaded && !updateLocked) void captures.request(); });
 function editSchedule(id) { if (dataLoaded) { workspace.show('schedule'); schedule.edit(id); } }
 
@@ -246,6 +229,15 @@ const taskLifecycle = createTaskLifecycle({
 });
 const quickCapture = createQuickCapture({ root: $('quick-capture'), save: item => repository.add(item), ready: () => dataLoaded && !updateLocked,
   close: options => shell.closeCapture(options) });
+const dataSync = createDataSync({
+  reload, importInbox, importCaptures: () => captures.request(),
+  captureIssue: () => phoneSync.snapshot().captureIssue,
+  canSync: () => !updateLocked && !!storageInfo,
+});
+const syncButton = createSyncButton({
+  button: $('data-sync'), status: $('data-sync-status'), sync: dataSync,
+  context: () => !T ? 'preview' : storageInfo ? storageInfo.icloud ? 'cloud' : 'local' : null,
+});
 function refreshStorageStatus() {
   renderStorageStatus({ root: $('storage-status'), pages: [$('todo-page'), $('schedule-page')], input,
     ready: dataLoaded, pending: repository.hasPending(), translate: t });
@@ -487,6 +479,7 @@ function applyLanguage() {
   protocol.refreshLanguage();
   refreshShortcutHints();
   refreshStorageStatus();
+  syncButton.refresh();
   render(false);
   invoke("set_language", { language: getLanguage() }).catch(console.error);
 }
@@ -527,7 +520,7 @@ async function start() {
   if (info) {
     storageInfo = info;
     $("date").title = t("storage", { dir: info.dir || t("previewStorage") });
-    $("local-only").hidden = info.icloud;
+    syncButton.refresh();
   }
 
   await taskLifecycle.start();
