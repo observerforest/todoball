@@ -29,7 +29,7 @@ Uninstalling the app does not mean all local and cloud data has been erased. Con
 
 Contact lyra.opensource@tideprobe.com with the type of request, such as access to or deletion of feedback you sent, and enough information to locate it. The developer can handle only data actually received and controlled, cannot remotely access your local tasks, and cannot directly erase all copies independently held by Apple, email providers or AI clients.
 
-Feedback emails, including attachments, are retained for 6 months after the corresponding issue is resolved, then deleted. You can request earlier deletion at any time.
+Feedback emails (including attachments sent directly by email), temporary GitHub issues and associated records are retained until the earlier of 6 months after the corresponding issue is resolved and 12 months after receipt, then deleted. Resolution means a fix has been delivered or a decision to decline or end support has been made. Adding an item to a backlog is not resolution, and reopening does not automatically extend retention. You can request earlier deletion at any time. Closing an issue is not deletion. Independently written engineering findings may be retained after human review confirms that they no longer link to the source or identify a person.
 
 For requests subject to the GDPR, a response is normally due within one month, with extensions explained where legally permitted for complex requests. Other requests follow applicable local deadlines and procedures. Identity checks should be proportionate to the request; identity documents are not requested by default.
 

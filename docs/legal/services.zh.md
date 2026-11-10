@@ -24,13 +24,17 @@
 
 用途：项目页面、版本下载、问题链接和应用更新。桌面版的“自动检查更新”默认开启，每次启动约 30 秒后向 GitHub 检查一次；可在“设置 → 关于”关闭，也可以手动检查。GitHub 会收到 IP 地址、应用版本及常规请求信息，不会收到事项、个人约定或本地数据路径。发现新版本只显示标记；只有你点击确认后才下载和安装，并在安装前验证签名。
 
+应用内反馈接收端启用后，GitHub 还会处理临时私有 issue 中的固定分类、反馈编号、用户允许的环境信息和处理日期；不接收反馈原文、联系邮箱或附件。临时 issue 仍有期限，不能因为仓库私有而无限保留。
+
 发布前仓库仍为私有，下载可用性以实际发布状态为准。GitHub 可能按其政策处理访问和账号信息：https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement。
 
 ## 联系邮箱及邮件服务
 
-你主动发送反馈时，发件和收件邮件服务商会处理地址、正文与附件。联系邮箱是 lyra.opensource@tideprobe.com。收件服务使用阿里云企业邮箱，发件服务由你使用的邮箱决定。阿里云法律声明及隐私权政策：https://terms.aliyun.com/legal-agreement/terms/suit_bu1_ali_cloud/suit_bu1_ali_cloud202107091605_49213.html。
+你主动发送反馈时，发件和收件邮件服务商会处理地址、正文与附件。联系邮箱是 lyra.opensource@tideprobe.com。收件服务使用阿里云企业邮箱，自行发送邮件时，发件服务由你使用的邮箱决定；应用内表单启用后使用 Cloudflare 发送纯文本原文及你选填的联系信息。阿里云法律声明及隐私权政策：https://terms.aliyun.com/legal-agreement/terms/suit_bu1_ali_cloud/suit_bu1_ali_cloud202107091605_49213.html。
 
 ## Cloudflare（计划中）
+
+应用内文字反馈拟使用 Cloudflare Workers 接收和发送邮件，D1 仅保存短期提交状态和限流计数，不保存原文、联系邮箱或原始 IP。限流使用带密钥的 IP 摘要；这仍涉及网络数据处理。24 小时为在线状态有效期，定期物理清理和服务商恢复副本存在另外的延迟与保留范围。接收端尚未部署，相关地区、日志、备份和删除配置需在启用前核验。
 
 官网计划由 Cloudflare 托管，目前官网仍在搭建。实际启用的托管、访问日志、表单处理、区域与保留设置尚未确定，不能将整套 Cloudflare 产品视为均已启用。
 

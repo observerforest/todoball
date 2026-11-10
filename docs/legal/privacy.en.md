@@ -38,7 +38,17 @@ Automatic update checks are enabled by default in the desktop app. About 30 seco
 
 ## Contacting the developer and visiting the website
 
-Email you send to lyra.opensource@tideprobe.com gives the developer and email service providers your message, sender address and any attachments for handling your request. Include only information needed to explain the issue. The in-app feedback template does not automatically attach tasks, personal conventions, file paths or screenshots. Feedback emails, including attachments, are retained for 6 months after the corresponding issue is resolved, then deleted. You can request earlier deletion at any time.
+Email you send to lyra.opensource@tideprobe.com gives the developer and email service providers your message, sender address and any attachments for handling your request. Include only information needed to explain the issue. The in-app feedback template does not automatically attach tasks, personal conventions, file paths or screenshots.
+
+Feedback emails (including attachments sent directly by email), temporary GitHub issues and associated records are retained until the earlier of 6 months after the corresponding issue is resolved and 12 months after receipt, then deleted. Resolution means a fix has been delivered or a decision to decline or end support has been made. Adding an item to a backlog is not resolution, and reopening does not automatically extend retention. You can request earlier deletion at any time. Closing an issue is not deletion. Independently written engineering findings may be retained after human review confirms that they no longer link to the source or identify a person.
+
+In-app text feedback includes the type, feature, message, optional contact email and random submission reference you provide. Attaching the app version, OS type and OS version is off by default. Enabling it reads and displays these three fields before you submit. Tasks, protocol, file paths, logs, screenshots and device identifiers are not automatically read or attached, and attachments are not supported. Do not enter secrets, real tasks or other people’s personal information; pattern checks cannot detect all sensitive information. Drafts and consent last only while this form is open.
+
+When enabled, the intake service sends the original message through Cloudflare to the developer’s mailbox. The temporary private GitHub issue contains only fixed categories, a random feedback reference, approved environment information and handling dates, not the message, contact email or attachments. The reference still links to email, so this record is not anonymous. Feedback is used only to handle the request, not for advertising or model training merely because it was submitted.
+
+The intake service uses short-lived references and delivery states to prevent duplicates, and a keyed IP digest to count requests for abuse prevention. These two business tables store no raw IP, message or contact email. Online records expire after 24 hours and are then periodically cleaned up. Failed cleanup can delay physical erasure, and provider recovery copies may last longer. Cloudflare and email providers still process network and delivery metadata. The application does not log feedback message content.
+
+The intake service is not yet deployed for this version; browser previews only simulate submission. Before launch, service regions, logs, recovery copies and deletion settings must be verified and this draft updated. Email remains available when the service is undeployed or unavailable.
 
 Cloudflare is planned for the website. This repository has no connected website feedback form, usage analytics or automatic crash reporting. Actual website logging, providers and processing locations must be confirmed before the website opens publicly. Absence of an analytics plug-in does not establish absence of access logs.
 
@@ -46,7 +56,7 @@ Cloudflare is planned for the website. This repository has no connected website 
 
 Records remain in your data directory until you change, delete or clear them. Task deletion initially creates a deletion marker for synchronization. The current merge logic prunes deleted records older than 30 days on subsequent runs; it does not guarantee scheduled erasure on day 30. Local timer state, reminder caches and third-party backups may retain copies. Uninstalling the app does not necessarily delete all copies.
 
-Feedback emails, including attachments, are retained for 6 months after the corresponding issue is resolved, then deleted. You can request earlier deletion at any time.
+Feedback emails (including attachments sent directly by email), temporary GitHub issues and associated records are retained until the earlier of 6 months after the corresponding issue is resolved and 12 months after receipt, then deleted. Resolution means a fix has been delivered or a decision to decline or end support has been made. Adding an item to a backlog is not resolution, and reopening does not automatically extend retention. You can request earlier deletion at any time. Closing an issue is not deletion. Independently written engineering findings may be retained after human review confirms that they no longer link to the source or identify a person.
 
 There is currently no single action that erases all local and cloud data. See “Data and your rights” for backup, copy management, disconnecting integrations and requesting deletion of feedback received by the developer.
 

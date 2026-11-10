@@ -24,13 +24,17 @@ Data: requested tool results may include tasks, task reminder settings, conventi
 
 Purpose: the project page, releases, issue links and application updates. Automatic update checks are enabled by default in the desktop app. About 30 seconds after each launch, the app checks GitHub once. You can turn this off in Settings → About or check manually. GitHub receives your IP address, app version and ordinary request information, but no tasks, personal conventions or local data paths. A new version only adds an indicator; you choose when to download and install, and the signature is verified before installation.
 
+Once the in-app intake service is enabled, GitHub also processes fixed categories, feedback references, approved environment information and handling dates in temporary private issues. It receives no feedback message, contact email or attachments. Temporary issues remain subject to retention limits; private visibility does not justify indefinite retention.
+
 The repository remains private before publication. Download availability depends on the actual release status. GitHub may process visit and account information under its policy: https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement.
 
 ## Contact email and email providers
 
-When you send feedback, the sending and receiving email providers process addresses, message content and attachments. The contact address is lyra.opensource@tideprobe.com. Incoming email is handled by Alibaba Cloud Enterprise Mail; the sending provider depends on the email service you use. Alibaba Cloud Legal Statement and Privacy Policy: https://terms.aliyun.com/legal-agreement/terms/suit_bu1_ali_cloud/suit_bu1_ali_cloud202107091605_49213.html.
+When you send feedback, the sending and receiving email providers process addresses, message content and attachments. The contact address is lyra.opensource@tideprobe.com. Incoming email is handled by Alibaba Cloud Enterprise Mail; the sending provider depends on the email service you use for direct email. When enabled, the in-app form uses Cloudflare to send plain-text feedback and your optional contact information. Alibaba Cloud Legal Statement and Privacy Policy: https://terms.aliyun.com/legal-agreement/terms/suit_bu1_ali_cloud/suit_bu1_ali_cloud202107091605_49213.html.
 
 ## Cloudflare (planned)
+
+In-app text feedback is planned to use Cloudflare Workers for intake and email sending. D1 stores only short-lived delivery state and rate-limit counters, not messages, contact email or raw IP. Rate limiting uses a keyed IP digest and still involves network data processing. The 24-hour period describes online state validity; periodic physical cleanup and provider recovery copies have separate delays and retention. The intake service is not yet deployed. Regions, logs, backups and deletion settings must be verified before enablement.
 
 The website is planned for Cloudflare and is still being built. Hosting services, access logs, form handling, processing regions and retention settings have not been finalized; not every Cloudflare product should be treated as enabled.
 
