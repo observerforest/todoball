@@ -20,7 +20,6 @@ export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity
       <div id="language-setting" class="setting-row"></div>
     </div>
     <div class="preference-group"><div id="notification-setting" class="setting-row"></div></div>
-    <div id="stop-point-setting" class="preference-group"></div>
     <div class="preference-group">
     <div id="window-layer-setting" class="setting-row"></div>
     <div class="setting-row">
@@ -45,6 +44,7 @@ export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity
     <div id="shortcut-settings" class="setting-row setting-shortcut"></div>
     <div id="capture-shortcut-settings" class="setting-row setting-shortcut"></div>
     </div>
+    <div id="stop-point-setting" class="preference-group"></div>
     <div id="help-settings" class="preference-group setting-help-links"></div>
     <div id="about-settings" class="preference-group"></div>
     <p class="settings-note" data-i18n="settingsNote"></p>
