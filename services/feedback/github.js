@@ -33,7 +33,9 @@ export async function createPrivateIssue(env, issue, { fetcher = fetch, clock = 
     const abort = new AbortController(), timer = setTimeout(() => abort.abort(), Math.min(3000, remaining));
     try {
       const result = await fetcher(`https://api.github.com${path}`, {
-        method: body === undefined ? 'GET' : 'POST', redirect: 'error', signal: abort.signal,
+        // Workers rejects redirect: 'error' before sending. Manual returns 3xx,
+        // which the exact status check below rejects without forwarding credentials.
+        method: body === undefined ? 'GET' : 'POST', redirect: 'manual', signal: abort.signal,
         headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'User-Agent': 'todoball-feedback', 'X-GitHub-Api-Version': '2026-03-10' },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });

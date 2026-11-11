@@ -11,7 +11,7 @@ const key = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.expor
 test('GitHub adapter scopes tokens by name then ID, verifies private metadata and makes one create attempt', async () => {
   const requests = [];
   const fetcher = async (url, init) => {
-    requests.push({ url, init }); assert.equal(new URL(url).hostname, 'api.github.com'); assert.equal(init.redirect, 'error');
+    requests.push({ url, init }); assert.equal(new URL(url).hostname, 'api.github.com'); assert.equal(init.redirect, 'manual');
     if (requests.length === 1) return Response.json({ token: 'metadata-token' }, { status: 201 });
     if (requests.length === 2) return Response.json({ id: 789, private: true, full_name: config.GITHUB_REPOSITORY, archived: false, has_issues: true });
     if (requests.length === 3) return Response.json({ token: 'issues-token' }, { status: 201 });
@@ -24,6 +24,22 @@ test('GitHub adapter scopes tokens by name then ID, verifies private metadata an
   assert.deepEqual(JSON.parse(requests[2].init.body), { repository_ids: [789], permissions: { metadata: 'read', issues: 'write' } });
   assert.equal(requests[4].init.headers.Authorization, 'Bearer issues-token');
   assert.deepEqual(JSON.parse(requests[4].init.body), { title: 'Controlled title', body: 'Controlled metadata' });
+});
+
+test('GitHub redirects at every authentication, verification and creation step stop without follow-up', async () => {
+  for (const status of [301, 302, 303, 307, 308]) {
+    for (let redirectAt = 1; redirectAt <= 5; redirectAt++) {
+      let calls = 0;
+      await assert.rejects(createPrivateIssue({ ...config, GITHUB_APP_PRIVATE_KEY: key }, { title: 'x', body: 'y' }, { fetcher: async (url, init) => {
+        calls++;
+        // Workers supports manual/follow only. Manual exposes 3xx for explicit rejection.
+        assert.equal(init.redirect, 'manual');
+        if (calls === redirectAt) return new Response(null, { status, headers: { Location: 'https://example.invalid/untrusted' } });
+        return Response.json(url.endsWith('access_tokens') ? { token: 't' } : { id: 789, private: true, full_name: config.GITHUB_REPOSITORY, archived: false, has_issues: true }, { status: url.endsWith('access_tokens') ? 201 : 200 });
+      } }));
+      assert.equal(calls, redirectAt);
+    }
+  }
 });
 
 test('public, renamed or archived targets and network-unknown creates never trigger fallback or retry', async () => {
