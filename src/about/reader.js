@@ -64,8 +64,11 @@ export function createNoticeReader({ host, settings }) {
   return {
     open(id, trigger) {
       if (id !== 'license' && !getDocument(id, getLanguage())) return;
-      active = id; returnTo = trigger; refresh(); body.scrollTop = 0;
-      settings.inert = true; settings.setAttribute('aria-hidden', 'true'); panel.hidden = false; back.focus({ preventScroll: true });
+      active = id; returnTo = trigger; refresh();
+      settings.inert = true; settings.setAttribute('aria-hidden', 'true'); panel.hidden = false;
+      // Hidden panels have no layout box, so reset only after the reader is visible.
+      body.scrollTop = 0;
+      back.focus({ preventScroll: true });
     },
     refresh,
     focus() { if (!active) return false; back.focus({ preventScroll: true }); return true; },
