@@ -2,7 +2,7 @@
 
 Draft prepared: 2026-11-10
 
-Pre-release draft: the website is still being built. Website logs and service configuration remain to be confirmed. This is not an effective global compliance statement.
+Pre-release draft: the website is live; in-app feedback intake is not open. Website logs and email-provider retention settings remain unverified. This is not an effective global compliance statement.
 
 How the desktop app handles data, distinguishing the developer from sync services and the Agent you choose.
 
@@ -52,7 +52,7 @@ As of 2026-11-11, the intake service is deployed and tested with synthetic data,
 
 The application does not log feedback message content, and application logs and tracing for the intake Worker are disabled. Cloudflare and email providers still process network and delivery metadata. Email content previews, email-provider logs, backups and actual retention settings are not yet verified; we do not promise that the inbox is the only place where content persists. These settings and deletion behavior must be verified before launch and this draft updated. Email remains available while intake is disabled or unavailable.
 
-Cloudflare is planned for the website. This repository has no connected website feedback form, usage analytics or automatic crash reporting. Actual website logging, providers and processing locations must be confirmed before the website opens publicly. Absence of an analytics plug-in does not establish absence of access logs.
+The website is live on Cloudflare Pages, with feedback currently offered through an email link rather than a web form. Its response headers include Network Error Reporting (NEL) configuration; supporting browsers may report connection failures and request information to Cloudflare. Absence of an analytics plug-in does not mean absence of network reports or access logs. Website logs, processing regions and retention settings remain unverified; confirmed services and mechanisms are listed in Third-party services. The desktop app has no usage analytics or automatic crash reporting integration.
 
 ## Retention and deletion
 

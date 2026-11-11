@@ -2,7 +2,7 @@
 
 Draft prepared: 2026-11-10
 
-Pre-release draft: the website is still being built. Website logs and service configuration remain to be confirmed. This is not an effective global compliance statement.
+Pre-release draft: the website is live; in-app feedback intake is not open. Website logs and email-provider retention settings remain unverified. This is not an effective global compliance statement.
 
 The app can check for new versions after launch. You choose when to download and install.
 

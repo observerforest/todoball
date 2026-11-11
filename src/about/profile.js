@@ -9,7 +9,7 @@ export const policyDraft = Object.freeze({
   date: '2026-11-10',
   status: 'draft',
   notice: {
-    zh: '上线前草稿：官网仍在搭建。网站日志及服务配置尚待确认；本页不是已经生效的全球合规声明。',
-    en: 'Pre-release draft: the website is still being built. Website logs and service configuration remain to be confirmed. This is not an effective global compliance statement.',
+    zh: '上线前草稿：官网已上线，应用反馈入口尚未开放。网站日志及邮件服务商保留设置仍待核验；本页不是已经生效的全球合规声明。',
+    en: 'Pre-release draft: the website is live; in-app feedback intake is not open. Website logs and email-provider retention settings remain unverified. This is not an effective global compliance statement.',
   },
 });

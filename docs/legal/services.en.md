@@ -2,7 +2,7 @@
 
 Draft prepared: 2026-11-10
 
-Pre-release draft: the website is still being built. Website logs and service configuration remain to be confirmed. This is not an effective global compliance statement.
+Pre-release draft: the website is live; in-app feedback intake is not open. Website logs and email-provider retention settings remain unverified. This is not an effective global compliance statement.
 
 External services are distinguished by how they are connected. Open-source dependency licenses are listed separately.
 
@@ -36,6 +36,8 @@ When you send feedback, the sending and receiving email providers process addres
 
 In-app text feedback uses Cloudflare Workers for intake and email sending. The intake service is deployed and tested with synthetic data, but user intake remains disabled. D1 stores only short-lived delivery state and rate-limit counters, not messages, contact email or raw IP. Rate limiting uses a keyed IP digest and still involves network data processing. The 24-hour period describes online validity; daily cleanup is enabled at 12:00 UTC+08:00. Under normal operation, expired records wait up to another 24 hours for deletion. Scheduling delays, a backlog or failures may extend actual retention. The database has been verified as located in Western North America, with recovery copies retained for 7 days on the current free plan; this is not the location of all Cloudflare processing. Worker application logs and tracing are disabled; email content previews, delivery logs and email-provider retention remain to be verified.
 
-The website is planned for Cloudflare and is still being built. Hosting services, access logs, form handling, processing regions and retention settings have not been finalized; not every Cloudflare product should be treated as enabled.
+The website is live at https://todoball.com, with static pages hosted by Cloudflare Pages. Visiting it sends requests through Cloudflare, involving your IP address and ordinary network request information; this does not read tasks or personal conventions stored in the desktop app. Website access logs, processing regions and retention settings remain unverified.
 
-No website form, usage analytics or automatic crash reporting is connected yet. This list must be updated to match the deployed website. Cloudflare privacy information: https://www.cloudflare.com/privacypolicy/.
+As of 2026-11-11, website response headers include Cloudflare Network Error Reporting (NEL) configuration. Supporting browsers may report website connection failures and request information to Cloudflare. This is separate from desktop crash reporting; disabling feedback Worker logs does not disable it. Mechanism: https://developers.cloudflare.com/network-error-logging/.
+
+The website currently accepts feedback through an email link, with no web feedback form. The desktop app has no usage analytics or automatic crash reporting integration. Cloudflare privacy information: https://www.cloudflare.com/privacypolicy/.
