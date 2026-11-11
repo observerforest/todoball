@@ -1,11 +1,10 @@
 export const feedbackMessages = {
   zh: {
-    title: '反馈问题或想法', open: '写反馈', back: '返回', done: '完成', category: '类型', area: '涉及功能',
-    bug: '问题', suggestion: '建议', capture: '快速记录', tasks: '待办', schedule: '日程', timer: '计时', sync: '同步', mcp: 'MCP', other: '其他',
+    title: '反馈问题或想法', open: '写反馈', back: '返回', done: '完成',
     message: '想告诉我们什么？', placeholder: '发生了什么？你希望怎样改进？', email: '联系邮箱（选填）', emailHelp: '留下邮箱，方便回复。',
     consent: '附带应用版本和系统信息', environmentHelp: '开启后显示本次将发送的信息。不会读取待办、协议、日志或设备标识。', loading: '正在读取…',
     precaution: '请勿填写密码、密钥、真实待办或他人的个人信息。首版不接收附件。',
-    notice: '原文经 Cloudflare 发至开发者邮箱，仅用于处理反馈。私有 GitHub 临时记录只含分类、编号和你允许的环境信息。',
+    notice: '原文经 Cloudflare 发至开发者邮箱，仅用于处理反馈。私有 GitHub 临时记录不含原文和联系邮箱。',
     retention: '反馈资料在处理结束后 6 个月或收到后 12 个月删除，以较早者为准；可联系邮箱申请提前删除。',
     submit: '提交反馈', sending: '正在提交…', accepted: '已提交，谢谢你的反馈。',
     unknown: '提交结果待确认。请保留编号并联系邮箱核对，避免重复提交。', reference: '反馈编号',
@@ -18,12 +17,11 @@ export const feedbackMessages = {
     },
   },
   en: {
-    title: 'Share feedback', open: 'Write feedback', back: 'Back', done: 'Done', category: 'Type', area: 'Feature',
-    bug: 'Problem', suggestion: 'Suggestion', capture: 'Quick capture', tasks: 'Tasks', schedule: 'Schedule', timer: 'Timer', sync: 'Sync', mcp: 'MCP', other: 'Other',
+    title: 'Share feedback', open: 'Write feedback', back: 'Back', done: 'Done',
     message: 'What would you like to share?', placeholder: 'What happened? What would make it better?', email: 'Contact email (optional)', emailHelp: 'Leave an email if you would like a reply.',
     consent: 'Include app version and OS information', environmentHelp: 'Turn this on to see what will be sent. No tasks, protocol, logs or device identifier are read.', loading: 'Reading…',
     precaution: 'Please leave out passwords, keys, real tasks and other people’s personal information. Attachments are not supported.',
-    notice: 'Your message goes through Cloudflare to the developer’s mailbox, only to handle feedback. The temporary private GitHub record contains only categories, a reference and approved environment information.',
+    notice: 'Your message goes through Cloudflare to the developer’s mailbox, only to handle feedback. The temporary private GitHub record excludes your message and contact email.',
     retention: 'Feedback records are deleted 6 months after resolution or 12 months after receipt, whichever is earlier. Email us to request earlier deletion.',
     submit: 'Send feedback', sending: 'Sending…', accepted: 'Submitted. Thank you for your feedback.',
     unknown: 'Delivery is uncertain. Keep the reference and email us to check before sending again.', reference: 'Feedback reference',

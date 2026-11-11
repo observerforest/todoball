@@ -1,10 +1,7 @@
-const categories = ['bug', 'suggestion'];
-const areas = ['capture', 'tasks', 'schedule', 'timer', 'sync', 'mcp', 'other'];
 const secret = /-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----|\bgh[pousr]_[A-Za-z0-9]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}|\bsk-[A-Za-z0-9_-]{20,}|\bAKIA[A-Z0-9]{16}\b/;
 
 /** @param {object} draft In-memory, user-entered form. @returns {string|null} Known error key; no input is echoed. This only catches recognizable credentials, not all sensitive information. */
 export function draftProblem(draft) {
-  if (!categories.includes(draft.category) || !areas.includes(draft.area)) return 'invalid_request';
   if (typeof draft.message !== 'string' || !draft.message.trim()) return 'empty_message';
   if ([...draft.message.trim()].length > 4000) return 'too_long';
   if (secret.test(draft.message)) return 'sensitive_content';

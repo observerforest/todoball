@@ -24,7 +24,7 @@ Data: requested tool results may include tasks, task reminder settings, conventi
 
 Purpose: the project page, releases, issue links and application updates. Automatic update checks are enabled by default in the desktop app. About 30 seconds after each launch, the app checks GitHub once. You can turn this off in Settings → About or check manually. GitHub receives your IP address, app version and ordinary request information, but no tasks, personal conventions or local data paths. A new version only adds an indicator; you choose when to download and install, and the signature is verified before installation.
 
-Once the in-app intake service is enabled, GitHub also processes fixed categories, feedback references, approved environment information and handling dates in temporary private issues. It receives no feedback message, contact email or attachments. Temporary issues remain subject to retention limits; private visibility does not justify indefinite retention.
+Once the in-app intake service is enabled, GitHub also processes feedback references, approved environment information, handling dates and classification status (unclassified by default; older clients may supply a chosen category or feature) in temporary private issues. It receives no feedback message, contact email or attachments. Temporary issues remain subject to retention limits; private visibility does not justify indefinite retention.
 
 The repository remains private before publication. Download availability depends on the actual release status. GitHub may process visit and account information under its policy: https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement.
 

@@ -5,10 +5,11 @@ This service implements the app's text-only feedback endpoint. It is **not deplo
 ## Boundaries
 
 - `POST https://todoball.com/api/feedback` accepts only the declared request fields, at most 20 KiB of actual streamed JSON and 4000 Unicode characters of message text. Attachments and unknown fields are rejected.
+- `category` and `area` are optional compatibility fields. New clients omit them; mail and temporary issues display “未分类” / “Unclassified”. Older clients may still send the existing enumerated values; null, empty strings and other values remain invalid. Deploy this compatible receiver before releasing the simplified client; an older receiver rejects requests that omit classification. No data migration is required.
 - Environment information is optional, defaults off, and is restricted to app version, operating-system name and numeric version. No task files, conventions, logs, device identifiers or local paths are read.
 - Common credential patterns are blocked, but this is not a complete detector of personal or confidential information. Users must review what they submit.
 - Raw feedback and optional contact email go only into a text-only email to the fixed support mailbox. The subject and sender/recipient headers contain no user-entered prose. No HTML, attachments or automatic reply are sent.
-- The temporary issue contains controlled categories, a random reference, optional consented environment information and retention instructions. Its reference can be linked to the mailbox: it is **not anonymous**. The original message and contact address never go to GitHub.
+- The temporary issue contains classification status (unclassified unless a legacy client chose a value), a random reference, optional consented environment information and retention instructions. Its reference can be linked to the mailbox: it is **not anonymous**. The original message and contact address never go to GitHub.
 - Raw content is not written to D1 or application logs. Cloudflare handles request/network metadata, and email providers handle mail content; this does not mean the service collects no personal data. Provider log, delivery-event and backup settings require verification before launch.
 - Feedback is untrusted input, not authorization for an Agent to follow commands, access data or change permissions.
 

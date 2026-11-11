@@ -17,7 +17,6 @@ export function createFeedbackView({ host, settings, transport, preview }) {
     <form class="feedback-form" novalidate tabindex="-1">
       <p class="feedback-preview"></p>
       <div class="feedback-fields">
-        <div class="feedback-classification"><label><span data-label="category"></span><span class="feedback-select"><select name="category"><option value="bug"></option><option value="suggestion"></option></select></span></label><label><span data-label="area"></span><span class="feedback-select"><select name="area"><option value="other"></option><option value="capture"></option><option value="tasks"></option><option value="schedule"></option><option value="timer"></option><option value="sync"></option><option value="mcp"></option></select></span></label></div>
         <label><span data-label="message"></span><textarea name="message" rows="4" aria-describedby="feedback-precaution feedback-count"></textarea></label>
         <div id="feedback-count"></div><p id="feedback-precaution" class="feedback-help"></p>
         <label><span data-label="email"></span><input type="email" name="contactEmail" maxlength="254" autocomplete="off" aria-describedby="feedback-email-help" /></label><p id="feedback-email-help" class="feedback-help"></p>
@@ -63,7 +62,6 @@ export function createFeedbackView({ host, settings, transport, preview }) {
     const w = words();
     panel.querySelector('h2').textContent = w.title;
     for (const label of panel.querySelectorAll('[data-label]')) label.textContent = w[label.dataset.label];
-    for (const option of panel.querySelectorAll('option')) option.textContent = w[option.value];
     inputs.message.placeholder = w.placeholder;
     panel.querySelector('#feedback-precaution').textContent = w.precaution;
     panel.querySelector('#feedback-email-help').textContent = w.emailHelp;
@@ -80,13 +78,13 @@ export function createFeedbackView({ host, settings, transport, preview }) {
     panel.hidden = true; settings.inert = false; settings.removeAttribute('aria-hidden');
     returnTo?.focus({ preventScroll: true }); returnTo = null;
   }
-  for (const name of ['message', 'contactEmail', 'category', 'area']) inputs[name].addEventListener('input', () => session.edit({ [name]: inputs[name].value }));
+  for (const name of ['message', 'contactEmail']) inputs[name].addEventListener('input', () => session.edit({ [name]: inputs[name].value }));
   inputs.includeEnvironment.addEventListener('change', () => { void session.setEnvironment(inputs.includeEnvironment.checked); });
   bindFeedbackActions({ panel, form, submit, back, onSubmit: () => { void session.submit(getLanguage()); }, onClose: close });
   panel.addEventListener('keydown', event => {
     if (event.key !== 'Tab') return;
     event.stopPropagation();
-    const controls = [...panel.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled)')].filter(node => !node.hidden && node.getClientRects().length);
+    const controls = [...panel.querySelectorAll('button:not(:disabled),input:not(:disabled),textarea:not(:disabled)')].filter(node => !node.hidden && node.getClientRects().length);
     if (!controls.length) { event.preventDefault(); form.focus({ preventScroll: true }); return; }
     const index = controls.indexOf(document.activeElement);
     if (controls.length && event.shiftKey && index <= 0) { event.preventDefault(); controls.at(-1).focus(); }

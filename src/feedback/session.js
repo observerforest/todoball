@@ -6,7 +6,7 @@ import { draftProblem, environmentIsValid, responseIsValid } from './validation.
  * @returns {object} Form lifecycle and read-only snapshots. An in-flight request must settle before the form can close.
  */
 export function createFeedbackSession({ transport, now = () => new Date(), id = () => crypto.randomUUID(), onChange = () => {} }) {
-  const initial = () => ({ phase: 'closed', draft: { category: 'bug', area: 'other', message: '', contactEmail: '' }, includeEnvironment: false, environment: null, environmentLoading: false, error: null, reference: null });
+  const initial = () => ({ phase: 'closed', draft: { message: '', contactEmail: '' }, includeEnvironment: false, environment: null, environmentLoading: false, error: null, reference: null });
   let state = initial(), revision = 0;
   const read = () => structuredClone(state);
   const changed = () => onChange(read());
@@ -39,7 +39,7 @@ export function createFeedbackSession({ transport, now = () => new Date(), id = 
       if (state.error) { changed(); return; }
       const reference = id();
       const payload = {
-        submission_id: reference, created_at: now().toISOString(), category: state.draft.category, area: state.draft.area,
+        submission_id: reference, created_at: now().toISOString(),
         message: state.draft.message.trim(), include_environment: state.includeEnvironment, language: language === 'en' ? 'en' : 'zh',
       };
       if (state.draft.contactEmail.trim()) payload.contact_email = state.draft.contactEmail.trim();

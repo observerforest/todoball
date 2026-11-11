@@ -46,8 +46,22 @@ test('only explicit submission sends a minimal allowlisted payload, without envi
   const { session, sent } = setup(); session.open();
   session.edit({ message: '  A harmless example  ', category: 'suggestion', area: 'capture', tasks: ['never accepted'] });
   assert.equal(sent.length, 0); await session.submit('en');
-  assert.deepEqual(sent, [{ submission_id: id, created_at: now().toISOString(), category: 'suggestion', area: 'capture', message: 'A harmless example', include_environment: false, language: 'en' }]);
+  assert.deepEqual(sent, [{ submission_id: id, created_at: now().toISOString(), message: 'A harmless example', include_environment: false, language: 'en' }]);
   assert.equal(session.read().phase, 'accepted'); await session.submit('en'); assert.equal(sent.length, 1);
+});
+
+test('new feedback never assigns a hidden default classification, including after reopening', async () => {
+  const { session, sent } = setup();
+  for (const language of ['zh', 'en']) {
+    session.open();
+    assert.deepEqual(Object.keys(session.read().draft).sort(), ['contactEmail', 'message']);
+    session.edit({ message: 'A synthetic idea without a chosen category.' });
+    await session.submit(language);
+    assert.equal(session.read().phase, 'accepted');
+    assert.equal(Object.hasOwn(sent.at(-1), 'category'), false);
+    assert.equal(Object.hasOwn(sent.at(-1), 'area'), false);
+    session.close();
+  }
 });
 
 test('opt-in sends exactly the displayed three environment fields and can be revoked before submission', async () => {
@@ -99,11 +113,10 @@ test('explicit rejection retains a draft and can be corrected without exposing a
 });
 
 test('validation covers Unicode length, email controls and strict environment data', () => {
-  const base = { category: 'bug', area: 'other', message: '🌱'.repeat(4000), contactEmail: '' };
+  const base = { message: '🌱'.repeat(4000), contactEmail: '' };
   assert.equal(draftProblem(base), null);
   assert.equal(draftProblem({ ...base, message: base.message + 'a' }), 'too_long');
   assert.equal(draftProblem({ ...base, contactEmail: 'a@example.invalid\r\nBcc: hidden@example.invalid' }), 'invalid_email');
-  assert.equal(draftProblem({ ...base, category: 'unknown' }), 'invalid_request');
   assert.equal(environmentIsValid(env), true);
   assert.equal(environmentIsValid({ ...env, user: 'do not include' }), false);
   assert.equal(environmentIsValid({ ...env, os_version: '/Users/private' }), false);

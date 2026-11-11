@@ -20,8 +20,9 @@ pub(super) fn validate_payload(payload: &Value) -> Result<(), &'static str> {
     if !valid_datetime(created_at) {
         return invalid;
     }
-    if !["bug", "suggestion"].contains(&string(payload, "category"))
-        || !["capture", "tasks", "schedule", "timer", "sync", "mcp", "other"].contains(&string(payload, "area"))
+    // Older clients may include classification; absence must not invent a default.
+    if (object.contains_key("category") && !["bug", "suggestion"].contains(&string(payload, "category")))
+        || (object.contains_key("area") && !["capture", "tasks", "schedule", "timer", "sync", "mcp", "other"].contains(&string(payload, "area")))
         || !["zh", "en"].contains(&string(payload, "language"))
     {
         return invalid;

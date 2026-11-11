@@ -20,6 +20,46 @@ function setup() {
   return { rows, buckets, mails, issues, options: { store, now: () => now, ip: '192.0.2.1', secret: 'test-only-rate-key-at-least-32-characters', sendMail: async item => { mails.push(item); }, createIssue: async item => { issues.push(item); return 17; } } };
 }
 
+test('classification can be omitted independently while legacy values remain valid', () => {
+  for (const omitted of [[], ['category'], ['area'], ['category', 'area']]) {
+    const input = payload();
+    for (const key of omitted) delete input[key];
+    assert.deepEqual(validateFeedback(input, now), { error: null, value: input });
+  }
+  for (const category of ['bug', 'suggestion']) {
+    for (const area of ['capture', 'tasks', 'schedule', 'timer', 'sync', 'mcp', 'other']) {
+      assert.equal(validateFeedback({ ...payload(), category, area }, now).error, null);
+    }
+  }
+  for (const key of ['category', 'area']) {
+    for (const value of [null, '', 0, false, [], {}, 'private free text']) {
+      assert.equal(validateFeedback({ ...payload(), [key]: value }, now).error, 'invalid_request');
+    }
+  }
+});
+
+test('unclassified feedback reaches fake delivery without inventing a category or leaking raw text to issues', async () => {
+  for (const [language, unclassified] of [['zh', '未分类'], ['en', 'Unclassified']]) {
+    const f = setup(), input = { ...payload(), language, contact_email: 'synthetic@example.test' };
+    delete input.category; delete input.area;
+    assert.equal((await receiveFeedback(input, f.options)).status, 'accepted');
+    assert.equal(f.mails.length, 1); assert.equal(f.issues.length, 1);
+    assert.ok(f.mails[0].text.includes(`Category: ${unclassified}`));
+    assert.ok(f.mails[0].text.includes(`Area: ${unclassified}`));
+    assert.ok(f.mails[0].subject.includes(unclassified));
+    assert.ok(f.mails[0].text.includes(input.message));
+    assert.ok(f.issues[0].title.includes(unclassified));
+    assert.ok(f.issues[0].body.includes(`Category: ${unclassified}`));
+    assert.ok(f.issues[0].body.includes(`Area: ${unclassified}`));
+    assert.ok(!JSON.stringify(f.issues).includes(input.message));
+    assert.ok(!JSON.stringify(f.issues).includes(input.contact_email));
+    assert.ok(!JSON.stringify(f.issues).includes('undefined'));
+  }
+  const legacy = payload();
+  assert.ok(feedbackMail(legacy, now).subject.includes('bug / timer'));
+  assert.ok(feedbackIssue(legacy, now).title.includes('bug · timer'));
+});
+
 test('feedback rejects undeclared fields, unconsented environment, oversized content and invalid dates', () => {
   assert.equal(validateFeedback(payload(), now).error, null);
   for (const extra of [{ tasks: [] }, { environment: { app_version: '0.5.0', os_name: 'macOS', os_version: '15.0' } }, { message: 'x'.repeat(4001) }, { created_at: 'yesterday' }, { contact_email: 'x@example.test\r\nBcc: other@example.test' }]) {

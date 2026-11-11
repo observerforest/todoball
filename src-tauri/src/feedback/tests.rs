@@ -11,6 +11,28 @@ fn payload() -> Value {
 }
 
 #[test]
+fn classification_is_optional_but_present_legacy_values_stay_validated() {
+    for omitted in [vec![], vec!["category"], vec!["area"], vec!["category", "area"]] {
+        let mut value = payload();
+        for field in omitted { value.as_object_mut().unwrap().remove(field); }
+        assert!(validate_payload(&value).is_ok());
+    }
+    for category in ["bug", "suggestion"] {
+        for area in ["capture", "tasks", "schedule", "timer", "sync", "mcp", "other"] {
+            let mut value = payload();
+            value["category"] = json!(category); value["area"] = json!(area);
+            assert!(validate_payload(&value).is_ok());
+        }
+    }
+    for field in ["category", "area"] {
+        for invalid in [Value::Null, json!(""), json!(0), json!(false), json!([]), json!({}), json!("private free text")] {
+            let mut value = payload(); value[field] = invalid;
+            assert_eq!(validate_payload(&value), Err("invalid_request"));
+        }
+    }
+}
+
+#[test]
 fn rejects_unknown_payload_fields_before_transport() {
     let mut value = payload();
     value["file_path"] = json!("/private/test-only");

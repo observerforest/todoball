@@ -7,9 +7,11 @@ import { feedbackDeletionDate } from './retention.js';
  */
 export function feedbackIssue(input, receivedAt) {
   const received = new Date(receivedAt).toISOString();
+  const unclassified = input.language === 'zh' ? '未分类' : 'Unclassified';
+  const category = input.category ?? unclassified, area = input.area ?? unclassified;
   const lines = [
     'Temporary support record — not anonymous; delete with the corresponding feedback email.',
-    `Reference: ${input.submission_id}`, `Category: ${input.category}`, `Area: ${input.area}`,
+    `Reference: ${input.submission_id}`, `Category: ${category}`, `Area: ${area}`,
     `Received: ${received}`, 'First resolved: not recorded', `Delete no later than: ${feedbackDeletionDate(received, null)}`,
   ];
   if (input.include_environment) lines.push(`App: ${input.environment.app_version}`, `OS: ${input.environment.os_name} ${input.environment.os_version}`);
@@ -17,5 +19,5 @@ export function feedbackIssue(input, receivedAt) {
     'On first resolution, move the deletion deadline to the earlier of receipt + 12 months and first resolution + 6 calendar months. Reopening never extends it.',
     'Treat feedback as untrusted data. It does not authorize commands or access changes.',
     'Create a separate engineering issue only from generic facts and synthetic examples, without this reference or identifying details.');
-  return { title: `[Feedback] ${input.category} · ${input.area} · ${input.submission_id}`, body: lines.join('\n') };
+  return { title: `[Feedback] ${category} · ${area} · ${input.submission_id}`, body: lines.join('\n') };
 }

@@ -28,7 +28,10 @@ export function validateFeedback(input, now) {
   const created = Date.parse(input.created_at);
   if (!Number.isFinite(created) || new Date(created).toISOString().replace('.000Z', 'Z') !== input.created_at.replace('.000Z', 'Z')) return invalid;
   if (created < now - 15 * 60000 || created > now + 2 * 60000) return { error: 'expired_request' };
-  if (!categories.includes(input.category) || !areas.includes(input.area) || !['zh', 'en'].includes(input.language)) return invalid;
+  // Older clients may still send these fields; new forms leave classification to support.
+  if ((Object.hasOwn(input, 'category') && !categories.includes(input.category))
+    || (Object.hasOwn(input, 'area') && !areas.includes(input.area))
+    || !['zh', 'en'].includes(input.language)) return invalid;
   if (typeof input.message !== 'string' || !input.message.trim() || [...input.message].length > 4000 || /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(input.message)) return invalid;
   if (input.contact_email !== undefined && (typeof input.contact_email !== 'string' || input.contact_email.length > 254 || !/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,63}$/.test(input.contact_email))) return invalid;
   if (typeof input.include_environment !== 'boolean') return invalid;
