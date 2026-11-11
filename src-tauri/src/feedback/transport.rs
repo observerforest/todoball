@@ -49,23 +49,30 @@ pub(super) async fn post(body: Vec<u8>) -> Result<WireResponse, ()> {
 }
 
 pub(super) fn request(body: Vec<u8>) -> Result<reqwest::RequestBuilder, ()> {
-    // Reuse the same ring provider as the updater. Feedback may be sent before any update check.
-    if rustls::crypto::CryptoProvider::get_default().is_none() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
-    }
-    let client = reqwest::Client::builder()
-        .https_only(true)
-        .redirect(reqwest::redirect::Policy::none())
-        .retry(reqwest::retry::never())
-        .timeout(Duration::from_secs(30))
-        .connect_timeout(Duration::from_secs(10))
-        .read_timeout(Duration::from_secs(10))
-        .referer(false)
-        .user_agent("TodoBall-Feedback")
-        .build()
-        .map_err(|_| ())?;
+    let client = client_builder().build().map_err(|_| ())?;
     Ok(client.post(ENDPOINT)
         .header(reqwest::header::CONTENT_TYPE, "application/json")
         .header(reqwest::header::ACCEPT, "application/json")
         .body(body))
 }
+
+fn client_builder() -> reqwest::ClientBuilder {
+    // Reuse the same ring provider as the updater. Feedback may be sent before any update check.
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
+    reqwest::Client::builder()
+        .https_only(true)
+        .redirect(reqwest::redirect::Policy::none())
+        .retry(reqwest::retry::never())
+        // Mail acceptance and issue creation happen before the first response byte.
+        // Keep one total budget; a shorter read timeout can hide a successful submission.
+        .timeout(Duration::from_secs(30))
+        .connect_timeout(Duration::from_secs(10))
+        .referer(false)
+        .user_agent("TodoBall-Feedback")
+}
+
+#[cfg(test)]
+#[path = "transport_deadline_tests.rs"]
+mod deadline_tests;
