@@ -17,7 +17,7 @@ export function createFeedbackView({ host, settings, transport, preview }) {
     <form class="feedback-form" novalidate tabindex="-1">
       <p class="feedback-preview"></p>
       <div class="feedback-fields">
-        <div class="feedback-classification"><label><span data-label="category"></span><select name="category"><option value="bug"></option><option value="suggestion"></option></select></label><label><span data-label="area"></span><select name="area"><option value="other"></option><option value="capture"></option><option value="tasks"></option><option value="schedule"></option><option value="timer"></option><option value="sync"></option><option value="mcp"></option></select></label></div>
+        <div class="feedback-classification"><label><span data-label="category"></span><span class="feedback-select"><select name="category"><option value="bug"></option><option value="suggestion"></option></select></span></label><label><span data-label="area"></span><span class="feedback-select"><select name="area"><option value="other"></option><option value="capture"></option><option value="tasks"></option><option value="schedule"></option><option value="timer"></option><option value="sync"></option><option value="mcp"></option></select></span></label></div>
         <label><span data-label="message"></span><textarea name="message" rows="4" aria-describedby="feedback-precaution feedback-count"></textarea></label>
         <div id="feedback-count"></div><p id="feedback-precaution" class="feedback-help"></p>
         <label><span data-label="email"></span><input type="email" name="contactEmail" maxlength="254" autocomplete="off" aria-describedby="feedback-email-help" /></label><p id="feedback-email-help" class="feedback-help"></p>

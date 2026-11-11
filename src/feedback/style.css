@@ -6,7 +6,9 @@
 .feedback-classification { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 18px; }
 .feedback-classification label { min-width: 0; }
 .feedback-form select, .feedback-form textarea, .feedback-form input[type=email] { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 12px; color: var(--text); background-color: var(--soft); padding: 10px 12px; font: inherit; }
-.feedback-form select { padding-right: 28px; }
+.feedback-select { display: block; position: relative; }
+.feedback-select::after { content: ""; position: absolute; top: 50%; right: 14px; width: 8px; height: 8px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-70%) rotate(45deg); pointer-events: none; }
+.feedback-form select { appearance: none; -webkit-appearance: none; display: block; padding-right: 38px; }
 .feedback-form textarea { min-height: 100px; resize: vertical; line-height: 1.6; user-select: text; }
 .feedback-form textarea::placeholder { color: var(--muted); }
 .feedback-form input:focus-visible, .feedback-form select:focus-visible, .feedback-form textarea:focus-visible, .feedback-panel button:focus-visible { outline: 2px solid var(--action-blue); outline-offset: 2px; }
