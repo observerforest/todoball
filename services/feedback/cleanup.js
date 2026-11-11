@@ -1,6 +1,6 @@
 import { createFeedbackStore } from './store.js';
 
-/** Delete expired metadata for a fresh hourly event, without retries or external deliveries.
+/** Delete expired metadata for a fresh daily event, without retries or external deliveries.
  * @param {object} event Cloudflare ScheduledController; its scheduledTime is the deletion cutoff.
  * @param {object} env Existing FEEDBACK_DB binding. Intake enablement is independent of retention.
  * @returns {Promise<void>} Resolves after at most two bounded statements; failures expose no database details.
@@ -9,7 +9,7 @@ export async function cleanupFeedbackMetadata(event, env) {
   if (typeof event?.noRetry !== 'function') throw new Error('Invalid feedback cleanup event');
   event.noRetry();
   const now = Date.now(), cutoff = event.scheduledTime;
-  if (event.cron !== '0 * * * *' || !Number.isSafeInteger(cutoff) || cutoff <= 0
+  if (event.cron !== '0 4 * * *' || !Number.isSafeInteger(cutoff) || cutoff <= 0
     || cutoff > now || now - cutoff > 15 * 60 * 1000) {
     throw new Error('Invalid feedback cleanup event');
   }

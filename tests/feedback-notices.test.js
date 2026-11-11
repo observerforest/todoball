@@ -22,10 +22,10 @@ test('feedback disclosures include default opt-out, raw-message boundary and cap
   assert.deepEqual(Object.keys(feedbackMessages.zh.errors).sort(), Object.keys(feedbackMessages.en.errors).sort());
 });
 
-test('feedback notices distinguish deployed-but-disabled intake from pending deletion and mail-provider checks', () => {
+test('feedback notices distinguish deployed-but-disabled intake from daily cleanup and pending mail-provider checks', () => {
   for (const [locale, patterns] of Object.entries({
-    zh: [/已部署.*关闭/, /尚未启用.*定期清理/, /北美西部/, /7 天/, /邮件内容预览.*尚未核验/],
-    en: [/deployed.*disabled/i, /scheduled cleanup is not yet enabled/i, /Western North America/i, /7 days/, /email content previews.*not yet verified/i],
+    zh: [/已部署.*关闭/, /已启用每日清理/, /12:00/, /最多.*24 小时/, /北美西部/, /7 天/, /邮件内容预览.*尚未核验/],
+    en: [/deployed.*disabled/i, /daily cleanup is enabled/i, /12:00/, /up to another 24 hours/i, /Western North America/i, /7 days/, /email content previews.*not yet verified/i],
   })) {
     const text = JSON.stringify(privacy[locale]);
     for (const pattern of patterns) assert.match(text, pattern);

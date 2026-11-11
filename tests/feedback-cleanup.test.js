@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import worker from '../services/feedback/worker.js';
 
 const now = 1800000000000;
-function fixture(t, { age = 0, cron = '0 * * * *', fail = false } = {}) {
+function fixture(t, { age = 0, cron = '0 4 * * *', fail = false } = {}) {
   t.mock.method(Date, 'now', () => now);
   const calls = [];
   const event = { cron, scheduledTime: now - age, noRetry() { calls.push('noRetry'); } };
@@ -20,7 +20,7 @@ function fixture(t, { age = 0, cron = '0 * * * *', fail = false } = {}) {
   return { calls, event, env };
 }
 
-test('hourly cleanup disables retries first and uses the event cutoff for exactly two bounded deletes', async t => {
+test('daily cleanup disables retries first and uses the event cutoff for exactly two bounded deletes', async t => {
   const { calls, event, env } = fixture(t, { age: 5000 });
   await worker.scheduled(event, env);
   assert.equal(calls[0], 'noRetry');
@@ -30,7 +30,7 @@ test('hourly cleanup disables retries first and uses the event cutoff for exactl
 });
 
 test('stale, future and unexpected schedule events do not touch storage', async t => {
-  for (const options of [{ age: 900001 }, { age: -1 }, { cron: '* * * * *' }]) {
+  for (const options of [{ age: 900001 }, { age: -1 }, { cron: '0 * * * *' }, { cron: '* * * * *' }]) {
     const { calls, event, env } = fixture(t, options);
     await assert.rejects(worker.scheduled(event, env), /Invalid feedback cleanup event/);
     assert.deepEqual(calls, ['noRetry']);

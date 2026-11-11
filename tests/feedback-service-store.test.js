@@ -89,7 +89,7 @@ test('scheduled cleanup deletes at most 1000 expired rows per table and preserve
     INSERT INTO submissions VALUES ('fresh', ${now}, ${now + 86400000}, 'pending', 'not_started', NULL);
     INSERT INTO rate_limits VALUES ('fresh', ${now}, 1, ${now + 86400000});
   ` });
-  const db = database(path), event = { cron: '0 * * * *', scheduledTime: now, noRetry() {} };
+  const db = database(path), event = { cron: '0 4 * * *', scheduledTime: now, noRetry() {} };
   const counts = () => JSON.parse(execFileSync('sqlite3', ['-json', path, 'SELECT (SELECT count(*) FROM submissions) AS submissions, (SELECT count(*) FROM rate_limits) AS limits'], { encoding: 'utf8' }))[0];
   await worker.scheduled(event, { FEEDBACK_DB: db });
   assert.deepEqual(counts(), { submissions: 3, limits: 3 });
