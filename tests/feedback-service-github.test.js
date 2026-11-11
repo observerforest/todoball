@@ -73,7 +73,7 @@ test('an explicitly invoked cleanup still expires metadata while feedback intake
   const now = 1794312000000, calls = [];
   t.mock.method(Date, 'now', () => now);
   const db = { prepare(sql) { return { bind(cutoff) { calls.push({ sql, cutoff }); return this; }, async run() { return { success: true, meta: { changes: 0 } }; } }; } };
-  await worker.scheduled({ scheduledTime: now + 999999999 }, { FEEDBACK_ENABLED: 'false', FEEDBACK_DB: db });
+  await worker.scheduled({ cron: '0 * * * *', scheduledTime: now, noRetry() {} }, { FEEDBACK_ENABLED: 'false', FEEDBACK_DB: db });
   assert.equal(calls.length, 2);
   assert.ok(calls.every(call => call.cutoff === now && call.sql.startsWith('DELETE FROM ') && call.sql.includes('LIMIT 1000')));
   assert.ok(calls.some(call => call.sql.includes('submissions')));

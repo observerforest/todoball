@@ -3,6 +3,7 @@ import { receiveFeedback } from './service.js';
 import { createFeedbackStore } from './store.js';
 import { sendFeedbackMail } from './mail.js';
 import { createPrivateIssue } from './github.js';
+import { cleanupFeedbackMetadata } from './cleanup.js';
 
 function configured(env) {
   return env.FEEDBACK_ENABLED === 'true' && typeof env.FEEDBACK_DB?.prepare === 'function' && typeof env.SEND_EMAIL?.send === 'function'
@@ -22,10 +23,5 @@ export default {
       createIssue: issue => createPrivateIssue(env, issue),
     }));
   },
-  async scheduled(_event, env) {
-    if (typeof env.FEEDBACK_DB?.prepare !== 'function') return;
-    // Deployment must separately approve/enable the cron. Only two bounded metadata deletes occur.
-    try { await createFeedbackStore(env.FEEDBACK_DB).cleanup(Date.now()); }
-    catch { throw new Error('Feedback metadata cleanup incomplete'); }
-  },
+  scheduled: cleanupFeedbackMetadata,
 };
