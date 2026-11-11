@@ -32,9 +32,9 @@ The repository remains private before publication. Download availability depends
 
 When you send feedback, the sending and receiving email providers process addresses, message content and attachments. The contact address is lyra.opensource@tideprobe.com. Incoming email is handled by Alibaba Cloud Enterprise Mail; the sending provider depends on the email service you use for direct email. When enabled, the in-app form uses Cloudflare to send plain-text feedback and your optional contact information. Alibaba Cloud Legal Statement and Privacy Policy: https://terms.aliyun.com/legal-agreement/terms/suit_bu1_ali_cloud/suit_bu1_ali_cloud202107091605_49213.html.
 
-## Cloudflare (planned)
+## Cloudflare
 
-In-app text feedback is planned to use Cloudflare Workers for intake and email sending. D1 stores only short-lived delivery state and rate-limit counters, not messages, contact email or raw IP. Rate limiting uses a keyed IP digest and still involves network data processing. The 24-hour period describes online state validity; periodic physical cleanup and provider recovery copies have separate delays and retention. The intake service is not yet deployed. Regions, logs, backups and deletion settings must be verified before enablement.
+In-app text feedback uses Cloudflare Workers for intake and email sending. The intake service is deployed and tested with synthetic data, but user intake remains disabled. D1 stores only short-lived delivery state and rate-limit counters, not messages, contact email or raw IP. Rate limiting uses a keyed IP digest and still involves network data processing. The 24-hour period describes online validity; scheduled cleanup is not yet enabled and must be enabled and verified before accepting user feedback. The database has been verified as located in Western North America, with recovery copies retained for 7 days on the current free plan; this is not the location of all Cloudflare processing. Worker application logs and tracing are disabled; email content previews, delivery logs and email-provider retention remain to be verified.
 
 The website is planned for Cloudflare and is still being built. Hosting services, access logs, form handling, processing regions and retention settings have not been finalized; not every Cloudflare product should be treated as enabled.
 
