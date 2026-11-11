@@ -95,7 +95,7 @@ function findItem(data, id) {
 }
 
 // ---- Server ----
-const server = new McpServer({ name: "todoball", version: "0.5.0" }, {
+const server = new McpServer({ name: "todoball", version: "0.5.1" }, {
   instructions: 'Before each task read or write, call read_protocol. Pass known_content_version only while you still remember the contents of that content_version; unchanged: true means reuse them, otherwise read the returned full protocol. Omit known_content_version on first use or if the contents are forgotten. Use write_protocol only when the user asks to change conventions, after a fresh full read without known_content_version, passing its revision as expected_revision. Use list_todos to check tasks and local time.',
 });
 registerProtocolTools(server, DIR);
