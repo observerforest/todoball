@@ -10,6 +10,8 @@ export function bindDrag(element, move, click = () => {}) {
   let suppressClick = false;
   element.addEventListener('pointerdown', (event) => {
     if (event.button !== 0 || event.target.closest('.tools')) return;
+    const control = event.target.closest('button, input, select, textarea, a');
+    if (control && control !== element) return;
     pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, dragged: false };
     suppressClick = false;
     element.setPointerCapture(event.pointerId);

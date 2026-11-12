@@ -10,14 +10,14 @@ function element() {
     append(...children) { this.children.push(...children); },
     addEventListener(name, fn) { this.handlers[name] = fn; },
     setAttribute(name, value) { this.attributes[name] = value; },
-    focus() {}, removeAttribute() {},
+    focus() {}, removeAttribute() {}, setPointerCapture() {},
     matches() { return false; },
     querySelector() { return { textContent: "", hidden: false }; },
     animate() { return { finished: Promise.resolve(), cancel() {} }; },
   };
 }
 async function setup(failCommand, onTimerOpen = () => {}, stopActions = {}) {
-  const elements = Object.fromEntries(['shell', 'card', 'bubble', 'quick-capture', 'collapse', 'minimize', 'header'].map((id) => [id, element()]));
+  const elements = Object.fromEntries(['shell', 'card', 'bubble', 'quick-capture', 'collapse', 'minimize', 'header', '#timer-overlay .overlay-heading'].map((id) => [id, element()]));
   elements.shell.dataset.mode = 'collapsed';
   const events = {};
   const calls = [];
@@ -32,7 +32,7 @@ async function setup(failCommand, onTimerOpen = () => {}, stopActions = {}) {
   globalThis.requestAnimationFrame = (fn) => queueMicrotask(fn);
   globalThis.matchMedia = () => ({ matches: false });
   globalThis.window = { __TAURI__: {
-    window: { getCurrentWindow: () => ({ onMoved: async () => {}, startDragging: async () => {} }) },
+    window: { getCurrentWindow: () => ({ onMoved: async () => {}, startDragging: async () => { calls.push({ command: 'drag' }); } }) },
     event: { listen: async (name, fn) => { events[name] = fn; } },
     core: { invoke: async (command, args) => {
       calls.push({ command, args });
@@ -52,6 +52,21 @@ async function setup(failCommand, onTimerOpen = () => {}, stopActions = {}) {
   return { shell, elements, calls, request, capture: generation => events['capture-request']({ payload: generation }), settled, failNext(command) { fail = command; },
     holdNext(command) { let release, enter; const entered = new Promise(resolve => { enter = resolve; }); const promise = new Promise(resolve => { release = resolve; }); hold = { command, enter, promise }; return { entered, release }; } };
 }
+test('focus heading starts native dragging while its action buttons remain clickable', async () => {
+  const { elements, calls } = await setup();
+  const heading = elements['#timer-overlay .overlay-heading'];
+  assert.equal(typeof heading.handlers.pointerdown, 'function');
+  const event = { button: 0, pointerId: 1, clientX: 5, clientY: 5, target: { closest: () => null } };
+  heading.handlers.pointerdown(event);
+  heading.handlers.pointermove({ ...event, clientX: 15 });
+  assert.equal(calls.filter(call => call.command === 'drag').length, 1);
+  heading.handlers.pointerup();
+  await Promise.resolve(); await Promise.resolve();
+  const button = { closest: selector => selector.includes('button') ? button : null };
+  heading.handlers.pointerdown({ ...event, target: button });
+  heading.handlers.pointermove({ ...event, clientX: 25 });
+  assert.equal(calls.filter(call => call.command === 'drag').length, 1);
+});
 test('timer display resizes the collapsed native window, opens its mode, and reset restores the ball', async () => {
   const opened = [];
   const { shell, elements, calls, request, settled } = await setup(undefined, kind => opened.push(kind));

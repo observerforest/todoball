@@ -256,6 +256,8 @@ export function createShell({ isPinned, isHoverEnabled = () => false, isInteract
   });
   bindDrag(bubble, drag, () => request(!desired));
   bindDrag(document.querySelector('header'), drag);
+  const focusHeading = document.querySelector('#timer-overlay .overlay-heading');
+  if (focusHeading) bindDrag(focusHeading, drag);
   document.getElementById('collapse').addEventListener('click', collapse);
   // The native drag handler is replaced by the shared pointer gesture handler.
   document.querySelectorAll('[data-tauri-drag-region]').forEach((el) => el.removeAttribute('data-tauri-drag-region'));
