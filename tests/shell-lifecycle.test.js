@@ -13,7 +13,8 @@ function element() {
     focus() {}, removeAttribute() {}, setPointerCapture() {},
     matches() { return false; },
     querySelector() { return { textContent: "", hidden: false }; },
-    animate() { return { finished: Promise.resolve(), cancel() {} }; },
+    animations: [],
+    animate(frames) { this.animations.push(frames); return { finished: Promise.resolve(), cancel() {} }; },
   };
 }
 async function setup(failCommand, onTimerOpen = () => {}, stopActions = {}) {
@@ -31,6 +32,7 @@ async function setup(failCommand, onTimerOpen = () => {}, stopActions = {}) {
   globalThis.localStorage = { getItem: () => null, setItem() {} };
   globalThis.requestAnimationFrame = (fn) => queueMicrotask(fn);
   globalThis.matchMedia = () => ({ matches: false });
+  globalThis.getComputedStyle = node => ({ backgroundColor: node === elements.bubble ? 'rgb(37, 37, 37)' : 'rgb(255, 255, 255)' });
   globalThis.window = { __TAURI__: {
     window: { getCurrentWindow: () => ({ onMoved: async () => {}, startDragging: async () => { calls.push({ command: 'drag' }); } }) },
     event: { listen: async (name, fn) => { events[name] = fn; } },
@@ -66,6 +68,16 @@ test('focus heading starts native dragging while its action buttons remain click
   heading.handlers.pointerdown({ ...event, target: button });
   heading.handlers.pointermove({ ...event, clientX: 25 });
   assert.equal(calls.filter(call => call.command === 'drag').length, 1);
+});
+test('saving capture into a timer capsule morphs the underlay to its color without a white gap', async () => {
+  const { shell, elements, capture, settled } = await setup();
+  shell.updateTimer({ finished: false, display: { kind: 'stopwatch', status: 'running', label: '00:02', description: 'Timing', progress: .1 } });
+  await settled(); capture(1); await settled();
+  shell.closeCapture({ saved: true }); await settled();
+  const closing = elements.shell.animations.at(-1);
+  assert.equal(closing[0].backgroundColor, 'rgb(255, 255, 255)');
+  assert.equal(closing[1].backgroundColor, 'rgb(37, 37, 37)');
+  assert.equal(elements.shell.style.backgroundColor, '', 'theme background is restored after the capsule is opaque');
 });
 test('timer display resizes the collapsed native window, opens its mode, and reset restores the ball', async () => {
   const opened = [];

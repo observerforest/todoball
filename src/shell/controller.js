@@ -131,6 +131,10 @@ export function createShell({ isPinned, isHoverEnabled = () => false, isInteract
         const panel = { left: '8px', top: '8px', width: `${box.width - 16}px`, height: `${box.height - 16}px`, borderRadius: captureTransition ? '22px' : '24px' };
         const from = target ? ball : panel;
         const to = target ? panel : ball;
+        if (captureTransition && !target && timer.display) {
+          from.backgroundColor = getComputedStyle(host).backgroundColor;
+          to.backgroundColor = getComputedStyle(bubble).backgroundColor;
+        }
         if (!captureTransition) { card.style.width = `${box.width - 18}px`; card.style.height = `${box.height - 18}px`; }
         card.inert = true;
         captureView.inert = true;
@@ -166,6 +170,7 @@ export function createShell({ isPinned, isHoverEnabled = () => false, isInteract
         captureView.inert = !capture;
         bubble.disabled = target;
         bubble.setAttribute('aria-expanded', String(target));
+        host.style.backgroundColor = '';
       }
       if (savedFeedbackPending) {
         savedFeedbackPending = false;
@@ -193,6 +198,7 @@ export function createShell({ isPinned, isHoverEnabled = () => false, isInteract
       try { await adapter.finishCapture(false, captureGeneration); } catch {}
       Object.assign(host.style, collapsedSurface(appliedGeometry));
       host.dataset.mode = 'collapsed';
+      host.style.backgroundColor = '';
       card.inert = true;
       card.style.visibility = 'hidden';
       card.style.opacity = '0';
