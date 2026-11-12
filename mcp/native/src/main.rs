@@ -4,6 +4,7 @@ mod protocol;
 mod protocol_response;
 mod protocol_version;
 mod store;
+mod startup_instructions;
 mod time;
 mod tools;
 mod transport;

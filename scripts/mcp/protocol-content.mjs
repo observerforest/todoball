@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { baseProtocolText } from '../../src/protocol/content.js';
 import { autoCollectRule } from '../../src/protocol/auto-collect-rule.js';
 import { protocolMessages } from '../../src/protocol/messages.js';
+import { protocolInstructions } from '../../mcp/startup-instructions.mjs';
 
 /**
  * Generate native compile-time protocol text from the desktop's canonical messages.
@@ -19,6 +20,8 @@ export async function generateProtocolContent(root) {
     emptyNotes: protocolMessages[language].protocolNoNotes,
   }]));
   const directory = path.join(root, 'mcp/native/generated');
+  // Build input only; not a saved setting or part of the read_protocol response schema.
+  content.startupInstructions = { on: protocolInstructions(true), off: protocolInstructions(false) };
   await fs.mkdir(directory, { recursive: true });
   await fs.writeFile(path.join(directory, 'protocol-content.json'), JSON.stringify(content, null, 2) + '\n');
 }
