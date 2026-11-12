@@ -137,11 +137,12 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if window.label() != "main" { return; }
+            if matches!(event, WindowEvent::Moved(_) | WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }) {
+                shell::geometry_changed(window.app_handle());
+            }
             // Clicking elsewhere closes the panel, unless it's pinned or in ghost mode.
             if let WindowEvent::Focused(false) = event {
-                if window.label() != "main" {
-                    return;
-                }
                 shortcut::set_shortcut_recording(window.app_handle().clone(), false);
                 shell::blur(window.app_handle());
             }

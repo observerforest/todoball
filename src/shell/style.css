@@ -16,6 +16,10 @@
 }
 .shell[data-mode="collapsed"].due:not(.just-saved) { border-color: #c0583f; }
 .shell .card { visibility: hidden; opacity: 0; }
+/* Native work-area changes can shrink an already-open window. Keep the stable
+   card's flex layout inside it; morphs still use their measured pixel sizes. */
+.shell[data-mode="expanded"]:not([data-busy]) { max-width: calc(100% - 16px); max-height: calc(100% - 16px); }
+.shell[data-mode="expanded"]:not([data-busy]) .card:not(.ghost-measuring) { width: 100% !important; height: 100% !important; }
 .bubble {
   position: absolute;
   inset: 0;

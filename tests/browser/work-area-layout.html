@@ -1,0 +1,15 @@
+<!doctype html><html><meta charset="utf-8"><title>Work area resize regression</title>
+<link rel="stylesheet" href="../../src/style.css">
+<link rel="stylesheet" href="../../src/shell/style.css?resize=1">
+<style>body { background:#eee; padding:20px; } #frame { position:relative; width:300px; height:360px; } .items { flex:1; min-height:0; overflow:auto; } footer { flex:none; height:48px; } pre { white-space:pre-wrap; }</style>
+<div id="frame"><div class="shell" data-mode="expanded" style="left:8px;top:8px;width:344px;height:604px;border-radius:24px">
+<div class="card" style="width:342px;height:602px;visibility:visible;opacity:1">
+<header>Window moved to a smaller work area</header><div class="items"><div style="height:900px">Synthetic scrollable content</div></div><footer><input placeholder="Capture an idea"><button>+</button></footer>
+</div></div></div><pre id="result"></pre>
+<script>
+const frame = document.getElementById('frame').getBoundingClientRect();
+const card = document.querySelector('.card').getBoundingClientRect();
+const footer = document.querySelector('footer').getBoundingClientRect();
+const items = document.querySelector('.items');
+document.getElementById('result').textContent = JSON.stringify({ cardFits:card.right <= frame.right && card.bottom <= frame.bottom, footerVisible:footer.bottom <= frame.bottom, contentScrolls:items.scrollHeight > items.clientHeight }, null, 2);
+</script></html>

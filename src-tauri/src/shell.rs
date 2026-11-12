@@ -7,6 +7,8 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewWindow};
 use tauri_plugin_positioner::{Position, WindowExt};
+mod work_area;
+mod work_area_watch;
 
 const BALL: f64 = 56.0;
 const CAPSULE_WIDTH: f64 = 280.0;
@@ -27,6 +29,7 @@ pub struct ShellState {
     planned: Mutex<Option<(i32, i32, f64, f64)>>,
     normal_bounds: Mutex<Option<NormalBounds>>,
     last_auto_hide: Mutex<Option<Instant>>,
+    work_area: work_area_watch::WorkAreaWatch,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -130,7 +133,14 @@ pub fn shell_ready(app: AppHandle, saved: Option<SavedPosition>, geometry: Optio
     state.hidden.store(hidden, SeqCst);
     if hidden || crate::minimize::is_minimized(&app) { w.hide().map_err(|e| e.to_string())?; }
     else { w.show().map_err(|e| e.to_string())?; }
+    work_area_watch::constrain(&w)?;
+    work_area_watch::start(&app);
     Ok(())
+}
+
+/// Native move/resize events coalesce into a work-area check after dragging.
+pub fn geometry_changed(app: &AppHandle) {
+    app.state::<ShellState>().work_area.changed();
 }
 
 /// Plan geometry before resizing so the page can anchor its ball to the host edges.
@@ -218,7 +228,11 @@ pub fn finish_shell(app: AppHandle, expanded: bool, geometry: Option<WindowSize>
         Ok(SavedPosition { x: p.x, y: p.y })
     })();
     state.transitioning.store(false, SeqCst);
-    result
+    result.and_then(|_| {
+        work_area_watch::constrain(&w)?;
+        let p = w.outer_position().map_err(|e| e.to_string())?;
+        Ok(SavedPosition { x: p.x, y: p.y })
+    })
 }
 
 #[tauri::command]
