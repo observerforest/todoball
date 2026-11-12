@@ -3,6 +3,7 @@
 .about-version { flex: none; color: var(--muted); font-size: 10px; }
 .about-toggle svg { flex: none; transition: transform 150ms ease; }
 .about-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+.about-toggle[aria-expanded="true"] { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .about-settings button:hover { background: var(--soft); }
 .about-settings button:focus-visible, .about-reader button:focus-visible { outline: 2px solid var(--action-blue); outline-offset: -2px; }
 #about-details[hidden] { display: none; }

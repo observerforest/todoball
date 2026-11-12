@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><title>About disclosure corners regression</title>
+<link rel="stylesheet" href="../../src/style.css"><link rel="stylesheet" href="../../src/about/style.css">
+<style>body { background:#eee; padding:20px; } .about-settings { background:white; width:280px; border-radius:14px; margin:20px; } .about-toggle { background:#ddd; } .details { padding:18px; } pre { white-space:pre-wrap; }</style>
+<section class="about-settings"><button class="about-toggle" aria-expanded="true">关于 TodoBall</button><div class="details">Expanded content</div></section>
+<section class="about-settings"><button class="about-toggle" aria-expanded="false">关于 TodoBall</button></section>
+<pre id="result"></pre><script>
+const expanded = getComputedStyle(document.querySelector('[aria-expanded="true"]'));
+const closed = getComputedStyle(document.querySelector('[aria-expanded="false"]'));
+document.getElementById('result').textContent = JSON.stringify({ expandedBottomSquare: expanded.borderBottomLeftRadius === '0px' && expanded.borderBottomRightRadius === '0px', collapsedCornersRetained: closed.borderBottomLeftRadius === '14px' && closed.borderBottomRightRadius === '14px' }, null, 2);
+</script>
