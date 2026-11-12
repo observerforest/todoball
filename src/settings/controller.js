@@ -61,7 +61,7 @@ export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity
   const themeSetting = createThemeSetting({ root: root.querySelector('#theme-setting'), theme });
   const notificationSetting = createNotificationSetting({ root: root.querySelector('#notification-setting'), invoke, preview });
   const help = createHelp({ root: root.querySelector('#help-settings'), preview, invoke, phoneSync });
-  const about = createAbout({ root: root.querySelector('#about-settings'), updater, invoke, preview });
+  const about = createAbout({ root: root.querySelector('#about-settings'), updater });
   const stopSetting = createStopPointSetting({ root: root.querySelector('#stop-point-setting'), ...stopPoint });
   function refreshOpacity() {
     opacity.value = getOpacity();
