@@ -3,6 +3,15 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rect { pub x: i32, pub y: i32, pub width: u32, pub height: u32 }
 
+#[cfg(any(target_os = "macos", test))]
+pub fn initial_bounds(area: Rect, width: f64, height: f64, scale: f64) -> Rect {
+    let width = (width * scale).round() as u32;
+    let height = (height * scale).round() as u32;
+    let margin = (24.0 * scale).round() as i32;
+    fit(Rect { x: area.x + area.width as i32 - width as i32 - margin,
+        y: area.y + margin, width, height }, area)
+}
+
 pub fn fit(window: Rect, work_area: Rect) -> Rect {
     let width = window.width.min(work_area.width);
     let height = window.height.min(work_area.height);
@@ -30,6 +39,26 @@ pub fn select_area(window: Rect, areas: &[Rect]) -> Option<Rect> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fresh_mac_ball_starts_at_top_right_with_a_scaled_work_area_margin() {
+        for scale in [1.0, 1.25, 2.0] {
+            let area = Rect { x: -1600, y: 50, width: 1600, height: 1000 };
+            let result = initial_bounds(area, 56.0, 56.0, scale);
+            let margin = (24.0 * scale).round() as i32;
+            assert_eq!(result.x + result.width as i32, -margin);
+            assert_eq!(result.y, area.y + margin);
+        }
+    }
+
+    #[test]
+    fn fresh_mac_capsule_and_tiny_work_area_remain_fully_visible() {
+        let area = Rect { x: 0, y: 28, width: 1440, height: 800 };
+        assert_eq!(initial_bounds(area, 280.0, 56.0, 1.0),
+            Rect { x: 1136, y: 52, width: 280, height: 56 });
+        let tiny = Rect { x: -100, y: 28, width: 100, height: 40 };
+        assert_eq!(initial_bounds(tiny, 280.0, 56.0, 1.0), tiny);
+    }
 
     #[test]
     fn released_ball_capsule_and_card_stay_above_dock_and_below_menu_bar() {

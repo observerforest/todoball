@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewWindow};
+#[cfg(not(target_os = "macos"))]
 use tauri_plugin_positioner::{Position, WindowExt};
 mod work_area;
 mod work_area_watch;
@@ -112,10 +113,23 @@ pub fn shell_ready(app: AppHandle, saved: Option<SavedPosition>, geometry: Optio
     if let Some(p) = valid {
         w.set_position(PhysicalPosition::new(p.x, p.y)).map_err(|e| e.to_string())?;
     } else {
-        w.move_window(Position::RightCenter).map_err(|e| e.to_string())?;
-        let p = w.outer_position().map_err(|e| e.to_string())?;
-        let scale = w.scale_factor().map_err(|e| e.to_string())?;
-        w.set_position(PhysicalPosition::new(p.x - (24.0 * scale) as i32, p.y)).map_err(|e| e.to_string())?;
+        #[cfg(target_os = "macos")]
+        {
+            let monitor = w.current_monitor().map_err(|e| e.to_string())?
+                .or(w.primary_monitor().map_err(|e| e.to_string())?).ok_or("No display available")?;
+            let area = monitor.work_area();
+            let bounds = work_area::initial_bounds(work_area::Rect {
+                x: area.position.x, y: area.position.y, width: area.size.width, height: area.size.height,
+            }, collapsed.width, collapsed.height, monitor.scale_factor());
+            w.set_position(PhysicalPosition::new(bounds.x, bounds.y)).map_err(|e| e.to_string())?;
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            w.move_window(Position::RightCenter).map_err(|e| e.to_string())?;
+            let p = w.outer_position().map_err(|e| e.to_string())?;
+            let scale = w.scale_factor().map_err(|e| e.to_string())?;
+            w.set_position(PhysicalPosition::new(p.x - (24.0 * scale) as i32, p.y)).map_err(|e| e.to_string())?;
+        }
     }
     if let Some(monitor) = w.current_monitor().map_err(|e| e.to_string())? {
         let area = monitor.work_area();
