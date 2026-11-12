@@ -31,6 +31,7 @@ export function createBubble(button, host) {
   let todos = { done: 0, count: 0, due: false };
   let timer = { finished: false, display: null };
   let previousDescription = '';
+  let previousTooltip = '';
   function render() {
     const display = timer.display;
     button.classList.toggle('has-timer', !!display);
@@ -55,8 +56,13 @@ export function createBubble(button, host) {
     const description = t('expand', { detail: timerDescription + countLabel + finishLabel });
     if (description !== previousDescription) {
       button.setAttribute('aria-label', description);
-      button.title = description + t('bubbleHelp');
       previousDescription = description;
+    }
+    const timerHint = display ? `${captionText}${display.status === 'paused' ? t('pausedSuffix') : display.status === 'finished' ? t('finishedSuffix') : ''}${display.stopPointReached ? ` · ${t('stopPointReached')}` : ''}${t('separator')}` : '';
+    const tooltip = t('expand', { detail: timerHint + countLabel + finishLabel }) + t('bubbleHelp');
+    if (tooltip !== previousTooltip) {
+      button.title = tooltip;
+      previousTooltip = tooltip;
     }
     host.classList.toggle('due', todos.due);
   }

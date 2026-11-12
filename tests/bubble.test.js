@@ -14,6 +14,20 @@ function fixture() {
   const bubble = createBubble(button, { classList: { toggle() {} } });
   return { bubble, button, nodes };
 }
+test('timer ticks update the time without rewriting the hovered tooltip', () => {
+  const { bubble, button, nodes } = fixture();
+  const display = { kind: 'stopwatch', status: 'running', taskName: 'Synthetic title', label: '00:01', description: '正计时 00:00:01', progress: .01 };
+  bubble.updateTimer({ finished: false, display });
+  const title = button.title;
+  let writes = 0;
+  Object.defineProperty(button, 'title', { get: () => title, set: () => { writes++; }, configurable: true });
+  bubble.updateTimer({ finished: false, display: { ...display, label: '00:02', description: '正计时 00:00:02', progress: .02 } });
+  assert.equal(nodes['.bubble-value'].textContent, '00:02');
+  assert.match(button.attributes['aria-label'], /00:00:02/);
+  assert.equal(writes, 0);
+  bubble.updateTimer({ finished: false, display: { ...display, status: 'paused' } });
+  assert.equal(writes, 1, 'a state change still updates the tooltip');
+});
 test('completed / total counts cannot overwrite an active timer, and return after reset', () => {
   const { bubble, button, nodes } = fixture();
   bubble.updateTimer({ finished: false, display: { kind: 'countdown', status: 'running', label: '00:30', caption: '倒计时', description: '倒计时 00:00:30', progress: .5 } });
