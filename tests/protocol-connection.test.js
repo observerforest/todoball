@@ -24,10 +24,18 @@ test('desktop handoff refuses incomplete paths and copies only the complete inst
     assert.equal(entry.env.TODOBALL_DIR, sample.dataDirectory);
     assert.match(text, /read_protocol/);
     assert.match(text, /list_todos/);
-    assert.ok(!text.includes('WorkBuddy'));
+    assert.match(text, language === 'zh' ? /完成配置后重启 WorkBuddy/ : /restart it after configuration/);
     assert.doesNotMatch(text, /https?:\/\/|npm ci|npm install|git clone/);
     assert.match(text, language === 'zh' ? /不要克隆仓库/ : /Do not clone repositories/);
     assert.doesNotMatch(text, /<ABSOLUTE_/);
+  }
+});
+
+test('the WorkBuddy restart tip is limited to usable or preview connection guides', () => {
+  for (const language of ['zh', 'en']) {
+    assert.match(connectionGuide(language, { preview: true }), /WorkBuddy/);
+    assert.doesNotMatch(connectionGuide(language, {}), /WorkBuddy/);
+    assert.doesNotMatch(fullProtocolText(language, ''), /WorkBuddy/);
   }
 });
 
