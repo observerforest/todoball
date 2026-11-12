@@ -7,16 +7,18 @@ import { t } from '../i18n/index.js';
  */
 export function createSyncButton({ button, status, sync, context }) {
   function refresh() {
-    const { phase } = sync.snapshot();
+    const { phase, reason } = sync.snapshot();
     const mode = context();
-    const label = t({ syncing: 'dataSyncBusy', success: 'dataSyncDone', error: 'dataSyncError', idle: 'dataSync' }[phase]);
+    const label = t(phase === 'error' && reason === 'read' ? 'dataSyncReadError'
+      : { syncing: 'dataSyncBusy', success: 'dataSyncDone', error: 'dataSyncError', idle: 'dataSync' }[phase]);
     const hint = t({ cloud: 'dataSyncCloud', local: 'dataSyncLocal', preview: 'dataSyncPreview' }[mode] || 'storageWaiting');
     button.title = `${label}\n${hint}`;
     button.setAttribute('aria-label', button.title);
     button.setAttribute('aria-busy', String(phase === 'syncing'));
     button.dataset.state = phase;
     button.disabled = phase === 'syncing' || !mode;
-    status.textContent = phase === 'idle' ? '' : `${label} ${hint}`;
+    status.textContent = phase === 'idle' ? '' : label;
+    status.dataset.state = phase;
   }
   // The header is a drag handle; a click here must retain the button's pointer.
   button.addEventListener('pointerdown', event => event.stopPropagation());

@@ -7,6 +7,25 @@ import { normalize, touch } from '../src/core.js';
 const payload = n => ({ kind: 'todoball.capture', version: 1, id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, text: `Capture ${n}`, createdAt: '2026-11-08T09:00:00Z', remindAt: '2026-11-08T10:00:00Z', appleReminder: true });
 const record = n => ({ name: `${payload(n).id}.json`, content: JSON.stringify(payload(n)) });
 
+test('Shortcut text files import with the original date and deduplicate their JSON counterpart', async () => {
+  const capture = { ...payload(1), createdAt: '2026-11-08T17:00:00+08:00' };
+  const records = [{ name: `${capture.id}.txt`, content: JSON.stringify(capture) }, record(1)];
+  const items = [], saved = [], acknowledged = [];
+  const importer = createCaptureImporter({ items: () => items, append: added => items.push(...added),
+    persist: async () => saved.push(JSON.stringify(items)), changed() {}, report() {},
+    invoke: async (command, args) => {
+      if (command === 'read_phone_captures') return [...records];
+      assert.ok(saved.length); acknowledged.push(args.name);
+      records.splice(records.findIndex(value => value.name === args.name), 1); return true;
+    },
+  });
+  assert.equal(await importer.request(), true);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].createdAt, Date.parse(capture.createdAt));
+  assert.deepEqual(acknowledged, [`${capture.id}.txt`, `${capture.id}.json`]);
+  assert.equal(records.length, 0);
+});
+
 test('per-file importer persists first, drains a record arriving during acknowledgement and deduplicates a replay', async () => {
   const items = [], records = [record(1)], events = [];
   let appended = false;

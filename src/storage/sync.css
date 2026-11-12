@@ -4,6 +4,8 @@
 .data-sync[data-state="error"] { color: #c45437; }
 .data-sync:disabled { cursor: default; }
 .data-sync[data-state="syncing"] svg { animation: data-sync-spin 900ms linear infinite; }
-.data-sync-status { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.data-sync-status { flex: none; margin: 0 14px 8px; padding: 7px 10px; border-radius: 8px; background: var(--soft); color: var(--muted); font-size: 11px; line-height: 1.45; white-space: normal; overflow-wrap: anywhere; }
+.data-sync-status:empty { display: none; }
+.data-sync-status[data-state="error"] { color: #c45437; }
 @keyframes data-sync-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .data-sync[data-state="syncing"] svg { animation: none; } }

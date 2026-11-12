@@ -32,7 +32,8 @@ struct Candidate {
 }
 
 fn valid_name(name: &str) -> bool {
-    if name.len() != 41 || !name.ends_with(".json") { return false; }
+    // Shortcuts can infer .txt when saving its JSON text output.
+    if !((name.len() == 41 && name.ends_with(".json")) || (name.len() == 40 && name.ends_with(".txt"))) { return false; }
     name.as_bytes()[..36].iter().enumerate().all(|(i, byte)| {
         if [8, 13, 18, 23].contains(&i) { *byte == b'-' } else { byte.is_ascii_hexdigit() }
     })
@@ -396,7 +397,24 @@ mod tests {
     #[test]
     fn names_reject_traversal_non_uuid_and_wrong_extensions() {
         assert!(valid_name(NAME));
-        for value in ["../todos.json", "capture.json", "11111111-1111-4111-8111-111111111111.json/..", "11111111-1111-4111-8111-111111111111.txt"] { assert!(!valid_name(value)); }
+        assert!(valid_name(&format!("{ID}.txt")));
+        for value in ["../todos.json", "capture.json", "11111111-1111-4111-8111-111111111111.json/..", "11111111-1111-4111-8111-111111111111.exe"] { assert!(!valid_name(value)); }
+    }
+
+    #[test]
+    fn shortcut_text_capture_is_read_and_acknowledged_only_when_its_content_matches() {
+        let temp = TestDirectory::new(); let root = temp.captures();
+        let name = format!("{ID}.txt"); let content = record(ID, "Synthetic phone entry");
+        fs::write(root.join(&name), &content).unwrap();
+        fs::write(root.join("unrelated.txt"), "Keep this file").unwrap();
+        let entries = read_batch(&root, &mut 0).unwrap();
+        assert_eq!(entries.len(), 1); assert_eq!(entries[0].name, name);
+        assert_eq!(entries[0].content, content);
+        assert!(!acknowledge(&root, &name, &record(ID, "Different content")).unwrap());
+        assert!(!acknowledge(&root, &name, &record("22222222-2222-4222-8222-222222222222", "Wrong ID")).unwrap());
+        assert!(acknowledge(&root, &name, &content).unwrap());
+        assert!(!root.join(name).exists());
+        assert_eq!(fs::read_to_string(root.join("unrelated.txt")).unwrap(), "Keep this file");
     }
 
     #[test]

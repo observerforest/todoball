@@ -17,7 +17,7 @@ export function createCaptureImporter({ invoke, items, append, persist, changed,
       for (const record of records) {
         let item;
         try { item = phoneCapture(JSON.parse(record.content)); } catch { item = null; }
-        if (!item || record.name !== `${item.id}.json`) { invalid++; continue; }
+        if (!item || ![`${item.id}.json`, `${item.id}.txt`].includes(record.name)) { invalid++; continue; }
         valid.push({ record, item });
       }
       report({ invalid, failed: false });

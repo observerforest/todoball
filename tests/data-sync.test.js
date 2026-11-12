@@ -36,6 +36,7 @@ test('an unreadable task file prevents imports and can be retried manually', asy
     importInbox: async () => { imports++; return true; } }));
   assert.equal(await sync.request(), false);
   assert.equal(sync.snapshot().phase, 'error'); assert.equal(imports, 0);
+  assert.equal(sync.snapshot().reason, 'read');
   ready = true;
   assert.equal(await sync.request(), true); assert.equal(imports, 1);
 });
@@ -50,6 +51,7 @@ test('failed or invalid phone imports never report success', async () => {
     const sync = createDataSync(options(override));
     assert.equal(await sync.request(), false);
     assert.equal(sync.snapshot().phase, 'error');
+    assert.equal(sync.snapshot().reason, 'import');
   }
 });
 
