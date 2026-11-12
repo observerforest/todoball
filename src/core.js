@@ -197,7 +197,7 @@ export function viewText(data, now = Date.now()) {
     if (!list.length) return;
     if (title) lines.push(`—— ${title} ——`, "");
     for (const [tag, group] of groupByTag(list)) {
-      lines.push(`【${tag}】`);
+      lines.push(`【${tag === NO_TAG ? '想法' : tag}】`);
       for (const it of group) {
         const when = it.remindAt ? `  ⏰ ${formatWhen(it.remindAt, now)}` : "";
         lines.push(`☐ ${it.text}${when}`);

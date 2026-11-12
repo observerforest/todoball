@@ -14,7 +14,7 @@ import { registerProtocolTools } from './protocol-tools.mjs';
 import { parseTime } from './time.mjs';
 import {
   emptyData, normalize, merge, newItem, touch, visible, isActive,
-  viewText, formatLocal, STATUSES,
+  viewText, formatLocal, STATUSES, NO_TAG,
 } from "../src/core.js";
 
 // ---- Where the data lives (same rules as the app) ----
@@ -82,7 +82,7 @@ const STATUS_ZH = { todo: "待办", pending: "搁置", done: "完成", cancelled
 
 function describe(it) {
   const when = it.remindAt ? ` ⏰${formatLocal(it.remindAt)}${it.notified ? "（已提醒）" : ""}` : "";
-  return `[${it.id}] ${STATUS_ZH[it.status]} #${it.tag} ${it.text}${when}`;
+  return `[${it.id}] ${STATUS_ZH[it.status]} #${it.tag === NO_TAG ? '想法' : it.tag} ${it.text}${when}`;
 }
 
 const nowLine = () => `现在是 ${formatLocal(Date.now())}（${Intl.DateTimeFormat().resolvedOptions().timeZone}）`;

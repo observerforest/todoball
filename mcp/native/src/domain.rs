@@ -4,6 +4,8 @@ use serde_json::{Value, json};
 pub const STATUSES: [&str; 4] = ["todo", "pending", "done", "cancelled"];
 pub const NO_TAG: &str = "其他";
 
+fn display_tag(tag: &str) -> &str { if tag == NO_TAG { "想法" } else { tag } }
+
 pub fn string(value: &Value) -> String {
     match value { Value::String(s) => s.clone(), Value::Null => "null".into(), Value::Object(_) => "[object Object]".into(), Value::Array(values) => values.iter().map(|v| if v.is_null() { String::new() } else { string(v) }).collect::<Vec<_>>().join(","), _ => value.to_string() }
 }
@@ -110,7 +112,7 @@ pub fn describe(item: &Value) -> String {
     let reminder = if truthy(&item["remindAt"]) {
         format!(" ⏰{}{}", crate::time::format_local(timestamp(&item["remindAt"])), if item["notified"] == true { "（已提醒）" } else { "" })
     } else { String::new() };
-    format!("[{}] {status} #{} {}{reminder}", label(item, "id"), label(item, "tag"), label(item, "text"))
+    format!("[{}] {status} #{} {}{reminder}", label(item, "id"), display_tag(&label(item, "tag")), label(item, "text"))
 }
 
 pub fn view_text(items: &[Value], now: i64) -> String {
@@ -127,7 +129,7 @@ pub fn view_text(items: &[Value], now: i64) -> String {
         }
         groups.sort_by_key(|(tag, _)| tag == NO_TAG);
         for (tag, members) in groups {
-            lines.push(format!("【{tag}】"));
+            lines.push(format!("【{}】", display_tag(&tag)));
             for item in members {
                 let reminder = if truthy(&item["remindAt"]) { format!("  ⏰ {}", crate::time::format_when(timestamp(&item["remindAt"]), now)) } else { String::new() };
                 lines.push(format!("☐ {}{reminder}", label(item, "text")));
