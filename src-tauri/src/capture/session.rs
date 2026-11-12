@@ -12,13 +12,18 @@ impl<T> Default for Session<T> {
 
 impl<T> Session<T> {
     /// Each activation supersedes pending closes while retaining the original return target.
+    #[cfg(test)]
     pub fn begin(&mut self, acquire: impl FnOnce() -> Option<T>) -> u32 {
-        self.generation = self.generation.wrapping_add(1).max(1);
+        self.try_begin::<std::convert::Infallible>(|| Ok(acquire())).unwrap()
+    }
+
+    pub fn try_begin<E>(&mut self, acquire: impl FnOnce() -> Result<Option<T>, E>) -> Result<u32, E> {
         if !self.active {
-            self.target = acquire();
+            self.target = acquire()?;
             self.active = true;
         }
-        self.generation
+        self.generation = self.generation.wrapping_add(1).max(1);
+        Ok(self.generation)
     }
 
     pub fn current_generation(&self) -> Option<u32> {
@@ -41,6 +46,15 @@ impl<T> Session<T> {
 #[cfg(test)]
 mod tests {
     use super::Session;
+
+    #[test]
+    fn failed_presentation_does_not_claim_a_session_or_block_the_next_request() {
+        let mut session = Session::<u32>::default();
+        assert_eq!(session.try_begin(|| Err("presentation failed")), Err("presentation failed"));
+        assert_eq!(session.current_generation(), None);
+        let generation = session.begin(|| Some(42));
+        assert_eq!(session.finish_if_current(Some(generation)), Some(42));
+    }
 
     #[test]
     fn repeated_capture_preserves_the_first_target_until_finished() {

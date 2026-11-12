@@ -226,7 +226,12 @@ export function createShell({ isPinned, isHoverEnabled = () => false, isInteract
     desiredCapture = false; desired = open; void drain();
   }
   function requestCapture(event) {
-    if (isInteractionLocked()) return;
+    if (isInteractionLocked()) {
+      if (Number.isInteger(event?.payload)) {
+        void adapter.finishCapture(false, event.payload).catch(error => console.error('Could not release rejected capture', error));
+      }
+      return;
+    }
     savedFeedbackPending = false; savedFeedback.cancel();
     if (Number.isInteger(event?.payload)) captureGeneration = event.payload;
     hoverExpand.pause(); wantsMinimized = false; minimizeControls.clear();

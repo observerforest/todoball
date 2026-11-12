@@ -83,6 +83,9 @@ jobs:
       - name: Verify Apple reminder reconciliation without personal data
         if: runner.os == 'macOS'
         run: bash scripts/test-apple-reminders.sh
+      - name: Verify capture fullscreen presentation without opening windows
+        if: runner.os == 'macOS'
+        run: bash scripts/test-capture-presentation.sh
       - name: Verify Mac bundle signature checks with isolated fixtures
         if: runner.os == 'macOS'
         run: python -m unittest discover -s scripts/macos -p 'test_*.py'

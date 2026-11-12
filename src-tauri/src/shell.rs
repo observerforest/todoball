@@ -98,7 +98,7 @@ pub fn shell_ready(app: AppHandle, saved: Option<SavedPosition>, geometry: Optio
     let _ = app.emit("ghost-changed", false);
     w.set_ignore_cursor_events(false).map_err(|e| e.to_string())?;
     // Unsupported on Windows: this convenience must not prevent startup.
-    let _ = w.set_visible_on_all_workspaces(true);
+    let _ = w.set_visible_on_all_workspaces(false);
     w.set_size(LogicalSize::new(collapsed.width, collapsed.height)).map_err(|e| e.to_string())?;
     let monitors = w.available_monitors().map_err(|e| e.to_string())?;
     let valid = saved.and_then(|p| monitors.iter().find_map(|m| {

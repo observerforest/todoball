@@ -1,5 +1,6 @@
 //! Session-only focus handoff for the main window's quick-capture surface.
 mod session;
+mod presentation;
 #[cfg(target_os = "macos")]
 #[path = "macos.rs"]
 mod platform;
@@ -19,15 +20,33 @@ use tauri::{AppHandle, Emitter, Manager};
 use session::Session;
 
 #[derive(Default)]
-pub struct CaptureState(Mutex<Session<platform::Target>>);
+pub struct CaptureState(Mutex<Session<ActiveCapture>>);
+
+struct ActiveCapture {
+    target: Option<platform::Target>,
+    presentation: presentation::Presentation,
+}
 
 /// Acquire the external focus target before the frontend can show or focus TodoBall.
 pub fn request(app: &AppHandle) {
     let app = app.clone();
     let handle = app.clone();
     if let Err(error) = handle.run_on_main_thread(move || {
+        let Some(window) = app.get_webview_window("main") else { return; };
         let generation = if let Ok(mut session) = app.state::<CaptureState>().0.lock() {
-            session.begin(platform::acquire)
+            match session.try_begin(|| {
+                let target = platform::acquire();
+                match presentation::Presentation::begin(&window) {
+                    Ok(presentation) => Ok(Some(ActiveCapture { target, presentation })),
+                    Err(error) => {
+                        if let Some(target) = target { platform::finish(target, false); }
+                        Err(error)
+                    }
+                }
+            }) {
+                Ok(generation) => generation,
+                Err(error) => { eprintln!("Quick capture could not be presented: {error}"); return; }
+            }
         } else { return; };
         // Leaving click-through is transient and uses the same main window.
         if let Err(error) = crate::shell::set_ghost(app.clone(), false) {
@@ -41,7 +60,11 @@ pub fn request(app: &AppHandle) {
 
 fn finish_on_main(app: &AppHandle, restore: bool, generation: Option<u32>) -> bool {
     let target = app.state::<CaptureState>().0.lock().ok().and_then(|mut session| session.finish_if_current(generation));
-    target.map(|value| platform::finish(value, restore)).unwrap_or(false)
+    target.map(|value| {
+        let restored = value.target.map(|target| platform::finish(target, restore)).unwrap_or(false);
+        value.presentation.restore();
+        restored
+    }).unwrap_or(false)
 }
 
 /// Used by native focus-loss handling; input-method panels can leave the app frontmost.

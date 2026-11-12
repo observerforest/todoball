@@ -79,6 +79,12 @@ test('saving capture into a timer capsule morphs the underlay to its color witho
   assert.equal(closing[1].backgroundColor, 'rgb(37, 37, 37)');
   assert.equal(elements.shell.style.backgroundColor, '', 'theme background is restored after the capsule is opaque');
 });
+test('rejecting native capture while interaction is locked releases its temporary presentation without restoring focus', async () => {
+  const { capture, calls, settled } = await setup(undefined, () => {}, { isInteractionLocked: () => true });
+  capture(14); await settled();
+  assert.deepEqual(calls.at(-1), { command: 'finish_capture', args: { restore: false, generation: 14 } });
+  assert.ok(!calls.some(call => call.command === 'plan_shell'));
+});
 test('timer display resizes the collapsed native window, opens its mode, and reset restores the ball', async () => {
   const opened = [];
   const { shell, elements, calls, request, settled } = await setup(undefined, kind => opened.push(kind));
