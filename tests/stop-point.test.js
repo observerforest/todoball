@@ -73,6 +73,17 @@ test('a late extension grants another 15 minutes and accumulated stop points may
   assert.deepEqual(restoreStopPoint(long.stopPoint), long.stopPoint);
 });
 
+test('every extension starts at the current elapsed time, even a few minutes after the stop', () => {
+  for (const elapsed of [5, 5.5, 11, 30]) {
+    const state = running(5);
+    const next = extendStopPoint(state.stopwatch, elapsed * minute, 'stop-point:extended');
+    assert.equal(next.stopPoint.elapsedMs, (elapsed + 15) * minute);
+    assert.equal(next.elapsedMs, state.stopwatch.elapsedMs);
+    assert.equal(next.startedAt, state.stopwatch.startedAt);
+    assert.equal(next.stopPoint.notified, false);
+  }
+});
+
 test('pausing cancels the alarm and resumes against remaining elapsed duration', () => {
   let state = running();
   state = changeClock(state, 'stopwatch', 'pause', 1000 + 20 * minute);

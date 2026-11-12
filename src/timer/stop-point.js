@@ -68,13 +68,11 @@ export function reachedStopPoint(clock, elapsedMs) {
  * @param {object} clock Stopwatch state.
  * @param {number} elapsedMs Current elapsed running time.
  * @param {string} notificationId Fresh ID so old receipts cannot acknowledge the new stop.
- * @returns {object} Stopwatch with a new stop; if old+15 is already past, grants 15 from now.
+ * @returns {object} Stopwatch with a fresh stop 15 running minutes after the current elapsed time.
  */
 export function extendStopPoint(clock, elapsedMs, notificationId) {
   if (!reachedStopPoint(clock, elapsedMs)) return clock;
-  const next = clock.stopPoint.elapsedMs + EXTENSION;
-  const threshold = next > elapsedMs ? next : elapsedMs + EXTENSION;
-  const stopPoint = createStopPoint(threshold, notificationId);
+  const stopPoint = createStopPoint(elapsedMs + EXTENSION, notificationId);
   return stopPoint ? { ...clock, stopPoint } : clock;
 }
 
