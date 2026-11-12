@@ -17,7 +17,8 @@
 }
 .bubble.has-timer { --timer-color: #fff; background: #252525; color: #fff; }
 .bubble.has-timer:hover { background: #303030; }
-.bubble.has-timer .bubble-content { display: flex; width: 100%; padding: 0 16px 0 47px; gap: 12px; box-sizing: border-box; }
+.bubble.has-timer { grid-template-columns: minmax(0, 1fr); }
+.bubble.has-timer .bubble-content { display: flex; width: 100%; min-width: 0; padding: 0 16px 0 47px; gap: 12px; box-sizing: border-box; }
 .bubble.has-timer .bubble-ring { display: block; }
 .bubble.has-timer .bubble-caption { display: block; flex: 1; min-width: 0; color: inherit; font-size: 12px; text-align: left; font-weight: 500; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bubble.has-timer .bubble-value { flex: none; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
