@@ -2,7 +2,7 @@
 //!
 //!   todos.json  – all items (also read/written by the MCP server)
 //!   inbox.txt   – lines appended by the “记入待办球” Shortcut on the phone
-//!   待办.txt     – plain-text list, read by the phone view
+//!   TodoBall.txt – plain-text list, read by the phone view
 //!
 //! The folder is inside iCloud Drive's “Shortcuts” folder, because Shortcuts can only
 //! read/write files by path in there.
@@ -20,7 +20,7 @@ mod task_write;
 
 pub const DATA_FILE: &str = "todos.json";
 pub const INBOX_FILE: &str = "inbox.txt";
-pub const VIEW_FILE: &str = "待办.txt";
+pub const VIEW_FILE: &str = "TodoBall.txt";
 const WATCHED: [&str; 3] = [DATA_FILE, INBOX_FILE, crate::protocol::FILE];
 
 pub struct Storage {

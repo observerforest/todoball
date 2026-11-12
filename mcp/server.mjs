@@ -41,7 +41,7 @@ function dataDir() {
 
 const DIR = dataDir();
 const DATA = path.join(DIR, "todos.json");
-const VIEW = path.join(DIR, "待办.txt");
+const VIEW = path.join(DIR, "TodoBall.txt");
 
 function read() {
   try { return normalize(JSON.parse(fs.readFileSync(DATA, "utf8"))); }
@@ -74,6 +74,9 @@ function update(fn) {
     const merged = merge(read(), data);
     writeAtomic(DATA, JSON.stringify(merged, null, 1));
     writeAtomic(VIEW, viewText(merged));
+    // Remove only the former generated view, after the new one is safely written.
+    // Retry cleanup on later saves instead of failing an already-persisted task.
+    try { fs.unlinkSync(path.join(DIR, "待办.txt")); } catch {}
     return result;
   } finally { release(); }
 }

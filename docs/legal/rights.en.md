@@ -8,7 +8,7 @@ Find your storage location, keep your own copies and understand disconnecting or
 
 ## Access, copies and corrections
 
-Hover the date area in the desktop app to see its data directory. Tasks and schedules are stored in todos.json and personal conventions in protocol.json. 待办.txt is a text view of some tasks, not a complete backup. Browser previews use separate storage in that browser.
+Hover the date area in the desktop app to see its data directory. Tasks and schedules are stored in todos.json and personal conventions in protocol.json. TodoBall.txt is a text view of some tasks, not a complete backup. Browser previews use separate storage in that browser.
 
 You can correct tasks and conventions in the app. Before backing up or moving data, quit the app and stop MCP clients that can write to the directory, then copy the entire directory. Timers, preferences and reminder integration caches are device-local and need separate consideration.
 

@@ -44,7 +44,10 @@ impl Store {
         let merged = crate::domain::merge(&current, &items, now);
         fs::create_dir_all(&self.directory).map_err(|error| error.to_string())?;
         write_atomic(&self.directory.join("todos.json"), &serde_json::to_string_pretty(&json!({"version":1,"items":merged})).map_err(|error| error.to_string())?)?;
-        write_atomic(&self.directory.join("待办.txt"), &crate::domain::view_text(&merged, now))?;
+        write_atomic(&self.directory.join("TodoBall.txt"), &crate::domain::view_text(&merged, now))?;
+        // A successful new view permits repeatable cleanup of the exact legacy name.
+        // Never fail an already-persisted task merely because cleanup must wait.
+        let _ = fs::remove_file(self.directory.join("待办.txt"));
         Ok(result)
     }
 }

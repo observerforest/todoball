@@ -192,7 +192,7 @@ test('native MCP preserves the desktop and legacy JavaScript contract', {
     assert.ok(updated.updatedAt > created.updatedAt);
     const saved = f.json('todos.json');
     const withoutHeader = text => text.split('\n').slice(1).join('\n');
-    assert.equal(withoutHeader(f.read('待办.txt')), withoutHeader(viewText(saved)));
+    assert.equal(withoutHeader(f.read('TodoBall.txt')), withoutHeader(viewText(saved)));
     await succeeds(f.call('delete_todo', { id: created.id }));
     assert.equal(f.json('todos.json').items.find(item => item.id === created.id).deleted, true);
     assert.ok(!(await succeeds(f.call('list_todos', { status: 'all' }))).content[0].text.includes(`[${created.id}]`));

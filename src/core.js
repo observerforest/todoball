@@ -188,7 +188,7 @@ export function groupByTag(items) {
   return [...groups.entries()].sort(([a], [b]) => (a === NO_TAG) - (b === NO_TAG));
 }
 
-/** Plain-text list for the phone (待办.txt), read by the phone view. */
+/** Plain-text list for the phone (TodoBall.txt), read by the phone view. */
 export function viewText(data, now = Date.now()) {
   const items = visible(data);
   const lines = [];

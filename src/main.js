@@ -38,6 +38,7 @@ import { createTaskLifecycle } from './storage/task-lifecycle.js';
 import { renderStorageStatus } from './storage/status.js';
 import { createDataSync } from './storage/sync.js';
 import { createSyncButton } from './storage/sync-button.js';
+import { writePreviewTasks } from './storage/preview-files.js';
 import {
   emptyData, newItem, touch, NO_TAG,
   visible, isActive, groupByTag,
@@ -49,11 +50,7 @@ const T = window.__TAURI__;
 const fakeFiles = {
   storage_info: () => ({ dir: null, icloud: false }),
   read_text: ({ name }) => localStorage.getItem("file:" + name),
-  write_data_if_unchanged: ({ json, view, expected }) => {
-    if (localStorage.getItem("file:todos.json") !== expected) throw new Error("data_conflict");
-    localStorage.setItem("file:todos.json", json);
-    localStorage.setItem("file:待办.txt", view);
-  },
+  write_data_if_unchanged: args => writePreviewTasks(localStorage, args),
   write_protocol: ({ json, expectedRevision }) => {
     const current = parseProtocol(localStorage.getItem('file:protocol.json'));
     if (current.revision !== expectedRevision) throw new Error('protocol_conflict');
