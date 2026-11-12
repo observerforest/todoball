@@ -78,6 +78,24 @@ function unchanged(result, version) {
 
 for (const target of targets) {
   const options = { skip: target.command ? false : 'Set TODOBALL_MCP_BINARY to include native checks' };
+  test(`${target.name}: tool discovery makes collection conditional and distinguishes default groups from tags`, options, async t => {
+    const f = await fixture(t, target);
+    const tools = Object.fromEntries((await f.tools()).tools.map(tool => [tool.name, tool]));
+    assert.deepEqual(Object.keys(tools).sort(), ['add_todo', 'delete_todo', 'list_todos', 'read_protocol', 'update_todo', 'write_protocol']);
+    assert.match(tools.add_todo.description, /read_protocol/);
+    assert.match(tools.add_todo.description, /遵循当前自动收集设置和个人约定；个人约定优先/);
+    assert.match(tools.add_todo.description, /自动收集获准时/);
+    assert.match(tools.add_todo.description, /不因缺少时间或细节而追问补全/);
+    assert.match(tools.add_todo.description, /继续正常回答/);
+    assert.match(tools.add_todo.inputSchema.properties.tag.description, /不分组时省略/);
+    assert.match(tools.update_todo.inputSchema.properties.tag.description, /空字符串清除分组/);
+    for (const name of ['list_todos', 'update_todo', 'delete_todo']) assert.match(tools[name].description, /普通回复中不要展示|不在普通回复中展示/);
+    assert.match(tools.write_protocol.description, /不改内置说明、自动收集开关或事项/);
+    assert.equal(tools.add_todo.inputSchema.properties.remind_at.type, 'string');
+    assert.equal(tools.write_protocol.inputSchema.properties.personal_notes.maxLength, 8000);
+    assert.equal(fs.existsSync(f.directory), false, 'Discovery must not create user data');
+  });
+
   test(`${target.name}: first, matching, stale and forgotten reads preserve the old full-read contract`, options, async t => {
     const f = await fixture(t, target);
     const first = full(await f.call('read_protocol'));

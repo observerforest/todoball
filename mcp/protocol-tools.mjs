@@ -19,10 +19,10 @@ export function registerProtocolTools(server, directory) {
   }] });
   server.registerTool('read_protocol', {
     title: '读取协作协议',
-    description: '每次读写待办前检查协议。仍记得对应内容时传 known_content_version；匹配返回 unchanged: true 和最新 revision，省略正文，否则直接返回全文及 content_version。首次读取或忘记内容时不传版本。写约定前须不传版本完整重读。不会包含待办列表。',
+    description: "每次读写事项前检查协议。仍记得对应完整内容时传 known_content_version；匹配返回 unchanged: true 和最新 revision，省略正文，否则直接返回全文及 content_version。首次读取或忘记内容时不传版本。写约定前须不传版本完整重读。自动收集按当前协议和个人约定执行，不以启动时提示代替当前规则。不会包含事项列表。",
     inputSchema: {
-      language: z.enum(['zh', 'en']).optional().describe('内置说明语言，默认 zh；用户约定原文不翻译'),
-      known_content_version: z.string().optional().describe('仍记得其完整内容的 content_version；首次读取、忘记内容或写约定前省略，以获取全文。'),
+      language: z.enum(['zh', 'en']).optional().describe("内置说明语言，默认 zh；个人约定保留原文，不翻译。"),
+      known_content_version: z.string().optional().describe("仍记得其完整内容的 content_version；首次读取、忘记内容或写约定前省略，以获取全文。"),
     },
     annotations: { readOnlyHint: true, openWorldHint: false },
   }, async ({ language = 'zh', known_content_version }) => {
@@ -33,10 +33,10 @@ export function registerProtocolTools(server, directory) {
   });
   server.registerTool('write_protocol', {
     title: '更新个人协作约定',
-    description: '仅在用户要求时更新个人约定，不改内置说明或待办。先 read_protocol，保留未涉及内容，再提交完整 personal_notes 和该次读取的 revision。空字符串清空约定；版本冲突需重读合并。',
+    description: "仅在用户要求时更新个人约定，不改内置说明、自动收集开关或事项。先不传 known_content_version 调用 read_protocol 获取全文，保留未涉及内容，再提交完整 personal_notes 和该次读取的 revision。空字符串清空约定；版本冲突需重读合并，不盲目覆盖。",
     inputSchema: {
-      personal_notes: z.string().max(MAX_NOTES_LENGTH).describe('更新后的完整个人约定，最多 8000 字符；不是追加内容。空字符串清空。'),
-      expected_revision: z.string().min(1).max(128).nullable().describe('read_protocol 返回的 revision；首次尚无文件时为 null，不能省略。'),
+      personal_notes: z.string().max(MAX_NOTES_LENGTH).describe("更新后的完整个人约定，不是追加内容。空字符串表示清空。"),
+      expected_revision: z.string().min(1).max(128).nullable().describe("完整 read_protocol 返回的 revision，不是 content_version；首次尚无文件时为 null，不能省略。"),
     },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
   }, async ({ personal_notes, expected_revision }) => {

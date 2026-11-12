@@ -9,7 +9,7 @@ test('both languages require a version check before tasks and a full read when c
     assert.match(text, /known_content_version/);
     assert.match(text, /content_version/);
     assert.match(text, /unchanged/);
-    assert.match(text, language === 'zh' ? /每次读写待办前/ : /Before each task read or write/);
+    assert.match(text, language === 'zh' ? /每次读写事项前/ : /Before each item read or write/);
     assert.match(text, language === 'zh' ? /忘记/ : /forgotten/);
     const guide = connectionGuide(language, { preview: true });
     assert.match(guide, /known_content_version/);
