@@ -7,6 +7,7 @@ import { createProtocolEditor } from './editor-state.js';
 import { MAX_NOTES_LENGTH } from './model.js';
 import { createProtocolRepository } from './repository.js';
 import { createAutoCollect } from './auto-collect.js';
+import { createTransientMessage } from '../ui/transient-message.js';
 
 /**
  * Present a first-connection handoff separately from saved collaboration conventions.
@@ -60,6 +61,7 @@ export function createProtocol({ root, invoke, preview }) {
   const connection = createMcpConnection({ invoke, preview });
   const notes = find('notes'), save = find('save'), copy = find('copy'), message = find('message');
   let copyStatus = '', copying = false;
+  const feedback = createTransientMessage(text => { copyStatus = text; refresh(); });
   function refresh() {
     translatePage(root);
     const state = editor.snapshot();
@@ -96,21 +98,21 @@ export function createProtocol({ root, invoke, preview }) {
   find('use-latest').addEventListener('click', () => editor.resolve(false));
   find('keep-draft').addEventListener('click', () => editor.resolve(true));
   copy.addEventListener('click', async () => {
-    copying = true; copyStatus = ''; refresh();
+    copying = true; feedback.clear();
     try {
       const mcp = connection.snapshot();
       if (!['ready', 'preview'].includes(mcp.status)) return;
       const text = connectionGuide(getLanguage(), mcp.context);
       // Start clipboard access within the click gesture (required by WebKit).
       const copied = await copyProtocol(text);
-      copyStatus = copied ? 'protocolCopied' : 'protocolCopyFailed';
+      feedback.show(copied ? 'protocolCopied' : 'protocolCopyFailed');
       find('copy-text').value = text; find('copy-text').hidden = copied;
       if (!copied) { find('copy-text').focus(); find('copy-text').select(); }
     } finally { copying = false; refresh(); }
   });
   return {
     snapshot: editor.snapshot,
-    focus() { copy.focus({ preventScroll: true }); root.scrollTop = 0; copyStatus = ''; void editor.load(); void connection.load(); },
+    focus() { copy.focus({ preventScroll: true }); root.scrollTop = 0; feedback.clear(); void editor.load(); void connection.load(); },
     async reload() { const results = await Promise.all([editor.load(), connection.load()]); return results.every(Boolean); },
     refreshLanguage: refresh,
   };

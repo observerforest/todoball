@@ -4,6 +4,7 @@ import { getDocument, documentText } from './catalog.js';
 import { policyDraft } from './profile.js';
 import { aboutMessages } from './messages.js';
 import { licenseText } from './generated.js';
+import { createTransientMessage } from '../ui/transient-message.js';
 
 /**
  * Render bundled notices as selectable text in a modal layer above Settings.
@@ -19,12 +20,13 @@ export function createNoticeReader({ host, settings }) {
   const heading = panel.querySelector('h2'), body = panel.querySelector('.about-reader-body');
   const back = panel.querySelector('.about-back'), copy = panel.querySelector('.about-copy'), status = panel.querySelector('[role="status"]');
   let active = null, returnTo = null, revision = 0;
+  const feedback = createTransientMessage(text => { status.textContent = text; });
   const words = () => aboutMessages[getLanguage()];
   function append(tag, text, parent = body) { const node = document.createElement(tag); node.textContent = text; parent.append(node); return node; }
   function content() { return active === 'license' ? licenseText : documentText(getDocument(active, getLanguage()), getLanguage()); }
   function refresh() {
     if (!active) return;
-    revision++; status.textContent = ''; body.replaceChildren();
+    revision++; feedback.clear(); body.replaceChildren();
     back.textContent = words().back; copy.textContent = words().copy;
     if (active === 'license') {
       heading.textContent = words().license;
@@ -43,14 +45,14 @@ export function createNoticeReader({ host, settings }) {
     }
   }
   function close() {
-    revision++; panel.hidden = true; active = null;
+    revision++; feedback.clear(); panel.hidden = true; active = null;
     settings.inert = false; settings.removeAttribute('aria-hidden');
     returnTo?.focus({ preventScroll: true });
   }
   back.addEventListener('click', close);
   copy.addEventListener('click', async () => {
-    const current = revision, success = await copyText(content());
-    if (current === revision && active) status.textContent = success ? words().copied : words().copyFailed;
+    const current = ++revision, success = await copyText(content());
+    if (current === revision && active) feedback.show(success ? words().copied : words().copyFailed);
   });
   panel.addEventListener('keydown', event => {
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }

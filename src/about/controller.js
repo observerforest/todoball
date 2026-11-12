@@ -7,6 +7,7 @@ import { aboutMessages } from './messages.js';
 import { feedbackTemplate } from './feedback.js';
 import { createNoticeReader } from './reader.js';
 import { createUpdaterView } from '../updater/view.js';
+import { createTransientMessage } from '../ui/transient-message.js';
 
 /**
  * Add compact, offline About, legal notices and a manual feedback contact to Settings.
@@ -30,8 +31,9 @@ export function createAbout({ root, updater }) {
   });
   const words = () => aboutMessages[getLanguage()];
   let copyRevision = 0;
+  const feedback = createTransientMessage(text => { status.textContent = text; });
   function refresh() {
-    copyRevision++; status.textContent = '';
+    copyRevision++; feedback.clear();
     toggle.querySelector('span').textContent = words().about;
     root.querySelector('.about-version').textContent = `${words().version} ${appVersion}`;
     buttons.forEach(button => { button.textContent = button.dataset.notice === 'license' ? words().license : documents.find(item => item.id === button.dataset.notice)[getLanguage()].title; });
@@ -44,7 +46,7 @@ export function createAbout({ root, updater }) {
     updateView?.refresh();
   }
   toggle.addEventListener('click', () => { details.hidden = !details.hidden; toggle.setAttribute('aria-expanded', String(!details.hidden)); });
-  async function copy(value) { const current = ++copyRevision, success = await copyText(value); if (current === copyRevision) status.textContent = success ? words().copied : words().copyFailed; }
+  async function copy(value) { const current = ++copyRevision, success = await copyText(value); if (current === copyRevision) feedback.show(success ? words().copied : words().copyFailed); }
   root.querySelector('.about-copy-email').addEventListener('click', () => { void copy(publisher.email); });
   root.querySelector('.about-copy-template').addEventListener('click', () => { void copy(feedbackTemplate(appVersion, getLanguage())); });
   refresh();

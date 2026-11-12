@@ -26,7 +26,7 @@ function fixture(context) {
   globalThis.document = { activeElement: null, createElement: tag => tag === 'section' ? panel : element() };
   context.after(() => { globalThis.document = previousDocument; });
   const reader = createNoticeReader({ host, settings });
-  return { reader, panel, body, settings, trigger, back: controls['.about-back'] };
+  return { reader, panel, body, settings, trigger, back: controls['.about-back'], copy: controls['.about-copy'], status: controls['[role="status"]'] };
 }
 
 test('opening another notice or reopening the same notice starts at the top after its hidden state', t => {
@@ -44,6 +44,24 @@ test('opening another notice or reopening the same notice starts at the top afte
     assert.equal(body.scrollTop, 0, `${id} must not inherit the previous reading position`);
     assert.equal(settings.scrollTop, 410, 'the underlying settings page keeps its position');
   }
+});
+
+test('copy confirmation clears after two seconds and a later copy gets its own full lifetime', async t => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { writeText: async () => {} } } });
+  t.after(() => previous ? Object.defineProperty(globalThis, 'navigator', previous) : delete globalThis.navigator);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { reader, copy, status, trigger } = fixture(t);
+  const click = async () => { copy.dispatchEvent(new Event('click')); await Promise.resolve(); await Promise.resolve(); };
+  reader.open('privacy', trigger);
+  await click();
+  assert.ok(status.textContent);
+  t.mock.timers.tick(1500);
+  await click();
+  t.mock.timers.tick(500);
+  assert.ok(status.textContent, 'the first timer must not erase the newer confirmation');
+  t.mock.timers.tick(1500);
+  assert.equal(status.textContent, '');
 });
 
 test('refreshing or returning focus within the current notice does not reset its reading position', t => {
