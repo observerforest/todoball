@@ -39,7 +39,7 @@ test('duration controls clamp explicit edits and cannot change an active or paus
   f.root.querySelector('[data-duration-minutes="15"]').click();
   assert.equal(timers.snapshot().countdown.durationMs, 15 * 60000);
   for (let i = 0; i < 5; i++) f.controls('timer-less').click();
-  assert.equal(timers.snapshot().countdown.durationMs, 5 * 60000);
+  assert.equal(timers.snapshot().countdown.durationMs, 60000);
   assert.equal(f.controls('timer-less').disabled, true);
   for (let i = 0; i < 40; i++) f.controls('timer-more').click();
   assert.equal(timers.snapshot().countdown.durationMs, 180 * 60000);

@@ -102,7 +102,7 @@ export function createTimerView(root) {
       taskSelect.setDisabled(locked);
       controls.duration.hidden = !editing;
       get('timer-presets').hidden = !editing;
-      controls.less.disabled = locked || state.countdown.durationMs <= 5 * 60_000;
+      controls.less.disabled = locked || state.countdown.durationMs <= 60_000;
       controls.more.disabled = locked || state.countdown.durationMs >= 180 * 60_000;
       setText(get('timer-duration-label'), t('focusMinutes', { minutes: Number((state.countdown.durationMs / 60_000).toFixed(2)) }));
       controls.presets.forEach(button => {

@@ -8,7 +8,8 @@ import { persistTimerState } from './persistence.js';
 
 const KEY = 'todoball.timers.v1';
 const KINDS = ['stopwatch', 'countdown'];
-const MIN_EDIT_DURATION = 5 * 60_000;
+const MIN_EDIT_DURATION = 60_000;
+const EDIT_DURATION_STEP = 5 * 60_000;
 const MAX_EDIT_DURATION = 180 * 60_000;
 
 /**
@@ -73,8 +74,8 @@ export function createTimers({ root, onChange, onIndicator, isVisible, onCollaps
     error = '';
     changed();
   }
-  view.less.addEventListener('click', () => setDuration(state.countdown.durationMs - MIN_EDIT_DURATION));
-  view.more.addEventListener('click', () => setDuration(state.countdown.durationMs + MIN_EDIT_DURATION));
+  view.less.addEventListener('click', () => setDuration(state.countdown.durationMs - EDIT_DURATION_STEP));
+  view.more.addEventListener('click', () => setDuration(state.countdown.durationMs + EDIT_DURATION_STEP));
   view.presets.forEach(button => button.addEventListener('click', () => setDuration(Number(button.dataset.durationMinutes) * 60_000)));
   function adjustStop(delta) {
     if (state.mode !== 'stopwatch' || state.stopwatch.status !== 'idle') return;
