@@ -45,32 +45,34 @@ async function fixture(t, target, files = {}) {
 
 for (const target of targets) {
   const options = { skip: target.command ? false : 'Set TODOBALL_MCP_BINARY to include native checks' };
-  test(`${target.name}: startup instructions include collection only when the saved switch is enabled`, options, async t => {
+  test(`${target.name}: startup instructions are short, state-independent and point to current rules`, options, async t => {
+    let expected;
     for (const state of [null, stored(false), stored(true), { ...stored(false), autoCollect: undefined }]) {
       const f = await fixture(t, target, state ? { 'protocol.json': state } : {});
-      assert.match(f.initialized.instructions, /known_content_version/);
-      if (state?.autoCollect) {
-        assert.match(f.initialized.instructions, /Automatic collection was ON when this server started/);
-        assert.match(f.initialized.instructions, /if permitted by its current settings and personal conventions/);
-        assert.match(f.initialized.instructions, /then continue the normal answer/);
-        assert.match(f.initialized.instructions, /Personal conventions take precedence/);
-      } else {
-        assert.doesNotMatch(f.initialized.instructions, /Automatic collection/);
-      }
+      const instructions = f.initialized.instructions;
+      assert.ok(instructions.length <= 400, `Instructions use ${instructions.length} characters`);
+      assert.match(instructions, /known_content_version/);
+      assert.match(instructions, /unfinished intentions/);
+      assert.match(instructions, /current user instructions > personal conventions > auto-collection switch/);
+      assert.match(instructions, /read_protocol for the current switch and rules/);
+      assert.doesNotMatch(instructions, /was ON|was OFF|server started/);
+      if (expected !== undefined) assert.equal(instructions, expected);
+      expected = instructions;
       if (state) assert.equal(f.read('protocol.json'), JSON.stringify(state));
       else assert.equal(fs.existsSync(f.directory), false);
       assert.deepEqual(fs.readdirSync(f.home), []);
     }
   });
 
-  test(`${target.name}: startup reads fail closed without replacing corrupt or unavailable protocols`, options, async t => {
+  test(`${target.name}: discovery stays state-independent while read_protocol reports unavailable data`, options, async t => {
     for (const files of [
       { 'protocol.json': '{broken fixture' },
       { 'protocol.json': { ...stored(true), autoCollect: 'true' } },
       { '.protocol.json.icloud': 'fixture placeholder' },
     ]) {
       const f = await fixture(t, target, files);
-      assert.doesNotMatch(f.initialized.instructions, /Automatic collection/);
+      assert.doesNotMatch(f.initialized.instructions, /was ON|was OFF|server started/);
+      assert.ok(f.initialized.instructions.length <= 400);
       const result = await f.call('read_protocol');
       assert.equal(result.isError, true);
       assert.deepEqual(fs.readdirSync(f.directory).sort(), Object.keys(files).sort());
@@ -88,7 +90,9 @@ for (const target of targets) {
       assert.equal(changed.unchanged, false);
       assert.equal(changed.auto_collect, !enabled);
       assert.notEqual(changed.content_version, initial.content_version);
-      assert.equal(f.initialized.instructions.includes('Automatic collection was ON'), enabled);
+      assert.doesNotMatch(f.initialized.instructions, /was ON|was OFF|server started/);
+      assert.match(changed.full_protocol, /当前对话/);
+      assert.match(changed.full_protocol, /个人协作约定/);
     }
   });
 }

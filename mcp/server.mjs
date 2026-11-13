@@ -11,7 +11,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { registerProtocolTools } from './protocol-tools.mjs';
-import { readStartupInstructions } from './startup-instructions.mjs';
+import { protocolInstructions } from './startup-instructions.mjs';
 import { parseTime } from './time.mjs';
 import {
   emptyData, normalize, merge, newItem, touch, visible, isActive,
@@ -100,7 +100,7 @@ function findItem(data, id) {
 
 // ---- Server ----
 const server = new McpServer({ name: "todoball", version: "0.6.0" }, {
-  instructions: readStartupInstructions(DIR),
+  instructions: protocolInstructions(),
 });
 registerProtocolTools(server, DIR);
 

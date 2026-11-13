@@ -49,3 +49,16 @@ test('the switch UI explains personal precedence rather than promising off overr
   assert.doesNotMatch(protocolMessages.zh.protocolAutoCollectHelp, /具体事项/);
   assert.doesNotMatch(protocolMessages.en.protocolAutoCollectHelp, /concrete/);
 });
+
+
+test('current conversation outranks conventions and the switch, whose current rules are read before capture', () => {
+  for (const enabled of [false, true]) {
+    const zh = fullProtocolText('zh', '', enabled), en = fullProtocolText('en', '', enabled);
+    assert.match(zh, /当前对话中用户明确说的 > 个人协作约定 > 自动收集开关/);
+    assert.match(en, /current conversation > personal conventions > automatic-collection switch/);
+    assert.match(zh, /先 read_protocol 查看当前开关及判断规则/);
+    assert.match(en, /read_protocol for the current switch and decision rules/);
+    assert.match(autoCollectRule('zh', enabled), /以用户当下说的为准/);
+    assert.match(autoCollectRule('en', enabled), /current conversation override personal conventions and this switch/);
+  }
+});

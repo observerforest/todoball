@@ -21,7 +21,7 @@ export async function generateProtocolContent(root) {
   }]));
   const directory = path.join(root, 'mcp/native/generated');
   // Build input only; not a saved setting or part of the read_protocol response schema.
-  content.startupInstructions = { on: protocolInstructions(true), off: protocolInstructions(false) };
+  content.startupInstructions = protocolInstructions();
   await fs.mkdir(directory, { recursive: true });
   await fs.writeFile(path.join(directory, 'protocol-content.json'), JSON.stringify(content, null, 2) + '\n');
 }

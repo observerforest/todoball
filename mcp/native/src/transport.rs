@@ -29,7 +29,7 @@ impl ServerHandler for Server {
 pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let home = crate::paths::home_directory()?;
     let store = crate::store::Store { directory: crate::paths::data_directory(&home) };
-    let instructions = crate::startup_instructions::read(&store.directory);
+    let instructions = crate::startup_instructions::instructions();
     let service = Server { store, home, instructions }.serve(rmcp::transport::stdio()).await?;
     service.waiting().await?;
     Ok(())
