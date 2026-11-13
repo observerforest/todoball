@@ -20,4 +20,16 @@ mod tests {
         assert!(!is_newer(&v0100, &v061));
         assert!(!is_newer(&v061, &v061));
     }
+
+    #[test]
+    fn numeric_test_builds_can_upgrade_to_the_same_stable_release() {
+        let test1 = Version::parse("0.6.0-1").unwrap();
+        let test2 = Version::parse("0.6.0-2").unwrap();
+        let stable = Version::parse("0.6.0").unwrap();
+        assert!(is_newer(&test1, &test2));
+        assert!(is_newer(&test1, &stable));
+        assert!(is_newer(&test2, &stable));
+        assert!(!is_newer(&stable, &test1));
+        assert!(!is_newer(&test1, &test1));
+    }
 }
