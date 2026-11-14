@@ -38,6 +38,8 @@ export function createBubble(button, host) {
     button.classList.toggle('timer-paused', display?.status === 'paused');
     button.classList.toggle('timer-complete', display?.status === 'finished' || display?.stopPointReached === true);
     button.dataset.timer = display?.kind || '';
+    button.dataset.ringForeground = display?.ringForeground || 'first';
+    button.dataset.ringBackground = display?.ringBackground || 'track';
     const totalCount = todos.done + todos.count;
     const [doneText, totalText] = [todos.done, totalCount].map(count => count > 99 ? '99+' : String(count));
     if (done.textContent !== doneText) done.textContent = doneText;

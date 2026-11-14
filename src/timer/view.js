@@ -2,7 +2,7 @@ import { t, translatePage } from '../i18n/index.js';
 import { clockValue, formatClock, hasUnseenCountdown } from './model.js';
 import { createTaskSelect } from './task-select.js';
 import { isLinkableTask } from './task-link.js';
-import { focusRingProgress } from './focus-ring.js';
+import { focusRingLayers, focusRingProgress } from './focus-ring.js';
 import { createStopPointView } from './stop-point-view.js';
 import { reachedStopPoint } from './stop-point.js';
 
@@ -95,7 +95,11 @@ export function createTimerView(root) {
       root.dataset.stopPointReached = String(stopReached);
       if (overlay) overlay.dataset.stopPointReached = String(stopReached);
       stopPoint.render(state.stopwatch, stopPreview, clockValue(state, 'stopwatch', now), kind === 'stopwatch');
-      if (overlay) { overlay.dataset.mode = kind; overlay.dataset.status = clock.status; }
+      if (overlay) {
+        overlay.dataset.mode = kind;
+        overlay.dataset.status = clock.status;
+        Object.assign(overlay.dataset, focusRingLayers(state, kind, now));
+      }
       get('timer-ring-progress').setAttribute('stroke-dashoffset', String(100 * (1 - focusRingProgress(state, kind, now))));
       controls.toggle.textContent = t({ idle: 'start', running: 'pause', paused: 'resume', finished: 'focusAgain' }[clock.status]);
       controls.reset.disabled = clock.status === 'idle';

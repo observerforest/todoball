@@ -1,6 +1,6 @@
 import { t } from '../i18n/index.js';
 import { clockValue, formatClock, hasUnseenCountdown } from './model.js';
-import { focusRingProgress } from './focus-ring.js';
+import { focusRingLayers, focusRingProgress } from './focus-ring.js';
 import { reachedStopPoint } from './stop-point.js';
 
 /**
@@ -8,7 +8,7 @@ import { reachedStopPoint } from './stop-point.js';
  * Running clocks take precedence over paused clocks; countdown wins within each group.
  * @param {object} state Both clock states.
  * @param {number} now Current Unix milliseconds.
- * @returns {{kind: string, status: string, stopPointReached: boolean, label: string, caption: string, taskName: string, description: string, progress: number}|null} Time text, stop attention cue, optional task name and filled ring fraction, or null when idle.
+ * @returns {{kind: string, status: string, stopPointReached: boolean, label: string, caption: string, taskName: string, description: string, progress: number, ringForeground: string, ringBackground: string}|null} Time text, stop attention cue, optional task name and current/previous ring layers, or null when idle.
  */
 export function timerPresentation(state, now) {
   let kind;
@@ -33,5 +33,6 @@ export function timerPresentation(state, now) {
     taskName: clock.task?.text || '',
     description: `${name} ${fullTime}${clock.status === 'paused' ? t('pausedSuffix') : clock.status === 'finished' ? t('finishedSuffix') : ''}${stopPointReached ? ` · ${t('stopPointReached')}` : ''}`,
     progress: focusRingProgress(state, kind, now),
+    ...focusRingLayers(state, kind, now),
   };
 }

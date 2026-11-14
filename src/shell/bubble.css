@@ -5,7 +5,7 @@
 .bubble:not(.has-timer) .bubble-value { font-size: 19px; font-weight: 500; }
 .bubble-caption { display: none; }
 .bubble-ring { display: none; position: absolute; left: 11px; top: 10px; width: 24px; height: 24px; fill: none; pointer-events: none; }
-.bubble-ring-track { stroke: rgb(255 255 255 / .2); stroke-width: 3; }
+.bubble-ring-track { stroke: var(--ring-base, rgb(255 255 255 / .2)); stroke-width: 3; }
 .bubble-ring-value {
   stroke: var(--timer-color);
   stroke-width: 3;
@@ -16,6 +16,10 @@
   transform-origin: 22px 22px;
 }
 .bubble.has-timer { --timer-color: #fff; background: #252525; color: #fff; }
+.bubble[data-timer="stopwatch"] { --ring-first: #49dc83; --ring-second: #80bbff; --timer-color: var(--ring-first); }
+.bubble[data-timer="stopwatch"][data-ring-foreground="second"] { --timer-color: var(--ring-second); }
+.bubble[data-ring-background="first"] { --ring-base: var(--ring-first); }
+.bubble[data-ring-background="second"] { --ring-base: var(--ring-second); }
 .bubble.has-timer:hover { background: #303030; }
 .bubble.has-timer { grid-template-columns: minmax(0, 1fr); }
 .bubble.has-timer .bubble-content { display: flex; width: 100%; min-width: 0; padding: 0 16px 0 47px; gap: 12px; box-sizing: border-box; }
@@ -25,6 +29,7 @@
 .bubble.timer-paused .bubble-ring-value { opacity: .5; }
 .bubble.timer-paused .bubble-ring-track { stroke-dasharray: 4 3; }
 .bubble.timer-complete { --timer-color: #27251f; background: #f1d974; color: #27251f; }
+.bubble.timer-complete[data-timer="stopwatch"] { --timer-color: #27251f; }
 .bubble.timer-complete:hover { background: #f6df83; }
 .bubble.timer-complete .bubble-ring-track { stroke: rgb(39 37 31 / .2); }
 .bubble-alert { position: absolute; right: 6px; top: 4px; font-size: 8px; color: #c0583f; pointer-events: none; }

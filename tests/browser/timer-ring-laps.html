@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8"><title>Timer ring lap regression</title>
+<link rel="stylesheet" href="../../src/theme/style.css">
+<link rel="stylesheet" href="../../src/style.css">
+<link rel="stylesheet" href="../../src/shell/style.css">
+<link rel="stylesheet" href="../../src/shell/bubble.css">
+<link rel="stylesheet" href="../../src/timer/style.css">
+<style>
+  body { overflow: auto; background: var(--bg); padding: 20px; }
+  #timer-overlay { width: 320px; border-radius: 24px; padding: 12px; }
+  .timer-page { display: flex; flex-direction: column; }
+  .capsule-case { position: relative; width: 280px; height: 56px; margin: 20px 0; }
+  #result { white-space: pre-wrap; }
+</style>
+<div id="timer-overlay"><div id="timer-page" class="timer-page"></div></div>
+<div class="capsule-case"><div id="capsule" class="shell" data-mode="collapsed"><button type="button" class="bubble"></button></div></div>
+<pre id="result">Running synthetic timer checks…</pre>
+<script type="module" src="./timer-ring-laps.js"></script>
