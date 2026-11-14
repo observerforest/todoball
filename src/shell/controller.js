@@ -293,7 +293,9 @@ export function createShell({ isPinned, isHoverEnabled = () => false, isInteract
     T.event.listen('shell-request', ({ payload }) => request(payload)),
     T.event.listen('capture-request', requestCapture),
     win.onMoved(({ payload }) => {
-      if (!expanded && !running) localStorage.setItem(POSITION_KEY, JSON.stringify(payload));
+      // AppKit can report its initial centered frame before shell_ready restores
+      // our bounds. That frame must never become the user's saved ball position.
+      if (ready && !expanded && !running) localStorage.setItem(POSITION_KEY, JSON.stringify(payload));
     }),
   ]) : Promise.resolve();
   return {

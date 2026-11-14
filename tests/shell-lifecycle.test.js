@@ -17,7 +17,7 @@ function element() {
     animate(frames) { this.animations.push(frames); return { finished: Promise.resolve(), cancel() {} }; },
   };
 }
-async function setup(failCommand, onTimerOpen = () => {}, stopActions = {}) {
+async function setup(failCommand, onTimerOpen = () => {}, stopActions = {}, startup = {}) {
   const elements = Object.fromEntries(['shell', 'card', 'bubble', 'quick-capture', 'collapse', 'minimize', 'header', '#timer-overlay .overlay-heading'].map((id) => [id, element()]));
   elements.shell.dataset.mode = 'collapsed';
   const events = {};
@@ -29,12 +29,16 @@ async function setup(failCommand, onTimerOpen = () => {}, stopActions = {}) {
     querySelectorAll: () => [], addEventListener() {}, createElement: element,
     body: { classList: { contains: () => false, remove() {} } },
   };
-  globalThis.localStorage = { getItem: () => null, setItem() {} };
+  const stored = new Map(startup.saved ? [['todoball.ball.position', JSON.stringify(startup.saved)]] : []);
+  globalThis.localStorage = { getItem: key => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value) };
   globalThis.requestAnimationFrame = (fn) => queueMicrotask(fn);
   globalThis.matchMedia = () => ({ matches: false });
   globalThis.getComputedStyle = node => ({ backgroundColor: node === elements.bubble ? 'rgb(37, 37, 37)' : 'rgb(255, 255, 255)' });
   globalThis.window = { __TAURI__: {
-    window: { getCurrentWindow: () => ({ onMoved: async () => {}, startDragging: async () => { calls.push({ command: 'drag' }); } }) },
+    window: { getCurrentWindow: () => ({ onMoved: async fn => {
+      events.moved = fn;
+      if (startup.move) fn({ payload: startup.move });
+    }, startDragging: async () => { calls.push({ command: 'drag' }); } }) },
     event: { listen: async (name, fn) => { events[name] = fn; } },
     core: { invoke: async (command, args) => {
       calls.push({ command, args });
@@ -51,8 +55,16 @@ async function setup(failCommand, onTimerOpen = () => {}, stopActions = {}) {
     for (let i = 0; i < 50 && elements.shell.dataset.busy; i++) await new Promise(setImmediate);
     assert.equal(elements.shell.dataset.busy, undefined, 'transition must settle');
   };
-  return { shell, elements, calls, request, capture: generation => events['capture-request']({ payload: generation }), settled, failNext(command) { fail = command; },
+  return { shell, elements, calls, request, stored, move: payload => events.moved({ payload }), capture: generation => events['capture-request']({ payload: generation }), settled, failNext(command) { fail = command; },
     holdNext(command) { let release, enter; const entered = new Promise(resolve => { enter = resolve; }); const promise = new Promise(resolve => { release = resolve; }); hold = { command, enter, promise }; return { entered, release }; } };
+}
+for (const saved of [null, { x: 2620, y: 98 }]) {
+  test(`startup native centering cannot replace ${saved ? 'the saved position' : 'the fresh-install placement'}`, async () => {
+    const f = await setup(undefined, undefined, {}, { saved, move: { x: 1400, y: 850 } });
+    assert.deepEqual(f.calls.find(call => call.command === 'shell_ready').args.saved, saved);
+    f.move({ x: 2400, y: 160 });
+    assert.deepEqual(JSON.parse(f.stored.get('todoball.ball.position')), { x: 2400, y: 160 });
+  });
 }
 test('focus heading starts native dragging while its action buttons remain clickable', async () => {
   const { elements, calls } = await setup();
