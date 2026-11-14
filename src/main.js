@@ -229,6 +229,7 @@ const quickCapture = createQuickCapture({ root: $('quick-capture'), save: item =
 const dataSync = createDataSync({
   reload, importInbox, importCaptures: () => captures.request(),
   captureIssue: () => phoneSync.snapshot().captureIssue,
+  importedCount: () => inboxImporter.importedCount() + captures.importedCount(),
   canSync: () => !updateLocked && !!storageInfo,
 });
 const syncButton = createSyncButton({

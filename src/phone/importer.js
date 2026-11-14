@@ -3,10 +3,10 @@ import { phoneCapture } from './inbox.js';
 /**
  * Drain immutable phone capture files, acknowledging only after a successful save.
  * @param {{invoke: Function, items: () => object[], append: (items: object[]) => void, persist: () => Promise<unknown>, changed: () => void, report: (state: {invalid: number, failed: boolean}) => void}} options Storage and task-model operations.
- * @returns {{request: () => Promise<boolean>, pending: () => boolean}} Coalesced importer; true means an empty, valid batch confirmed completion. Bounded or stalled work returns false for later catch-up.
+ * @returns {{request: () => Promise<boolean>, pending: () => boolean, importedCount: () => number}} Coalesced importer; true means an empty, valid batch confirmed completion. Bounded or stalled work returns false for later catch-up.
  */
 export function createCaptureImporter({ invoke, items, append, persist, changed, report }) {
-  let running = null;
+  let running = null, imported = 0;
   async function drain() {
     let previous = '';
     for (let pass = 0; pass < 10; pass++) {
@@ -34,6 +34,7 @@ export function createCaptureImporter({ invoke, items, append, persist, changed,
       }
       append(additions);
       await persist();
+      imported += additions.length;
       for (const { record } of valid) {
         await invoke('ack_phone_capture', { name: record.name, content: record.content });
       }
@@ -44,8 +45,10 @@ export function createCaptureImporter({ invoke, items, append, persist, changed,
   }
   return {
     pending: () => running !== null,
+    importedCount: () => imported,
     request() {
       if (running) return running;
+      imported = 0;
       running = drain().catch(error => {
         report({ invalid: 0, failed: true });
         console.error('Phone capture files retained for retry', error);
