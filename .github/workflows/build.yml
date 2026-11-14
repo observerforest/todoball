@@ -1,10 +1,8 @@
-# Runs on every push to main (or manually: Actions → build → Run workflow).
+# Run manually (Actions → build → Run workflow) or through the release workflow.
 # Download the Mac / Windows installers from the run's "Artifacts".
 name: build
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
   workflow_call:
     inputs:

@@ -3,6 +3,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
+test('test installers build only when manually dispatched or called by the release workflow', () => {
+  const triggers = read('.github/workflows/build.yml').split('\non:')[1].split('\npermissions:')[0];
+  assert.match(triggers, /\n  workflow_dispatch:/);
+  assert.match(triggers, /\n  workflow_call:/);
+  assert.doesNotMatch(triggers, /\n  (push|pull_request|schedule):/);
+});
+
 test('release workflow waits for complete reusable build and only creates a draft through the publisher', () => {
   const source = read('.github/workflows/release.yml');
   assert.match(source, /tags: \['v\*'\]/);
