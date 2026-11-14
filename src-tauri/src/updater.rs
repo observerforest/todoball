@@ -63,11 +63,16 @@ pub async fn updater_download(state: State<'_, UpdaterState>) -> Result<(), Stri
 
 /// Consume the verified download once. On Windows a successful installer launch exits this process.
 #[tauri::command]
-pub async fn updater_install(state: State<'_, UpdaterState>) -> Result<(), String> {
-    let (update, bytes) = state.lock()?.begin_install()?;
+pub async fn updater_install(app: AppHandle, state: State<'_, UpdaterState>) -> Result<(), String> {
+    crate::capture::reserve_install(&app)?;
+    let (update, bytes) = match state.lock().and_then(|mut state| state.begin_install()) {
+        Ok(download) => download,
+        Err(error) => { crate::capture::release_install(&app); return Err(error); }
+    };
     let result = tauri::async_runtime::spawn_blocking(move || {
         // Update::install verifies the signature again before modifying the application.
         update.install(bytes).map_err(|error| format!("updater_install_failed: {error}"))
     }).await.map_err(|error| format!("updater_install_failed: {error}")).and_then(|result| result);
+    if result.is_err() { crate::capture::release_install(&app); }
     state.lock()?.installed(result)
 }

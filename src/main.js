@@ -8,6 +8,7 @@ import { createFocusNavigation } from './navigation/focus.js';
 import { createTimers } from "./timer/controller.js";
 import { createShell } from "./shell/controller.js";
 import { createQuickCapture } from './capture/controller.js';
+import { createDetachedCaptureState } from './capture/detached-state.js';
 import { createWindowLayer } from './shell/window-layer.js';
 import { createTheme } from './theme/controller.js';
 import { createSchedule } from './schedule/controller.js';
@@ -112,6 +113,15 @@ const shell = createShell({ isPinned: () => settings.pinned, isHoverEnabled: () 
   if (expandingTimerMode) { const kind = expandingTimerMode; expandingTimerMode = null; openTimer(kind); }
   else workspace.focus();
 } });
+const detachedCapture = createDetachedCaptureState({ onSaved: () => {
+  void Promise.resolve(reload()).then(loaded => { if (loaded) shell.playCaptureSaved(); }).catch(error => console.error('Could not refresh saved capture', error));
+} });
+listen('capture-request', ({ payload }) => {
+  if (!detachedCapture.receive(payload)) return;
+  if (payload.phase === 'open') {
+    void invoke('finish_capture', { activate: !updateLocked, restore: false, generation: payload.generation }).catch(console.error);
+  }
+});
 const timers = createTimers({
   root: $("timer-page"),
   getStopPointDefaults: () => settings,
@@ -143,8 +153,9 @@ const updater = createUpdater({
   }),
 });
 function updateStorageBlocker() {
+  const localCapture = quickCapture.snapshot(), separateCapture = detachedCapture.snapshot();
   return updateBlocker({
-    capture: quickCapture.snapshot(), protocol: protocol.snapshot(), inputText: parseGroupInput(input).text,
+    capture: { draft: localCapture.draft || separateCapture.draft, pending: localCapture.pending || separateCapture.pending }, protocol: protocol.snapshot(), inputText: parseGroupInput(input).text,
     editorOpen: !!editing || schedule.editing(),
     importing: !dataLoaded || inboxImporter.pending() || captures.pending() || dataSync.snapshot().phase === 'syncing' || phoneSync.snapshot().busy || completion.active.size > 0,
   });

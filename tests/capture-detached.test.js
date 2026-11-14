@@ -1,0 +1,167 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createDetachedCaptureState } from '../src/capture/detached-state.js';
+import { createDetachedCapture } from '../src/capture/detached-controller.js';
+import { timerFixture } from './helpers/timer-dom.js';
+import { updateBlocker } from '../src/updater/storage-guard.js';
+
+const message = (generation, phase, extra = {}) => ({ surface: 'detached', generation, phase, ...extra });
+
+test('native capture uses its own window and never presents the ordinary main window across Spaces', () => {
+  const source = readFileSync(new URL('../src-tauri/src/capture/mod.rs', import.meta.url), 'utf8');
+  assert.match(source, /surface::window\(&app\)/);
+  assert.doesNotMatch(source, /get_webview_window\("main"\)/);
+  assert.doesNotMatch(source, /shell::set_ghost/);
+});
+
+test('detached draft and pending state block updates even after its window is hidden', () => {
+  const saved = [], capture = createDetachedCaptureState({ onSaved: () => saved.push(true) });
+  assert.equal(capture.receive(1), false, 'legacy numeric requests belong to the original shell');
+  capture.receive(message(1, 'open'));
+  assert.equal(updateBlocker({ capture: capture.snapshot() }), 'saveFirst');
+  capture.receive(message(1, 'state', { active: true, hasDraft: true, pending: false }));
+  capture.receive(message(1, 'close'));
+  assert.equal(capture.snapshot().draft, 'capture');
+  assert.equal(updateBlocker({ capture: capture.snapshot() }), 'saveFirst');
+  capture.receive(message(2, 'open'));
+  capture.receive(message(1, 'state', { active: false, hasDraft: false, pending: false, saved: true }));
+  assert.deepEqual(saved, [], 'obsolete completion cannot clear a newer draft or play feedback');
+  capture.receive(message(2, 'state', { active: true, hasDraft: true, pending: true }));
+  assert.equal(capture.snapshot().pending, true);
+  capture.receive(message(2, 'close'));
+  capture.receive(message(2, 'state', { active: false, hasDraft: false, pending: false, saved: true }));
+  capture.receive(message(2, 'state', { active: false, hasDraft: false, pending: false, saved: true }));
+  assert.deepEqual(saved, [true]);
+  assert.equal(updateBlocker({ capture: capture.snapshot() }), '');
+});
+
+test('unknown generations and malformed detached state cannot release the update guard', () => {
+  const capture = createDetachedCaptureState({});
+  capture.receive(message(1, 'open'));
+  for (const value of [message(2, 'state', { active: false, hasDraft: false, pending: false }), message(1, 'state', { active: false, hasDraft: 1, pending: false }), message(-1, 'close'), { ...message(1, 'close'), surface: 'main' }]) {
+    assert.equal(capture.receive(value), false);
+    assert.equal(capture.snapshot().pending, true);
+  }
+});
+
+function setup(context, { write = async () => {}, report = async () => {}, beforeClose } = {}) {
+  const fixture = timerFixture(context);
+  const messages = [], calls = [];
+  let raw = JSON.stringify({ version: 1, items: [] });
+  const invoke = async (command, args) => {
+    calls.push({ command, args });
+    if (command === 'read_text') return raw;
+    if (command === 'write_data_if_unchanged') { await write(); assert.equal(args.expected, raw); raw = args.json; return; }
+    if (command === 'finish_capture') { await report(args); if (args.report) messages.push({ ...args.report, generation: args.generation }); return true; }
+    throw Error(`Unexpected command ${command}`);
+  };
+  const root = document.createElement('div');
+  const capture = createDetachedCapture({ root, invoke, beforeClose });
+  root.querySelector('input').setSelectionRange = () => {};
+  return { ...fixture, root, capture, messages, calls, raw: () => JSON.parse(raw) };
+}
+
+const settle = () => new Promise(resolve => setImmediate(resolve));
+
+test('detached input uses acknowledged CAS writes, reports saved once, and closes with its generation', async context => {
+  const f = setup(context);
+  f.capture.open(3);
+  const input = f.root.querySelector('input');
+  input.value = '#test Synthetic capture'; input.dispatchEvent({ type: 'input' });
+  f.root.querySelector('.capture-save').click();
+  await settle();
+  assert.equal(f.raw().items.length, 1);
+  assert.equal(f.raw().items[0].text, 'Synthetic capture');
+  assert.equal(f.raw().items[0].tag, 'test');
+  assert.equal(f.messages.filter(value => value.saved).length, 1);
+  assert.deepEqual(f.calls.at(-1), { command: 'finish_capture', args: { restore: true, generation: 3, report: { active: false, hasDraft: false, pending: false, saved: true } } });
+  assert.equal(f.capture.snapshot().draft, '');
+});
+
+test('focus loss and close cannot hide a saving capture or claim a failed write was saved', async context => {
+  let reject;
+  const writing = new Promise((_, rejectWrite) => { reject = rejectWrite; });
+  const f = setup(context, { write: () => writing });
+  f.capture.open(1);
+  const input = f.root.querySelector('input');
+  input.value = 'Keep failed save'; input.dispatchEvent({ type: 'input' });
+  f.root.querySelector('.capture-save').click();
+  await settle();
+  assert.equal(f.capture.snapshot().pending, true);
+  f.capture.blur(); f.capture.dismiss();
+  await settle();
+  assert.equal(f.messages.some(message => message.active === false), false);
+  reject(Error('Synthetic write failure'));
+  await settle();
+  assert.equal(f.capture.snapshot().draft, 'Keep failed save');
+  assert.equal(f.capture.snapshot().pending, false);
+  assert.equal(f.messages.some(message => message.saved), false);
+  assert.equal(f.messages.at(-1).active, true);
+});
+
+test('a repeated shortcut during the fade supersedes the old close without losing its draft', async context => {
+  let release;
+  const fading = new Promise(resolve => { release = resolve; });
+  const f = setup(context, { beforeClose: () => fading });
+  f.capture.open(1);
+  const input = f.root.querySelector('input');
+  input.value = 'Still editing'; input.dispatchEvent({ type: 'input' });
+  f.capture.dismiss();
+  await settle();
+  f.capture.open(2);
+  release();
+  await settle();
+  assert.equal(f.capture.snapshot().draft, 'Still editing');
+  assert.equal(f.messages.some(message => message.active === false), false);
+  assert.equal(f.messages.at(-1).generation, 2);
+});
+
+test('a repeated native shortcut during CAS save rejects old reports and closes the acknowledged new generation', async context => {
+  context.mock.method(console, 'error', () => {});
+  let finishWrite, releaseReport, current = 1;
+  const writing = new Promise(resolve => { finishWrite = resolve; });
+  const delayedReport = new Promise(resolve => { releaseReport = resolve; });
+  const f = setup(context, {
+    write: () => writing,
+    async report(args) {
+      if (args.generation === 1) await delayedReport;
+      if (args.generation !== current) throw Error('capture_report_rejected');
+    },
+  });
+  f.capture.open(1);
+  const input = f.root.querySelector('input');
+  input.value = 'Synthetic capture during shortcut'; input.dispatchEvent({ type: 'input' });
+  f.root.querySelector('.capture-save').click();
+  await settle();
+  assert.equal(f.capture.snapshot().pending, true);
+  current = 2; f.capture.open(2);
+  releaseReport();
+  await settle();
+  assert.equal(f.messages.some(value => value.generation === 1), false);
+  assert.ok(f.messages.some(value => value.generation === 2 && value.pending));
+  finishWrite();
+  await settle();
+  assert.equal(f.raw().items.length, 1);
+  assert.equal(f.raw().items[0].text, 'Synthetic capture during shortcut');
+  assert.deepEqual(f.capture.snapshot(), { draft: '', pending: false, error: '' });
+  assert.deepEqual(f.calls.at(-1).args, { restore: true, generation: 2, report: { active: false, hasDraft: false, pending: false, saved: true } });
+  assert.equal(f.messages.filter(value => value.saved).length, 1);
+});
+
+test('detached escape and focus loss preserve the draft but only explicit close restores focus', async context => {
+  const f = setup(context);
+  f.capture.open(2);
+  const input = f.root.querySelector('input');
+  input.value = 'Retain me'; input.dispatchEvent({ type: 'input' });
+  f.root.querySelector('.capture-close').click();
+  await settle();
+  assert.equal(f.capture.snapshot().draft, 'Retain me');
+  assert.deepEqual(f.calls.at(-1).args, { restore: true, generation: 2, report: { active: false, hasDraft: true, pending: false, saved: false } });
+  f.capture.open(4);
+  assert.equal(input.value, 'Retain me');
+  f.capture.blur();
+  await settle();
+  assert.deepEqual(f.calls.at(-1).args, { restore: false, generation: 4, report: { active: false, hasDraft: true, pending: false, saved: false } });
+  assert.equal(f.messages.at(-1).hasDraft, true);
+});

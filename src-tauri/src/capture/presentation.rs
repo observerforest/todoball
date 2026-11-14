@@ -1,4 +1,4 @@
-//! Temporary capture visibility; ordinary ball/card window preferences are restored.
+//! Temporary visibility for the independent input window, never the ordinary ball/card.
 use tauri::WebviewWindow;
 
 pub struct Presentation {

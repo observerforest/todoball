@@ -45,7 +45,7 @@ pub fn run() {
                 .with_handler(shortcut::handle)
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(capture::access::guard(tauri::generate_handler![
             feedback::feedback_environment,
             feedback::submit_feedback,
             updater::updater_check,
@@ -86,7 +86,7 @@ pub fn run() {
             storage::write_data_if_unchanged,
             protocol::write_protocol,
             storage::consume_inbox
-        ])
+        ]))
         .setup(move |app| {
             if let Err(error) = desktop_notifications::initialize(app.handle()) {
                 eprintln!("Desktop notifications unavailable: {error}");
@@ -137,6 +137,14 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if window.label() == "quick-capture" {
+                if matches!(event, WindowEvent::Focused(false)) { capture::window_blurred(window.app_handle()); }
+                if let WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    capture::window_close_requested(window.app_handle());
+                }
+                return;
+            }
             if window.label() != "main" { return; }
             if matches!(event, WindowEvent::Moved(_) | WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }) {
                 shell::geometry_changed(window.app_handle());

@@ -97,6 +97,15 @@ test('rejecting native capture while interaction is locked releases its temporar
   assert.deepEqual(calls.at(-1), { command: 'finish_capture', args: { restore: false, generation: 14 } });
   assert.ok(!calls.some(call => call.command === 'plan_shell'));
 });
+test('independent native capture messages leave the ordinary ball window untouched', async () => {
+  const { capture, calls, elements, settled } = await setup();
+  const initial = calls.length;
+  capture({ surface: 'detached', generation: 4, phase: 'open' });
+  await settled();
+  assert.equal(calls.length, initial);
+  assert.equal(elements.shell.dataset.mode, 'collapsed');
+  assert.equal(elements['quick-capture'].style.visibility, undefined);
+});
 test('timer display resizes the collapsed native window, opens its mode, and reset restores the ball', async () => {
   const opened = [];
   const { shell, elements, calls, request, settled } = await setup(undefined, kind => opened.push(kind));

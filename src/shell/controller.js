@@ -226,6 +226,9 @@ export function createShell({ isPinned, isHoverEnabled = () => false, isInteract
     desiredCapture = false; desired = open; void drain();
   }
   function requestCapture(event) {
+    // Native input-only windows report state through the same event; they must
+    // never morph or focus the ordinary ball/card window into a fullscreen Space.
+    if (event?.payload?.surface === 'detached') return;
     if (isInteractionLocked()) {
       if (Number.isInteger(event?.payload)) {
         void adapter.finishCapture(false, event.payload).catch(error => console.error('Could not release rejected capture', error));
@@ -310,6 +313,9 @@ export function createShell({ isPinned, isHoverEnabled = () => false, isInteract
     },
     collapse,
     closeCapture,
+    playCaptureSaved() {
+      if (!expanded && !minimized && !running) savedFeedback.play();
+    },
     captureActive: () => capture || desiredCapture,
     minimize,
     updateTimer(state) {

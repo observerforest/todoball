@@ -1,0 +1,31 @@
+import { setLanguage } from '../i18n/index.js';
+import { createTheme } from '../theme/controller.js';
+import { createDetachedCapture } from './detached-controller.js';
+
+const root = document.getElementById('quick-capture');
+const native = window.__TAURI__;
+const readTheme = () => {
+  try { return JSON.parse(localStorage.getItem('todoball.settings.v1') || '{}').theme; } catch { return 'system'; }
+};
+const theme = createTheme({ root: document.documentElement, media: matchMedia('(prefers-color-scheme: dark)'), read: readTheme, save() {} });
+function preferences() {
+  let language = 'zh';
+  try { if (localStorage.getItem('todoball.language.v1') === 'en') language = 'en'; } catch {}
+  setLanguage(language);
+  document.documentElement.lang = language === 'en' ? 'en' : 'zh-CN';
+  theme.setMode(readTheme() || 'system');
+}
+const capture = createDetachedCapture({
+  root, invoke: (command, args) => native.core.invoke(command, args),
+  beforeOpen() { delete root.dataset.closing; preferences(); },
+  async beforeClose() {
+    root.dataset.closing = 'true';
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) await new Promise(resolve => setTimeout(resolve, 110));
+  },
+});
+window.addEventListener('capture-request', event => capture.open(event.detail));
+window.addEventListener('capture-blur', () => capture.blur());
+window.addEventListener('capture-close', () => capture.dismiss());
+window.addEventListener('storage', event => {
+  if (['todoball.settings.v1', 'todoball.language.v1'].includes(event.key)) preferences();
+});

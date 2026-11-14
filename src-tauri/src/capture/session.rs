@@ -4,13 +4,33 @@ pub struct Session<T> {
     active: bool,
     target: Option<T>,
     generation: u32,
+    approved: bool,
+    installing: bool,
+    has_draft: bool,
 }
 
 impl<T> Default for Session<T> {
-    fn default() -> Self { Self { active: false, target: None, generation: 0 } }
+    fn default() -> Self { Self { active: false, target: None, generation: 0, approved: false, installing: false, has_draft: false } }
 }
 
 impl<T> Session<T> {
+    pub fn request(&mut self, acquire: impl FnOnce() -> Result<Option<T>, String>) -> Result<u32, String> {
+        if self.installing { return Err("capture_update_locked".into()); }
+        self.try_begin(acquire)
+    }
+    pub fn approve(&mut self, generation: Option<u32>) -> bool {
+        if generation.is_none() || generation != self.current_generation() || self.approved || self.installing { return false; }
+        self.approved = true;
+        true
+    }
+    pub fn ready_generation(&self) -> Option<u32> { (self.approved && !self.installing).then(|| self.current_generation()).flatten() }
+    pub fn remember_draft(&mut self, has_draft: bool) { self.has_draft = has_draft; }
+    pub fn reserve_install(&mut self) -> Result<(), String> {
+        if self.active || self.has_draft || self.installing { return Err("capture_update_blocked".into()); }
+        self.installing = true;
+        Ok(())
+    }
+    pub fn release_install(&mut self) { self.installing = false; }
     /// Each activation supersedes pending closes while retaining the original return target.
     #[cfg(test)]
     pub fn begin(&mut self, acquire: impl FnOnce() -> Option<T>) -> u32 {
@@ -23,11 +43,17 @@ impl<T> Session<T> {
             self.active = true;
         }
         self.generation = self.generation.wrapping_add(1).max(1);
+        self.approved = false;
         Ok(self.generation)
     }
 
     pub fn current_generation(&self) -> Option<u32> {
         self.active.then_some(self.generation)
+    }
+
+    pub fn target_mut(&mut self, generation: Option<u32>) -> Option<&mut T> {
+        if generation.is_none() || generation != self.current_generation() { return None; }
+        self.target.as_mut()
     }
 
     /// Missing or superseded tokens cannot consume or activate another request's target.
@@ -46,6 +72,40 @@ impl<T> Session<T> {
 #[cfg(test)]
 mod tests {
     use super::Session;
+
+    #[test]
+    fn delayed_main_approval_and_input_reports_cannot_leave_an_install_gap() {
+        let mut session = Session::<u32>::default();
+        let generation = session.request(|| Ok(Some(17))).unwrap();
+        assert_eq!(session.ready_generation(), None, "input is not writable before the main window approves it");
+        assert!(session.reserve_install().is_err(), "a native request blocks exit even before its UI event or first report arrives");
+        assert!(!session.approve(Some(generation + 1)));
+        assert!(session.approve(Some(generation)));
+        assert_eq!(session.ready_generation(), Some(generation));
+        session.finish_if_current(Some(generation));
+        session.reserve_install().unwrap();
+        assert!(session.request(|| panic!("install reservation must reject before acquiring focus")).is_err());
+        assert_eq!(session.ready_generation(), None);
+        session.release_install();
+        assert!(session.request(|| Ok(Some(28))).is_ok());
+    }
+
+    #[test]
+    fn hidden_drafts_block_install_and_repeated_approval_does_not_reopen_a_session() {
+        let mut session = Session::<u32>::default();
+        let generation = session.request(|| Ok(Some(17))).unwrap();
+        session.approve(Some(generation));
+        assert!(!session.approve(Some(generation)), "late duplicate approval cannot repeat presentation");
+        session.remember_draft(true);
+        session.finish_if_current(Some(generation));
+        assert!(session.reserve_install().is_err(), "a dismissed input still owns its unsaved draft");
+        let generation = session.request(|| Ok(Some(28))).unwrap();
+        session.approve(Some(generation));
+        session.remember_draft(false);
+        session.finish_if_current(Some(generation));
+        assert!(session.reserve_install().is_ok());
+        assert!(session.reserve_install().is_err());
+    }
 
     #[test]
     fn failed_presentation_does_not_claim_a_session_or_block_the_next_request() {
@@ -102,7 +162,7 @@ mod tests {
 
     #[test]
     fn request_generation_wraps_without_using_the_uninitialized_zero_value() {
-        let mut session = Session { active: false, target: None, generation: u32::MAX };
+        let mut session = Session { generation: u32::MAX, ..Session::default() };
         assert_eq!(session.begin(|| Some(17)), 1);
         assert_eq!(session.finish_if_current(Some(0)), None);
         assert_eq!(session.finish_if_current(Some(1)), Some(17));

@@ -126,7 +126,8 @@ pub fn storage_info(storage: tauri::State<Storage>) -> StorageInfo {
 
 /// Returns None if the file doesn't exist (yet).
 #[tauri::command]
-pub fn read_text(storage: tauri::State<Storage>, name: String) -> Result<Option<String>, String> {
+pub fn read_text(window: tauri::WebviewWindow, storage: tauri::State<Storage>, name: String) -> Result<Option<String>, String> {
+    if !crate::capture::access::read_allowed(window.label(), &name) { return Err("capture_file_not_allowed".into()); }
     let path = storage.path(&name)?;
     match fs::read_to_string(&path) {
         Ok(s) => Ok(Some(s)),
@@ -154,15 +155,18 @@ pub fn write_data(app: AppHandle, storage: tauri::State<Storage>, json: String, 
 #[tauri::command]
 pub fn write_data_if_unchanged(
     app: AppHandle,
+    window: tauri::WebviewWindow,
     storage: tauri::State<Storage>,
     json: String,
     view: String,
     expected: Option<String>,
 ) -> Result<(), String> {
-    let home = app.path().home_dir().map_err(|error| error.to_string())?;
-    let modified = task_write::save(&home, &storage.dir, &json, &view, Some(expected.as_deref()))?;
-    storage.mark_seen_at(DATA_FILE, modified);
-    Ok(())
+    crate::capture::with_task_write(&app, window.label(), || {
+        let home = app.path().home_dir().map_err(|error| error.to_string())?;
+        let modified = task_write::save(&home, &storage.dir, &json, &view, Some(expected.as_deref()))?;
+        storage.mark_seen_at(DATA_FILE, modified);
+        Ok(())
+    })
 }
 
 /// Remove the lines that were just imported from inbox.txt, keeping anything the
