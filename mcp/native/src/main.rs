@@ -1,4 +1,5 @@
 mod domain;
+mod install;
 mod paths;
 mod protocol;
 mod protocol_response;
@@ -14,6 +15,7 @@ mod protocol_lock;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
+    if let Some(code) = install::dispatch() { std::process::exit(code); }
     if let Err(error) = transport::run().await {
         eprintln!("TodoBall MCP: {error}");
         std::process::exit(1);

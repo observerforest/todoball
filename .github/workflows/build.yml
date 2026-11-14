@@ -74,6 +74,15 @@ jobs:
         run: npm run test:mcp-native
       - name: Verify native MCP domain and protocol rules
         run: cargo test --locked --manifest-path mcp/native/Cargo.toml
+      - name: Verify MCP installation maintenance with isolated fixtures
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $helper = (Resolve-Path 'src-tauri/resources/mcp/bin/win-x64/todoball-mcp.exe').Path
+          node scripts/windows/test-install-helper.mjs --helper "$helper"
+          if ($LASTEXITCODE -ne 0) { throw "Isolated MCP installation maintenance failed" }
+          node scripts/windows/test-installer-hooks.mjs --makensis "$env:LOCALAPPDATA\tauri\NSIS\makensis.exe" --helper "$helper"
+          if ($LASTEXITCODE -ne 0) { throw "Isolated NSIS installation hooks failed" }
       - name: Verify shortcut definitions
         run: python -m unittest discover -s scripts/shortcuts -p 'test_*.py'
       - name: Verify native storage and mirror models

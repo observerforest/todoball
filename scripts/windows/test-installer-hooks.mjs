@@ -1,0 +1,162 @@
+/** Compile and exercise the production NSIS hooks only inside owned fixtures.
+ * No registry, shortcuts, elevation, application launch or external install path.
+ * --compile-only generates installers but never executes them (also on macOS).
+ * Actual Windows execution requires the independent installer safety review.
+ */
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const args = process.argv.slice(2), compileOnly = args.at(-1) === '--compile-only';
+if (compileOnly) args.pop();
+if (args.length !== 4 || args[0] !== '--makensis' || args[2] !== '--helper' || !path.isAbsolute(args[1]) || !path.isAbsolute(args[3])) throw Error('Use --makensis <absolute compiler> --helper <absolute native MCP> [--compile-only]');
+if (!compileOnly && process.platform !== 'win32') throw Error('Installer execution is Windows-only');
+const compiler = args[1], helper = args[3];
+const hooks = fileURLToPath(new URL('../../src-tauri/windows/hooks.nsh', import.meta.url));
+const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'TodoBall NSIS 中文 '));
+const sourceBytes = await fs.readFile(helper), newMain = 'Synthetic new TodoBall main', oldMain = 'Synthetic previous TodoBall main';
+const clients = [];
+const cases = [
+  { name: 'upgrade', existing: true, mode: 'success' },
+  { name: 'fresh', existing: false, mode: 'success' },
+  { name: 'cancel-before-copy', existing: true, mode: 'cancel' },
+  { name: 'abort-after-copy', existing: true, mode: 'abort' },
+  { name: 'copy-failure', existing: true, mode: 'copy-failure' },
+];
+const quote = value => `"${value.replaceAll('$', '$$').replaceAll('"', '$\\"')}"`;
+const wait = (promise, milliseconds, message) => new Promise((resolve, reject) => {
+  const timer = setTimeout(() => reject(Error(message)), milliseconds);
+  promise.then(result => { clearTimeout(timer); resolve(result); }, error => { clearTimeout(timer); reject(error); });
+});
+const exists = async file => fs.stat(file).then(() => true, error => { if (error.code === 'ENOENT') return false; throw error; });
+const envBase = Object.fromEntries(Object.entries(process.env).filter(([key]) => !['HOME', 'USERPROFILE', 'TODOBALL_DIR', 'NODE_OPTIONS', 'NODE_PATH'].includes(key.toUpperCase())));
+function command(executable, arguments_, timeout) {
+  const child = spawn(executable, arguments_, { shell: false, windowsHide: true, cwd: temporary, env: envBase, stdio: ['ignore', 'pipe', 'pipe'] });
+  let output = ''; for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { output = (output + chunk).slice(-32_000); });
+  return wait(new Promise((resolve, reject) => { child.once('error', reject); child.once('close', code => resolve({ code, output })); }), timeout, 'fixture command timed out; no forced cleanup');
+}
+function definition({ root, output, mode, fakeMain }) {
+  const lines = [
+    'Unicode true', 'AllowSkipFiles off', 'RequestExecutionLevel user', 'SilentInstall silent', 'AutoCloseWindow true',
+    '!include "MUI2.nsh"', '!include "LogicLib.nsh"', '!include "StrFunc.nsh"',
+    '!define MAINBINARYNAME "todoball"', '!define VERSION "0.6.0-2"',
+    `!include ${quote(hooks)}`,
+    // The real hook implementation is included unchanged. Only its embedded
+    // executable input is redirected to the exact CI-built helper being tested.
+    '!undef TODOBALL_MCP_SOURCE', `!define TODOBALL_MCP_SOURCE ${quote(helper)}`,
+    '!insertmacro TODOBALL_INSTALL_FUNCTIONS', 'Name "TodoBall isolated installer acceptance"',
+    `OutFile ${quote(output)}`, `InstallDir ${quote(root)}`,
+    'Function .onInit', `  StrCpy $INSTDIR ${quote(root)}`, '  !insertmacro TODOBALL_INSTALL_GUARD', 'FunctionEnd',
+    'Section "Fixture"', '  SetOutPath "$INSTDIR"',
+  ];
+  if (mode === 'hold-guard') {
+    lines.push('  FileOpen $0 "$INSTDIR\\mutex-held.txt" w', '  FileWrite $0 "ready"', '  FileClose $0',
+      '  Sleep 8000', '  SetErrorLevel 44', '  Quit', 'SectionEnd');
+    return '\uFEFF' + lines.join('\n') + '\n';
+  }
+  lines.push('  !insertmacro NSIS_HOOK_PREINSTALL');
+  if (mode === 'cancel') lines.push('  Call TodoBallInstallAbort', '  SetErrorLevel 42', '  Quit');
+  lines.push('  StrCpy $TodoBallCopyStarted 1', '  SetOutPath "$INSTDIR"', '  ClearErrors',
+    `  File /oname=todoball.exe ${quote(fakeMain)}`,
+    '  SetOutPath "$INSTDIR\\mcp\\bin\\win-x64"', '  File /oname=todoball-mcp.exe "${TODOBALL_MCP_SOURCE}"');
+  if (mode === 'abort') lines.push('  SetErrorLevel 43', '  Abort "Synthetic post-copy abort"');
+  if (mode === 'copy-failure') lines.push('  CreateDirectory "$INSTDIR\\copy-blocker"',
+    // Existing directory is an unwriteable file destination; silent installation
+    // must abort, never skip it and claim success. Both new executables exist.
+    `  File "/oname=$INSTDIR\\copy-blocker" ${quote(fakeMain)}`);
+  lines.push('  !insertmacro TODOBALL_VERIFY_COPY', '  !insertmacro NSIS_HOOK_POSTINSTALL',
+    '  FileOpen $0 "$INSTDIR\\fixture-complete.txt" w', '  FileWrite $0 "complete"', '  FileClose $0', 'SectionEnd');
+  return '\uFEFF' + lines.join('\n') + '\n';
+}
+async function fixtureClient(executable, home, data) {
+  await fs.mkdir(home, { recursive: true }); await fs.mkdir(data, { recursive: true });
+  const child = spawn(executable, [], { cwd: temporary, env: { ...envBase, HOME: home, USERPROFILE: home, TODOBALL_DIR: data }, shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+  let closed = false, buffer = '', readyResolve, readyReject;
+  const ready = new Promise((resolve, reject) => { readyResolve = resolve; readyReject = reject; });
+  const exited = new Promise(resolve => {
+    child.once('error', error => { closed = true; readyReject(error); resolve({ error: error.code }); });
+    child.once('close', code => { closed = true; readyReject(Error('fixture exited before initialize')); resolve({ code }); });
+  });
+  child.stdin.on('error', readyReject); child.stderr.resume();
+  child.stdout.on('data', chunk => {
+    buffer += chunk; let newline;
+    while ((newline = buffer.indexOf('\n')) >= 0) {
+      const line = buffer.slice(0, newline); buffer = buffer.slice(newline + 1);
+      try { const reply = JSON.parse(line); if (reply.id === 1) {
+        if (reply.result?.serverInfo?.name !== 'todoball') throw Error('fixture initialization did not identify TodoBall MCP');
+        readyResolve();
+      } } catch (error) { readyReject(error); }
+    }
+  });
+  const control = { exited, get closed() { return closed; }, async close() { if (!closed) child.stdin.end(); await wait(exited, 5_000, 'fixture EOF shutdown timed out; evidence kept'); } };
+  clients.push(control);
+  child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'nsis-fixture', version: '1' } } }) + '\n');
+  await wait(ready, 10_000, 'fixture initialization timed out');
+  child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
+  return control;
+}
+
+let success = false;
+try {
+  const fakeMain = path.join(temporary, 'new-main.txt'); await fs.writeFile(fakeMain, newMain);
+  for (const scenario of cases) {
+    const root = path.join(temporary, scenario.name, '安装目录'), bin = path.join(root, 'mcp', 'bin', 'win-x64');
+    const target = path.join(bin, 'todoball-mcp.exe'), marker = path.join(root, 'mcp', 'reconnect-notice.json');
+    if (scenario.existing) { await fs.mkdir(bin, { recursive: true }); await fs.writeFile(path.join(root, 'todoball.exe'), oldMain); await fs.copyFile(helper, target); }
+    const source = path.join(temporary, `${scenario.name}.nsi`), output = path.join(temporary, `${scenario.name}.exe`);
+    await fs.writeFile(source, definition({ root, output, mode: scenario.mode, fakeMain }));
+    const compiled = await command(compiler, [process.platform === 'win32' ? '/V2' : '-V2', source], 60_000);
+    assert.equal(compiled.code, 0, compiled.output);
+    if (compileOnly) continue;
+    const client = scenario.existing ? await fixtureClient(target, path.join(temporary, scenario.name, 'Home'), path.join(temporary, scenario.name, 'Data')) : null;
+    const result = await command(output, ['/S'], 20_000);
+    if (client) await wait(client.exited, 1_000, 'fixture MCP survived preinstall');
+    const backups = (await fs.readdir(bin)).filter(name => /^\.todoball-mcp-install-[0-9a-f]{32}\.bak$/i.test(name));
+    const completed = await exists(path.join(root, 'fixture-complete.txt'));
+    if (scenario.mode === 'success') {
+      assert.equal(result.code, 0, result.output); assert.equal(completed, true); assert.deepEqual(backups, []);
+      assert.deepEqual(await fs.readFile(target), sourceBytes); assert.equal(await fs.readFile(path.join(root, 'todoball.exe'), 'utf8'), newMain);
+      if (scenario.existing) assert.deepEqual(JSON.parse(await fs.readFile(marker, 'utf8')), { version: '0.6.0-2' });
+      else assert.equal(await exists(marker), false);
+    } else {
+      assert.notEqual(result.code, 0, result.output); assert.equal(completed, false); assert.equal(await exists(marker), false);
+      if (scenario.mode === 'cancel') {
+        assert.equal(result.code, 42); assert.deepEqual(backups, []); assert.deepEqual(await fs.readFile(target), sourceBytes);
+        assert.equal(await fs.readFile(path.join(root, 'todoball.exe'), 'utf8'), oldMain);
+      } else {
+        assert.equal(backups.length, 1); assert.deepEqual(await fs.readFile(path.join(bin, backups[0])), sourceBytes);
+        assert.equal(await fs.readFile(path.join(root, 'todoball.exe'), 'utf8'), newMain);
+        if (scenario.mode === 'copy-failure') assert.equal((await fs.stat(path.join(root, 'copy-blocker'))).isDirectory(), true);
+      }
+    }
+    console.log(`NSIS hook fixture passed: ${scenario.name}`);
+  }
+  const guarded = [];
+  for (const [name, mode] of [['mutex-holder', 'hold-guard'], ['mutex-challenger', 'success']]) {
+    const root = path.join(temporary, name, '安装目录'), output = path.join(temporary, `${name}.exe`), source = path.join(temporary, `${name}.nsi`);
+    await fs.writeFile(source, definition({ root, output, mode, fakeMain }));
+    const compiled = await command(compiler, [process.platform === 'win32' ? '/V2' : '-V2', source], 60_000);
+    assert.equal(compiled.code, 0, compiled.output); guarded.push({ root, output });
+  }
+  if (!compileOnly) {
+    const holder = command(guarded[0].output, ['/S'], 15_000); holder.catch(() => {});
+    const ready = path.join(guarded[0].root, 'mutex-held.txt');
+    for (let attempt = 0; attempt < 100 && !await exists(ready); attempt++) await new Promise(resolve => setTimeout(resolve, 50));
+    assert.equal(await exists(ready), true, 'guard-holder did not become ready within five seconds');
+    const rejected = await command(guarded[1].output, ['/S'], 10_000);
+    assert.notEqual(rejected.code, 0, rejected.output);
+    assert.equal(await exists(guarded[1].root), false, 'second installer changed files while the first held the guard');
+    assert.equal((await holder).code, 44);
+    console.log('NSIS hook fixture passed: concurrent installer rejected before preinstall');
+  }
+  success = true;
+  console.log(compileOnly ? 'Seven production-hook fixtures compiled; no installer or MCP process executed.' : 'Production NSIS hooks accepted in five installation fixtures plus the two-process mutex case.');
+} finally {
+  const shutdown = await Promise.allSettled(clients.map(client => client.close()));
+  if (success && shutdown.every(result => result.status === 'fulfilled') && clients.every(client => client.closed)) await fs.rm(temporary, { recursive: true });
+  else console.error(`NSIS acceptance evidence retained: ${temporary}`);
+  if (shutdown.some(result => result.status === 'rejected')) throw Error('Fixture did not close through EOF; no forced cleanup attempted.');
+}

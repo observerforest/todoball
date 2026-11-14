@@ -22,6 +22,8 @@ import { createUndo } from './todo/undo.js';
 import { createCompletion } from './todo/completion.js';
 import { createUpdater } from './updater/controller.js';
 import { nativeUpdater } from './updater/native.js';
+import { createReconnectNotice } from './updater/reconnect-notice.js';
+import { appVersion } from './about/generated.js';
 import { hasActiveTimers, prepareUpdateStorage, updateBlocker } from './updater/storage-guard.js';
 import { createGroupTitle } from './todo/group-title.js';
 import { parseGroupInput } from './todo/group-input.js';
@@ -71,7 +73,7 @@ const SETTINGS = "todoball.settings.v1"; // per-computer settings stay local
 
 let data = emptyData();
 let dataLoaded = false;
-let settings = Object.assign({ pinned: false, ghostOpacity: 35, hoverExpand: false, alwaysOnTop: false, theme: 'system', autoCheckUpdates: true }, loadLocal(SETTINGS, {}));
+let settings = Object.assign({ pinned: false, ghostOpacity: 35, hoverExpand: false, alwaysOnTop: false, theme: 'system', autoCheckUpdates: true, mcpReconnectNoticeVersion: null }, loadLocal(SETTINGS, {}));
 let updateLocked = false;
 let tab = "todo";
 let reminderDraft = null;
@@ -528,6 +530,14 @@ async function start() {
   }
   if (info) {
     storageInfo = info;
+    createReconnectNotice({ root: $('card'), host: $('shell'), document,
+      version: info.mcpReconnectVersion ?? null, currentVersion: appVersion,
+      read: () => settings.mcpReconnectNoticeVersion,
+      save(version) {
+        const next = { ...settings, mcpReconnectNoticeVersion: version };
+        localStorage.setItem(SETTINGS, JSON.stringify(next)); settings = next;
+      }, language: getLanguage, subscribeLanguage: onLanguageChange,
+    });
     $("date").title = t("storage", { dir: info.dir || t("previewStorage") });
     syncButton.refresh();
   }
