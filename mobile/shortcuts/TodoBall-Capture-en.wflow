@@ -790,13 +790,13 @@
 		</dict>
 		<dict>
 			<key>WFWorkflowActionIdentifier</key>
-			<string>is.workflow.actions.showresult</string>
+			<string>is.workflow.actions.notification</string>
 			<key>WFWorkflowActionParameters</key>
 			<dict>
 				<key>UUID</key>
 				<string>DE16D68C-3395-5247-A954-3E0FDAF6CCBA</string>
-				<key>Text</key>
-				<string>Saved to iCloud. TodoBall imports it when the desktop app is open and iCloud has synced.</string>
+				<key>WFNotificationActionBody</key>
+				<string>Saved. TodoBall on your Mac will pick it up.</string>
 			</dict>
 		</dict>
 		<dict>
@@ -1309,13 +1309,13 @@
 		</dict>
 		<dict>
 			<key>WFWorkflowActionIdentifier</key>
-			<string>is.workflow.actions.showresult</string>
+			<string>is.workflow.actions.notification</string>
 			<key>WFWorkflowActionParameters</key>
 			<dict>
 				<key>UUID</key>
 				<string>CB5DA219-D27F-5C21-BF24-003135208DB0</string>
-				<key>Text</key>
-				<string>Phone reminder created and capture saved to iCloud. TodoBall imports it after the desktop app opens and iCloud syncs.</string>
+				<key>WFNotificationActionBody</key>
+				<string>Saved. TodoBall on your Mac will pick it up.</string>
 			</dict>
 		</dict>
 		<dict>

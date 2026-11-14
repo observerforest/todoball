@@ -20,6 +20,24 @@ def walk(value):
 
 
 class CaptureShortcutContract(unittest.TestCase):
+    def test_success_uses_nonblocking_notifications_after_the_capture_is_saved(self):
+        messages = {
+            "zh": "已记下，Mac 上的 TodoBall 会自动导入。",
+            "en": "Saved. TodoBall on your Mac will pick it up.",
+        }
+        for language, message in messages.items():
+            workflow = build_workflow(language)
+            actions = workflow["WFWorkflowActions"]
+            by_id = {a["WFWorkflowActionParameters"]["UUID"]: a for a in actions}
+            for suffix in ("plain", "reminder"):
+                action = by_id[action_id("Saved " + suffix)]
+                self.assertEqual(action["WFWorkflowActionIdentifier"], "is.workflow.actions.notification")
+                parameters = action["WFWorkflowActionParameters"]
+                self.assertEqual(parameters["WFNotificationActionBody"], message)
+                self.assertNotIn("Text", parameters)
+                self.assertGreater(actions.index(action), actions.index(by_id[action_id("Save " + suffix)]))
+            self.assertEqual(workflow["WFWorkflowName"], "记入待办球" if language == "zh" else "TodoBall Capture")
+
     def test_if_input_uses_the_condition_selector_instead_of_a_bare_attachment(self):
         for language in LABELS:
             actions = build_workflow(language)["WFWorkflowActions"]

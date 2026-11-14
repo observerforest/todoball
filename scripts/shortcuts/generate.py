@@ -28,8 +28,8 @@ LABELS = {
         "when": "什么时候提醒？",
         "empty": "请输入事项内容，再重新运行。",
         "setup": "选择一份 iCloud 提醒事项清单；如已在 Mac 开启联动，请选同一份。请勿选“在我的 iPhone 上”的本机清单。",
-        "saved": "已记入 iCloud，桌面打开并同步后会导入 TodoBall。",
-        "reminderSaved": "已建立手机提醒，并记入 iCloud。桌面打开并同步后会导入 TodoBall。",
+        "saved": "已记下，Mac 上的 TodoBall 会自动导入。",
+        "reminderSaved": "已记下，Mac 上的 TodoBall 会自动导入。",
     },
     "en": {
         "name": "TodoBall Capture",
@@ -41,8 +41,8 @@ LABELS = {
         "when": "When should your iPhone remind you?",
         "empty": "Enter a task, then run the shortcut again.",
         "setup": "Choose an iCloud Reminders list. If Mac sync is already enabled, use that same list. Do not choose a local On My iPhone list.",
-        "saved": "Saved to iCloud. TodoBall imports it when the desktop app is open and iCloud has synced.",
-        "reminderSaved": "Phone reminder created and capture saved to iCloud. TodoBall imports it after the desktop app opens and iCloud syncs.",
+        "saved": "Saved. TodoBall on your Mac will pick it up.",
+        "reminderSaved": "Saved. TodoBall on your Mac will pick it up.",
     },
 }
 
@@ -144,7 +144,7 @@ def build_workflow(language: str) -> dict:
         add("documentpicker.save", f"Save {suffix}", WFInput=attachment(output(f"JSON line {suffix}")),
             WFFileDestinationPath=token("TodoBall/captures/", output("Task ID"), ".json"),
             WFAskWhereToSave=False, WFSaveFileOverwrite=False)
-        add("showresult", f"Saved {suffix}", Text=labels["reminderSaved" if with_reminder else "saved"])
+        add("notification", f"Saved {suffix}", WFNotificationActionBody=labels["reminderSaved" if with_reminder else "saved"])
 
     add("comment", "About", WFCommentActionText=labels["intro"])
     add("ask", "Provided text", WFAskActionPrompt=labels["prompt"], WFInputType="Text",

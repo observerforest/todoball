@@ -790,13 +790,13 @@
 		</dict>
 		<dict>
 			<key>WFWorkflowActionIdentifier</key>
-			<string>is.workflow.actions.showresult</string>
+			<string>is.workflow.actions.notification</string>
 			<key>WFWorkflowActionParameters</key>
 			<dict>
 				<key>UUID</key>
 				<string>DE16D68C-3395-5247-A954-3E0FDAF6CCBA</string>
-				<key>Text</key>
-				<string>已记入 iCloud，桌面打开并同步后会导入 TodoBall。</string>
+				<key>WFNotificationActionBody</key>
+				<string>已记下，Mac 上的 TodoBall 会自动导入。</string>
 			</dict>
 		</dict>
 		<dict>
@@ -1309,13 +1309,13 @@
 		</dict>
 		<dict>
 			<key>WFWorkflowActionIdentifier</key>
-			<string>is.workflow.actions.showresult</string>
+			<string>is.workflow.actions.notification</string>
 			<key>WFWorkflowActionParameters</key>
 			<dict>
 				<key>UUID</key>
 				<string>CB5DA219-D27F-5C21-BF24-003135208DB0</string>
-				<key>Text</key>
-				<string>已建立手机提醒，并记入 iCloud。桌面打开并同步后会导入 TodoBall。</string>
+				<key>WFNotificationActionBody</key>
+				<string>已记下，Mac 上的 TodoBall 会自动导入。</string>
 			</dict>
 		</dict>
 		<dict>
