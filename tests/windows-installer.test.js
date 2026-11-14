@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-const read = name => fs.readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
+// Git's Windows checkout may use CRLF; section parsing is independent of it.
+const read = name => fs.readFileSync(new URL(`../${name}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 
 test('Windows verifies the installer helper against isolated fixtures before packaging', () => {
   const workflow = read('.github/workflows/build.yml');
