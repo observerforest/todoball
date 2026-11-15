@@ -29,7 +29,18 @@ fn install_once(directory: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf, S
                 return Err("shortcut_exists".into());
             }
         }
-        Err(_) => return Err("shortcut_prepare_failed".into()),
+        Err(_) => {
+            // Windows can report a different create_new error for an existing
+            // directory. Classify that conflict from metadata, without retrying
+            // the write or following a link. Other failures stay failures.
+            #[cfg(windows)]
+            if fs::symlink_metadata(&path).is_ok_and(|metadata| {
+                !metadata.is_file() || metadata.file_type().is_symlink()
+            }) {
+                return Err("shortcut_exists".into());
+            }
+            return Err("shortcut_prepare_failed".into());
+        }
     }
     Ok(path)
 }
