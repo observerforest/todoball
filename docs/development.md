@@ -67,7 +67,7 @@ npm run build -- --config scripts/release/unsigned.json
 
 构建产物位于 `src-tauri/target/release/bundle/`；指定目标架构时，位于 `src-tauri/target/<target>/release/bundle/`。
 
-仓库的 [build 工作流](../.github/workflows/build.yml) 在推送到 `main` 或手动触发时构建 macOS 通用包与 Windows 安装包，完成后从该次运行的 Artifacts 下载。普通构建和上面的本地命令会显式关闭更新制品，不需要更新签名私钥；正式发布才生成签名更新包。更新签名用于验证应用更新，不等同于 Apple Developer 签名、公证或 Windows Authenticode 签名。
+仓库的 [build 工作流](../.github/workflows/build.yml) 只通过手动触发或正式发布流程调用；推送代码不会自动构建。手动触发时可选 `platforms: both`（默认）、`windows` 或 `macos`，未选择的平台不会启动构建机器。最终测试包或同时修改两平台代码时选 `both`；正式发布始终构建双平台。完成后从该次运行的 Artifacts 下载。普通构建和上面的本地命令会显式关闭更新制品，不需要更新签名私钥；正式发布才生成签名更新包。更新签名用于验证应用更新，不等同于 Apple Developer 签名、公证或 Windows Authenticode 签名。
 
 ## 发布正式版本
 
