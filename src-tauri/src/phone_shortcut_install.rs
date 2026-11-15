@@ -30,19 +30,20 @@ fn install_once(directory: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf, S
             }
         }
         Err(_) => {
-            // Windows can report a different create_new error for an existing
-            // directory. Classify that conflict from metadata, without retrying
-            // the write or following a link. Other failures stay failures.
-            #[cfg(windows)]
-            if fs::symlink_metadata(&path).is_ok_and(|metadata| {
-                !metadata.is_file() || metadata.file_type().is_symlink()
-            }) {
-                return Err("shortcut_exists".into());
-            }
-            return Err("shortcut_prepare_failed".into());
+            return Err(failed_create_reason(&path).into());
         }
     }
     Ok(path)
+}
+
+fn failed_create_reason(path: &Path) -> &'static str {
+    // Classify any entry at the exact destination without following links or
+    // relying on platform-specific create_new error codes. Never retry a write.
+    if fs::symlink_metadata(path).is_ok() {
+        "shortcut_exists"
+    } else {
+        "shortcut_prepare_failed"
+    }
 }
 
 #[cfg(test)]
@@ -102,6 +103,33 @@ mod tests {
         let root = temporary();
         fs::create_dir(root.join(WORKFLOWS[1].0)).unwrap();
         assert_eq!(install_pair(&root, &WORKFLOWS).unwrap_err(), "shortcut_exists");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn failed_create_with_any_existing_entry_is_a_conflict_on_every_platform() {
+        let root = temporary();
+        let file = root.join("file.shortcut");
+        let directory = root.join("directory.shortcut");
+        fs::write(&file, b"existing installer").unwrap();
+        fs::create_dir(&directory).unwrap();
+        // Windows may return AccessDenied instead of AlreadyExists. Exercise
+        // the error path independently of the host's create_new error mapping.
+        assert_eq!(failed_create_reason(&file), "shortcut_exists");
+        assert_eq!(failed_create_reason(&directory), "shortcut_exists");
+        assert_eq!(failed_create_reason(&root.join("absent")), "shortcut_prepare_failed");
+        assert_eq!(fs::read(&file).unwrap(), b"existing installer");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn failed_create_detects_a_dangling_link_without_following_it() {
+        let root = temporary();
+        let link = root.join("dangling.shortcut");
+        std::os::unix::fs::symlink(root.join("absent"), &link).unwrap();
+        assert_eq!(failed_create_reason(&link), "shortcut_exists");
+        assert!(fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
         fs::remove_dir_all(root).unwrap();
     }
 
