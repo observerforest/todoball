@@ -122,6 +122,9 @@ impl Binding {
     }
 
     fn verify_directories(&self, stage: &'static str) -> Result<(), Error> {
+        if identity(self.directory.0, stage, DIRECTORY)? != self.directory_id {
+            return Err(fail(Error::Identity, stage, DIRECTORY, "FileIdInfo", None, "held-directory-changed"));
+        }
         for path in [&self.original_directory, &self.resolved_directory] {
             let handle = required(path, true, false, stage, DIRECTORY)?;
             if identity(handle.0, stage, DIRECTORY)? != self.directory_id {
@@ -156,20 +159,22 @@ impl Binding {
         self.verify_target("park")?;
         if open(&self.paths.backup, false, false, "park", BACKUP)?.is_some() { return Err(fail(Error::BackupExists, "park", BACKUP, "exists", None, "backup-exists")); }
         let executable = required(&self.paths.target, false, true, "park", EXE).map_err(|_| Error::Rename)?;
-        self.verify_directories("park")?;
         self.check_target(executable.0, "park")?;
-        let name = self.paths.backup.rsplit_once('\\').ok_or(Error::Path)?.1;
-        let destination: Vec<_> = name.encode_utf16().collect();
+        // Win32 receives the already-resolved absolute destination. Using a
+        // directory handle with a relative name returned ERROR_INVALID_PARAMETER
+        // on Windows CI. Keep the directory handle alive and recheck both paths.
+        let destination: Vec<_> = self.paths.backup.encode_utf16().collect();
         let offset = std::mem::offset_of!(FILE_RENAME_INFO, FileName);
-        let bytes = offset + destination.len() * size_of::<u16>();
+        let bytes = offset + (destination.len() + 1) * size_of::<u16>();
         let mut storage = vec![0usize; bytes.div_ceil(size_of::<usize>())];
         let rename = storage.as_mut_ptr().cast::<FILE_RENAME_INFO>();
         unsafe {
             (*rename).Anonymous.ReplaceIfExists = false;
-            (*rename).RootDirectory = self.directory.0;
+            (*rename).RootDirectory = null_mut();
             (*rename).FileNameLength = (destination.len() * size_of::<u16>()) as u32;
             std::ptr::copy_nonoverlapping(destination.as_ptr(), (*rename).FileName.as_mut_ptr(), destination.len());
         }
+        self.verify_directories("park")?;
         if started.elapsed() >= TIME_LIMIT { return Err(fail(Error::Deadline, "park", EXE, "deadline", None, "deadline-exceeded")); }
         if unsafe { SetFileInformationByHandle(executable.0, FileRenameInfo, rename.cast::<c_void>(), bytes as u32) } == 0 {
             let code = unsafe { GetLastError() };
