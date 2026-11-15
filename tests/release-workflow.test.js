@@ -50,3 +50,20 @@ test('release artifacts use attempt-specific upload and download names without o
   assert.ok(release.includes('name: release-windows-${{ github.run_attempt }}'), 'Windows download must use this attempt');
   assert.doesNotMatch(build, /overwrite:\s*true/);
 });
+
+
+test('manual platform selection cannot reduce reusable release builds', () => {
+  const source = read('.github/workflows/build.yml').replaceAll('\r\n', '\n');
+  const dispatch = source.split('  workflow_dispatch:')[1].split('  workflow_call:')[0];
+  assert.match(dispatch, /platforms:/);
+  assert.match(dispatch, /type: choice/);
+  assert.match(dispatch, /default: both/);
+  for (const choice of ['both', 'windows', 'macos']) assert.match(dispatch, new RegExp(`- ${choice}\\b`));
+  const call = source.split('  workflow_call:')[1].split('\npermissions:')[0];
+  assert.doesNotMatch(call, /platforms:/, 'reusable callers cannot choose a partial release');
+  assert.match(source, /matrix: \$\{\{ fromJSON\(needs\.select-platforms\.outputs\.matrix\) \}\}/);
+  assert.match(source, /node scripts\/ci\/build-matrix\.mjs.*inputs\.signedRelease/);
+  const release = read('.github/workflows/release.yml');
+  assert.doesNotMatch(release, /platforms:/);
+  assert.match(release, /signedRelease: true/);
+});

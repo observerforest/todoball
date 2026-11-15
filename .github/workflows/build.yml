@@ -4,6 +4,15 @@ name: build
 
 on:
   workflow_dispatch:
+    inputs:
+      platforms:
+        description: Platforms to build
+        type: choice
+        default: both
+        options:
+          - both
+          - windows
+          - macos
   workflow_call:
     inputs:
       signedRelease:
@@ -20,22 +29,28 @@ permissions:
   contents: read
 
 jobs:
+  select-platforms:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 22
+      - id: select
+        # Only fixed enum literals enter the shell; reusable releases always select both.
+        run: node scripts/ci/build-matrix.mjs '${{ inputs.platforms == 'windows' && 'windows' || inputs.platforms == 'macos' && 'macos' || 'both' }}' '${{ inputs.signedRelease || false }}'
+
   build:
+    needs: select-platforms
     timeout-minutes: 90
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - platform: macos-latest
-            args: --target universal-apple-darwin
-            mcpTarget: universal-apple-darwin
-            releasePlatform: macos
-            bundleDirectory: src-tauri/target/universal-apple-darwin/release/bundle
-          - platform: windows-latest
-            args: --bundles nsis
-            mcpTarget: x86_64-pc-windows-msvc
-            releasePlatform: windows
-            bundleDirectory: src-tauri/target/release/bundle
+      matrix: ${{ fromJSON(needs.select-platforms.outputs.matrix) }}
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
