@@ -17,32 +17,31 @@ ROOT = Path(__file__).resolve().parents[2]
 NAMESPACE = uuid.UUID("24afe408-5755-4f46-965e-ea37f6d14c20")
 UUID_PATTERN = r"^(.{8})(.{4}).(.{3}).(.{3})(.{12}).*$"
 UUID_REPLACEMENT = "$1-$2-4$3-a$4-$5"
+VARIANTS = ("Capture", "Reminder")
 LABELS = {
     "zh": {
-        "name": "记入待办球",
-        "intro": "记入 TodoBall，可选择同时建立 iPhone 提醒。导入时选择一份 iCloud 提醒事项清单；如已在 Mac 开启联动，请选同一份。时间在下一步单独选择；不要在内容里写 @明天 等提醒指令。",
-        "prompt": "记什么？可用 #work 等标签；提醒时间下一步选。",
-        "menu": "需要到点提醒吗？",
-        "plain": "仅记录",
-        "remind": "设置提醒",
+        "Capture": "TodoBall 速记",
+        "Reminder": "TodoBall 速记提醒",
+        "intro": "记入 TodoBall，不访问提醒事项。可用 #work 等标签；时间文字不会自动变成提醒。",
+        "reminderIntro": "记入 TodoBall 并建立 iPhone 提醒。导入时选择一份 iCloud 提醒事项清单；如已在 Mac 开启联动，请选同一份。时间单独选择；不要在内容里写 @明天 等提醒指令。",
+        "prompt": "记什么？可用 #work 等标签。",
         "when": "什么时候提醒？",
         "empty": "请输入事项内容，再重新运行。",
         "setup": "选择一份 iCloud 提醒事项清单；如已在 Mac 开启联动，请选同一份。请勿选“在我的 iPhone 上”的本机清单。",
         "saved": "已记下，Mac 上的 TodoBall 会自动导入。",
-        "reminderSaved": "已记下，Mac 上的 TodoBall 会自动导入。",
+        "reminderSaved": "已设好提醒，Mac 上的 TodoBall 会自动导入。",
     },
     "en": {
-        "name": "TodoBall Capture",
-        "intro": "Capture into TodoBall with an optional iPhone reminder. Choose an iCloud Reminders list during import; if Mac sync is already enabled, use the same list. Select the reminder time separately; @tomorrow-style text is not parsed here.",
-        "prompt": "What to remember? Optional #work tag; choose reminder time next.",
-        "menu": "Add a timed reminder?",
-        "plain": "Just capture",
-        "remind": "Add reminder",
+        "Capture": "TodoBall Capture",
+        "Reminder": "TodoBall Reminder",
+        "intro": "Capture into TodoBall without accessing Reminders. Optional #work tags are supported; time text does not create reminders.",
+        "reminderIntro": "Capture into TodoBall and create an iPhone reminder. Choose an iCloud Reminders list during import; if Mac sync is already enabled, use the same list. Select the reminder time separately; @tomorrow-style text is not parsed here.",
+        "prompt": "What to remember? Optional #work tag.",
         "when": "When should your iPhone remind you?",
         "empty": "Enter a task, then run the shortcut again.",
         "setup": "Choose an iCloud Reminders list. If Mac sync is already enabled, use that same list. Do not choose a local On My iPhone list.",
         "saved": "Saved. TodoBall on your Mac will pick it up.",
-        "reminderSaved": "Saved. TodoBall on your Mac will pick it up.",
+        "reminderSaved": "Reminder set. TodoBall on your Mac will pick it up.",
     },
 }
 
@@ -98,8 +97,11 @@ def dictionary_field(key: str, value: str | dict | bool | int) -> dict:
     return {"WFItemType": kind, "WFKey": token(key), "WFValue": encoded}
 
 
-def build_workflow(language: str) -> dict:
-    """Build one localized capture workflow; this function performs no external I/O."""
+def build_workflow(language: str, variant: str) -> dict:
+    """Build one localized, single-purpose workflow without external I/O."""
+    if variant not in VARIANTS:
+        raise ValueError("Unknown shortcut variant")
+    with_reminder = variant == "Reminder"
     labels = LABELS[language]
     actions = []
 
@@ -146,7 +148,7 @@ def build_workflow(language: str) -> dict:
             WFAskWhereToSave=False, WFSaveFileOverwrite=False)
         add("notification", f"Saved {suffix}", WFNotificationActionBody=labels["reminderSaved" if with_reminder else "saved"])
 
-    add("comment", "About", WFCommentActionText=labels["intro"])
+    add("comment", "About", WFCommentActionText=labels["reminderIntro" if with_reminder else "intro"])
     add("ask", "Provided text", WFAskActionPrompt=labels["prompt"], WFInputType="Text",
         WFAllowsMultilineText=True)
     add("text.trimwhitespace", "Task text", WFInput=token(output("Provided text")))
@@ -167,37 +169,34 @@ def build_workflow(language: str) -> dict:
     add("text.replace", "Task ID", WFInput=token(output("ID hash")),
         WFReplaceTextFind=UUID_PATTERN, WFReplaceTextReplace=UUID_REPLACEMENT,
         WFReplaceTextRegularExpression=True, WFReplaceTextCaseSensitive=True)
-    add("gettext", "Reminder link", WFTextActionText=token("todoball://task/", output("Task ID")))
     # This also checks folder access before creating a system reminder. Both
     # folder parameters intentionally use Apple's default Shortcuts folder.
     add("file.createfolder", "Root folder", WFFilePath="TodoBall")
     add("file.createfolder", "Capture folder", WFFilePath="captures",
         WFFolder=attachment(output("Root folder")))
-    menu = action_id("Reminder choice")
-    add("choosefrommenu", "Reminder menu", WFMenuPrompt=labels["menu"],
-        WFMenuItems=[labels["plain"], labels["remind"]], WFControlFlowMode=0, GroupingIdentifier=menu)
-    add("choosefrommenu", "Plain branch", WFMenuItemTitle=labels["plain"],
-        WFControlFlowMode=1, GroupingIdentifier=menu)
-    payload(False)
-    add("choosefrommenu", "Reminder branch", WFMenuItemTitle=labels["remind"],
-        WFControlFlowMode=1, GroupingIdentifier=menu)
-    add("ask", "Reminder time", WFAskActionPrompt=labels["when"], WFInputType="Date and Time")
-    add("format.date", "Reminder time ISO", WFDate=token(output("Reminder time")),
-        WFDateFormatStyle="ISO 8601", WFISO8601IncludeTime=True)
-    reminder_index = len(actions)
-    add("addnewreminder", "Apple reminder", WFCalendarItemTitle=token(output("Task text")),
-        WFAlertEnabled="Alert", WFAlertCondition="At Time",
-        WFAlertCustomTime=token(output("Reminder time")),
-        WFURL=token(output("Reminder link")), WFCalendarItemNotes=token(output("Reminder link")))
-    # If creation fails or permission is denied, Shortcuts stops here. The
-    # appleReminder:true capture is never written before the system reminder.
-    payload(True)
-    add("choosefrommenu", "End menu", WFControlFlowMode=2, GroupingIdentifier=menu)
+    import_questions = []
+    if with_reminder:
+        add("gettext", "Reminder link", WFTextActionText=token("todoball://task/", output("Task ID")))
+        add("ask", "Reminder time", WFAskActionPrompt=labels["when"], WFInputType="Date and Time")
+        add("format.date", "Reminder time ISO", WFDate=token(output("Reminder time")),
+            WFDateFormatStyle="ISO 8601", WFISO8601IncludeTime=True)
+        import_questions.append({
+            "ActionIndex": len(actions),
+            "Category": "Parameter",
+            "ParameterKey": "WFCalendarDescriptor",
+            "Text": labels["setup"],
+        })
+        add("addnewreminder", "Apple reminder", WFCalendarItemTitle=token(output("Task text")),
+            WFAlertEnabled="Alert", WFAlertCondition="At Time",
+            WFAlertCustomTime=token(output("Reminder time")),
+            WFURL=token(output("Reminder link")), WFCalendarItemNotes=token(output("Reminder link")))
+        # Failure or denied permission stops before any appleReminder:true record.
+    payload(with_reminder)
     add("conditional", "Empty branch", WFControlFlowMode=1, GroupingIdentifier=nonempty)
     add("showresult", "Empty content", Text=labels["empty"])
     add("conditional", "End content check", WFControlFlowMode=2, GroupingIdentifier=nonempty)
     return {
-        "WFWorkflowName": labels["name"],
+        "WFWorkflowName": labels[variant],
         "WFWorkflowClientVersion": "4018.0.4",
         "WFWorkflowMinimumClientVersion": 900,
         "WFWorkflowMinimumClientVersionString": "900",
@@ -209,12 +208,7 @@ def build_workflow(language: str) -> dict:
         "WFWorkflowHasShortcutInputVariables": False,
         "WFWorkflowTypes": [],
         "WFQuickActionSurfaces": [],
-        "WFWorkflowImportQuestions": [{
-            "ActionIndex": reminder_index,
-            "Category": "Parameter",
-            "ParameterKey": "WFCalendarDescriptor",
-            "Text": labels["setup"],
-        }],
+        "WFWorkflowImportQuestions": import_questions,
     }
 
 
@@ -225,9 +219,10 @@ def main() -> None:
     args = parser.parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
     for language in LABELS:
-        path = args.output_dir / f"TodoBall-Capture-{language}.wflow"
-        path.write_bytes(plistlib.dumps(build_workflow(language), sort_keys=False))
-        print(path)
+        for variant in VARIANTS:
+            path = args.output_dir / f"TodoBall-{variant}-{language}.wflow"
+            path.write_bytes(plistlib.dumps(build_workflow(language, variant), sort_keys=False))
+            print(path)
 
 
 if __name__ == "__main__":

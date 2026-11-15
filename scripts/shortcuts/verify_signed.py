@@ -26,10 +26,10 @@ def run(*command: str, data: bytes | None = None) -> bytes:
     return subprocess.run(command, input=data, check=True, capture_output=True, timeout=30).stdout
 
 
-def verify(language: str) -> dict:
+def verify(language: str, variant: str) -> dict:
     """Validate one signed artifact against its matching generated definition."""
-    signed = ROOT / "src" / "phone" / "shortcuts" / f"TodoBall-Capture-{language}.shortcut"
-    source = ROOT / "mobile" / "shortcuts" / f"TodoBall-Capture-{language}.wflow"
+    signed = ROOT / "src" / "phone" / "shortcuts" / f"TodoBall-{variant}-{language}.shortcut"
+    source = ROOT / "mobile" / "shortcuts" / f"TodoBall-{variant}-{language}.wflow"
     blob = signed.read_bytes()
     if len(blob) < 12 or blob[:4] != b"AEA1":
         raise ValueError("Expected an Apple Encrypted Archive signature envelope")
@@ -74,4 +74,5 @@ def verify(language: str) -> dict:
 
 if __name__ == "__main__":
     for language in ("zh", "en"):
-        print(json.dumps(verify(language)))
+        for variant in ("Capture", "Reminder"):
+            print(json.dumps(verify(language, variant)))

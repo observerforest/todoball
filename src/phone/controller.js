@@ -15,19 +15,23 @@ export function createPhoneSettings({ root, sync, invoke, preview }) {
         <h3 id="phone-install-title" data-i18n="phoneInstallTitle"></h3>
         <p class="setting-help" data-i18n="phoneCaptureHelp"></p>
         <p id="phone-install-path" class="phone-path setting-help" data-i18n="phoneInstallPath"></p>
-        <p id="phone-install-file" class="setting-help"></p>
+        <p class="setting-help" data-i18n="phoneCaptureShortcut"></p>
+        <p class="setting-help" data-i18n="phoneReminderShortcut"></p>
+        <p class="setting-help" data-i18n="phoneInstallFile"></p>
         <p id="phone-install-status" class="setting-help" role="status" aria-live="polite"></p>
         <details class="phone-extra" id="phone-install-fallback">
           <summary data-i18n="phoneInstallFallback"></summary>
           <p class="setting-help" data-i18n="phoneFallbackHelp"></p>
           <button type="button" id="phone-prepare" data-i18n="phonePrepareAgain"></button>
           <button type="button" id="phone-export" data-i18n="phoneSaveLocal"></button>
-          <a id="phone-download" data-i18n="phoneDownload" download></a>
+          <a id="phone-download-capture" data-i18n="phoneDownloadCapture" download></a>
+          <a id="phone-download-reminder" data-i18n="phoneDownloadReminder" download></a>
         </details>
       </section>
       <section class="phone-step" aria-labelledby="phone-try-title">
         <h3 id="phone-try-title" data-i18n="phoneTryTitle"></h3>
         <p class="setting-help" data-i18n="phoneTryHelp"></p>
+        <p class="setting-help" data-i18n="phoneSiriHelp"></p>
         <p id="phone-import-status" class="setting-help phone-error" role="status"></p>
         <details class="phone-extra">
           <summary data-i18n="phoneGestureTitle"></summary>
@@ -112,7 +116,6 @@ export function createPhoneSettings({ root, sync, invoke, preview }) {
     find('status').classList.toggle('phone-error', ['phoneError', 'phoneDenied', 'phoneMissingList'].includes(key));
     const install = installer.snapshot(getLanguage());
     const installKey = { idle: 'phonePreparing', pending: 'phonePreparing', cloud: 'phonePrepared', local: 'phoneNoCloud', downloaded: 'phoneExportedLocal', error: 'phonePrepareFailed', conflict: 'phonePrepareConflict' }[install.phase];
-    find('install-file').textContent = t('phoneInstallFile', { filename: getLanguage() === 'en' ? 'TodoBall Capture.shortcut' : '记入待办球.shortcut' });
     find('install-status').hidden = preview;
     find('install-status').textContent = installKey ? t(installKey) : '';
     find('install-status').classList.toggle('phone-error', ['error', 'conflict'].includes(install.phase));
@@ -121,10 +124,13 @@ export function createPhoneSettings({ root, sync, invoke, preview }) {
     find('export').hidden = preview;
     find('export').disabled = ['idle', 'pending'].includes(install.phase);
     // Native startup prepares iCloud files; local fallback is an explicit save.
-    find('download').hidden = !preview;
-    find('download').href = `phone/shortcuts/TodoBall-Capture-${getLanguage()}.shortcut`;
+    for (const variant of ['Capture', 'Reminder']) {
+      const download = find(`download-${variant.toLowerCase()}`);
+      download.hidden = !preview;
+      download.href = `phone/shortcuts/TodoBall-${variant}-${getLanguage()}.shortcut`;
+      download.download = `${t(`phone${variant}Name`)}.shortcut`;
+    }
     find('import-status').textContent = state.captureIssue ? t(state.captureIssue.failed ? 'phoneImportFailed' : 'phoneImportInvalid', { count: state.captureIssue.invalid }) : '';
-    find('download').download = getLanguage() === 'zh' ? '记入待办球.shortcut' : 'TodoBall Capture.shortcut';
   }
   find('list').addEventListener('change', refresh);
   find('source').addEventListener('change', refresh);

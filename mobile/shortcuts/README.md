@@ -8,11 +8,27 @@ python3 scripts/shortcuts/generate.py
 python3 -m unittest discover -s scripts/shortcuts -p 'test_*.py'
 ```
 
-The workflow has Chinese and English versions. Both ask for task text, then let
-the user choose **Just capture** or **Add reminder**. A reminder uses a separate
-date-and-time picker; `@tomorrow` text is not parsed. During import, the user
-chooses the same **iCloud** Reminders list selected in the desktop app. The
-default Shortcuts folder is used for `TodoBall/captures/<UUID>.json`.
+Two single-purpose shortcuts are available in Chinese and English:
+
+| Purpose | Chinese name / installer basename | English name / installer basename |
+| --- | --- | --- |
+| Ask for text, save and finish; no Reminders access or list question | TodoBall 速记 | TodoBall Capture |
+| Ask for text, then a date and time; select an iCloud Reminders list during import | TodoBall 速记提醒 | TodoBall Reminder |
+
+The desktop prepares both localized `.shortcut` installers directly inside
+**iCloud Drive → Shortcuts → TodoBall**, without a nested installer folder.
+The old combined shortcut and installer folder are left untouched; users remove
+them themselves. Only the reminder shortcut requires a Reminders list. If Mac
+Reminders sync is enabled, choose that same iCloud list.
+
+Say “TodoBall Capture” to Siri, then speak the content when it asks what to
+remember. Say “TodoBall Reminder” for a timed alert. The Chinese names are
+“TodoBall 速记” and “TodoBall 速记提醒”. Do not include the task content in the
+initial Siri invocation. On first iCloud file access, choose **Always Allow**.
+
+`@tomorrow` text is not parsed. The default Shortcuts folder is used for
+`TodoBall/captures/<UUID>.json`. Success uses a non-blocking notification; the
+reminder version also confirms that the reminder is set.
 
 ## Integration contract
 
@@ -30,7 +46,7 @@ Each capture is saved as a separate JSON file named after its task ID:
 }
 ```
 
-`appleReminder` is `false` for plain captures. The reminder branch creates the
+`appleReminder` is `false` for plain captures. The reminder shortcut creates the
 Apple reminder **before** saving its record. If permission or creation fails,
 Shortcuts stops and does not claim the capture was saved. Its URL and notes both
 contain `todoball://task/<id>` so the desktop can locate the original reminder
@@ -47,7 +63,7 @@ the action-output attachment under `Variable`). A bare attachment can import as
 an empty condition input on iPhone and stop with “Please choose a value for each
 parameter in this action.” The condition is **Has Any Value** (integer `100`),
 which needs no comparison value. Generator tests cover this serialization and
-ensure both checked-in workflow sources match the generator.
+ensure all four checked-in workflow sources match the generator.
 
 Date-field parameters (`format.date`'s `WFDate` and the reminder's
 `WFAlertCustomTime`) use a one-variable `WFTextTokenString`, not a bare
@@ -74,6 +90,8 @@ with **anyone** mode; **people-who-know-me** can embed contact information.
 ```sh
 shortcuts sign --mode anyone --input mobile/shortcuts/TodoBall-Capture-zh.wflow --output src/phone/shortcuts/TodoBall-Capture-zh.shortcut
 shortcuts sign --mode anyone --input mobile/shortcuts/TodoBall-Capture-en.wflow --output src/phone/shortcuts/TodoBall-Capture-en.shortcut
+shortcuts sign --mode anyone --input mobile/shortcuts/TodoBall-Reminder-zh.wflow --output src/phone/shortcuts/TodoBall-Reminder-zh.shortcut
+shortcuts sign --mode anyone --input mobile/shortcuts/TodoBall-Reminder-en.wflow --output src/phone/shortcuts/TodoBall-Reminder-en.shortcut
 python3 scripts/shortcuts/verify_signed.py
 ```
 
@@ -84,9 +102,11 @@ Those remain explicit end-to-end acceptance checks on a phone.
 
 The verification helper uses macOS `aea` and `aa` to validate the archive's
 signature and compare its extracted actions and settings to the generated
-source. Apple's signer updates the client version and removes `WFWorkflowName`;
+source. Run it on the Mac after signing and before committing: CI only runs
+the generator contract tests and cannot detect stale signed files. All four
+results must report `signatureAndPayloadMatch: true`. Apple's signer updates the client version and removes `WFWorkflowName`;
 these are the only allowed differences. Export the installed files with friendly
-names (`记入待办球.shortcut` or `TodoBall Capture.shortcut`) because the filename
+names (the names in the table above, with `.shortcut`) because the filename
 supplies the imported shortcut's name. The helper does not change system trust
 or use a private signing key.
 

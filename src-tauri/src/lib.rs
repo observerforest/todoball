@@ -8,6 +8,7 @@ mod shortcut;
 mod capture;
 mod apple_reminders;
 mod phone_shortcut;
+mod phone_shortcut_install;
 mod phone_captures;
 mod mcp_connection;
 mod help;
