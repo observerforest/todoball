@@ -44,7 +44,7 @@ pub(super) struct Owner { pub sid: Vec<u8>, pub session: u32 }
 pub(super) trait Backend {
     type Process;
     fn elapsed(&self) -> Duration;
-    fn validate_paths(&mut self, paths: &Paths) -> Result<bool, Error>;
+    fn validate_paths(&mut self, paths: &Paths) -> Result<Option<Paths>, Error>;
     fn current_owner(&mut self) -> Result<Owner, Error>;
     fn snapshot(&mut self) -> Result<Vec<Self::Process>, Error>;
     fn image(&mut self, process: &Self::Process) -> Result<String, Error>;
@@ -76,9 +76,9 @@ pub(super) fn same_path(left: &str, right: &str) -> bool {
 /// before the first termination; handles, not reusable PIDs, survive each check.
 pub(super) fn prepare<B: Backend>(backend: &mut B, paths: &Paths) -> Result<Outcome, Error> {
     remaining(backend)?;
-    let installed = backend.validate_paths(paths)?;
+    let resolved = backend.validate_paths(paths)?;
     remaining(backend)?;
-    if !installed { return Ok(Outcome::NotInstalled); }
+    let Some(paths) = resolved else { return Ok(Outcome::NotInstalled); };
     let current = backend.current_owner()?;
     remaining(backend)?;
     let processes = backend.snapshot()?;
@@ -100,9 +100,9 @@ pub(super) fn prepare<B: Backend>(backend: &mut B, paths: &Paths) -> Result<Outc
         backend.wait(&process, wait)?;
     }
     remaining(backend)?;
-    backend.park(paths)?;
+    backend.park(&paths)?;
     remaining(backend)?;
-    backend.verify_parked(paths)?;
+    backend.verify_parked(&paths)?;
     remaining(backend)?;
     Ok(Outcome::Prepared)
 }

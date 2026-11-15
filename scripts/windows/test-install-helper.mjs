@@ -66,10 +66,16 @@ function client(file, context) {
   };
   clients.push(value); return value;
 }
+let lastDiagnostic = "";
 function prepare(root, destination) {
   const child = spawn(source, ['--prepare-install', root, destination], { cwd: fixture, env: envBase, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, shell: false });
-  let output = ''; child.stdout.on('data', chunk => { output += chunk; }); child.stderr.resume();
-  return wait(new Promise((resolve, reject) => { child.once('error', reject); child.once('close', code => resolve({ code, output: output.trim() })); }), 7_000, 'maintenance deadline exceeded; no cleanup kill');
+  let output = '', diagnostic = ''; child.stdout.on('data', chunk => { output += chunk; });
+  child.stderr.on('data', chunk => { diagnostic = (diagnostic + chunk).slice(-16_000); });
+  return wait(new Promise((resolve, reject) => { child.once('error', reject); child.once('close', code => {
+    lastDiagnostic = diagnostic;
+    if (code !== 0) console.error(diagnostic.trim());
+    resolve({ code, output: output.trim() });
+  }); }), 7_000, 'maintenance deadline exceeded; no cleanup kill');
 }
 
 let success = false;
@@ -79,6 +85,10 @@ try {
   assert.equal(await exists(fresh), false);
 
   const root = await installFixture('Installed app 中文');
+  // Observe the alias without replacing it: this regression must still pass
+  // the original 8.3 spelling into the real maintenance helper.
+  const canonicalTarget = await fs.realpath(executable(root));
+  console.log(`Raw fixture path differs from resolved path: ${executable(root).toLowerCase() !== canonicalTarget.toLowerCase()}`);
   const unrelatedRoot = await installFixture('Other app 同名');
   const context = await dataFixture('Isolated storage');
   const first = client(executable(root), context), second = client(executable(root), context);
@@ -106,19 +116,48 @@ try {
   const protocol = (await replacement.call('read_protocol')).structuredContent;
   assert.ok(!(await replacement.call('write_protocol', { personal_notes: 'Synthetic after install', expected_revision: protocol.revision })).isError);
 
-  // An existing backup or a path through a junction is rejected before stopping.
+  // An existing backup is rejected before stopping; parent redirection is valid.
   const occupiedBackup = backup(root); await fs.writeFile(occupiedBackup, 'fixture backup');
   assert.deepEqual(await prepare(root, occupiedBackup), { code: 1, output: 'backup-exists' });
   assert.equal((await replacement.request('tools/list')).tools.length, 6);
   assert.equal(await fs.readFile(occupiedBackup, 'utf8'), 'fixture backup');
   const junction = path.join(fixture, 'Junction'); await fs.symlink(root, junction, 'junction');
-  assert.deepEqual(await prepare(junction, backup(junction)), { code: 1, output: 'unsafe-path' });
-  assert.equal((await replacement.request('tools/list')).tools.length, 6);
-  await replacement.close();
+  const redirectedBackup = backup(junction);
+  assert.deepEqual(await prepare(junction, redirectedBackup), { code: 0, output: 'prepared' });
+  await wait(replacement.exited, 1_000, 'redirected target still alive');
+  assert.equal(await exists(executable(root)), false);
+  assert.equal(await exists(redirectedBackup), true);
+  assert.equal((await unrelated.request('tools/list')).tools.length, 6);
+  await fs.copyFile(source, executable(root));
+  console.log('Parent junction accepted; exact target stopped; unrelated MCP retained.');
+
+  // The final win-x64 directory and executable must remain regular objects.
+  const leafRoot = path.join(fixture, 'Leaf redirected');
+  await fs.mkdir(path.join(leafRoot, 'mcp', 'bin'), { recursive: true });
+  await fs.symlink(path.dirname(executable(root)), path.dirname(executable(leafRoot)), 'junction');
+  const protectedClient = client(executable(root), context); await protectedClient.ready;
+  assert.deepEqual(await prepare(leafRoot, backup(leafRoot)), { code: 1, output: 'unsafe-path' });
+  assert.match(lastDiagnostic, /stage=validate path=mcp\/bin\/win-x64 operation=attributes GetLastError=0 source=policy reason=leaf-reparse-point/);
+  assert.equal((await protectedClient.request('tools/list')).tools.length, 6);
+  await protectedClient.close();
+
+  const linkRoot = path.join(fixture, 'Linked executable');
+  await fs.mkdir(path.dirname(executable(linkRoot)), { recursive: true });
+  let symbolicLinkAvailable = true;
+  try { await fs.symlink(executable(unrelatedRoot), executable(linkRoot), 'file'); }
+  catch (error) { if (!['EPERM', 'EACCES'].includes(error.code)) throw error; symbolicLinkAvailable = false; }
+  if (symbolicLinkAvailable) {
+    assert.deepEqual(await prepare(linkRoot, backup(linkRoot)), { code: 1, output: 'unsafe-path' });
+    assert.match(lastDiagnostic, /path=mcp\/bin\/win-x64\/todoball-mcp.exe .*reason=leaf-reparse-point/);
+    assert.equal((await unrelated.request('tools/list')).tools.length, 6);
+  } else console.log('File symlink case unavailable without privilege; no privilege/settings changes attempted.');
 
   // A held file forces the exclusive park to fail; never fall back to a rename.
   const held = await fs.open(executable(root), 'r'), refusedBackup = backup(root);
-  try { assert.deepEqual(await prepare(root, refusedBackup), { code: 1, output: 'rename-failed' }); }
+  try {
+    assert.deepEqual(await prepare(root, refusedBackup), { code: 1, output: 'rename-failed' });
+    assert.match(lastDiagnostic, /stage=park path=mcp\/bin\/win-x64\/todoball-mcp.exe operation=CreateFileW GetLastError=32 source=win32/);
+  }
   finally { await held.close(); }
   assert.equal(await exists(executable(root)), true); assert.equal(await exists(refusedBackup), false);
 
@@ -138,7 +177,7 @@ try {
   }
   assert.equal((await unrelated.request('tools/list')).tools.length, 6);
   success = true;
-  console.log('Installer helper accepted: Unicode paths, two targets, unrelated same-name process, atomic JSON, lock recovery, backup collision, junction refusal, rename failure, bounded relaunch race.');
+  console.log('Installer helper accepted: Unicode paths, two targets, unrelated same-name process, atomic JSON, lock recovery, backup collision, parent junction support, leaf reparse refusal, error diagnostics, rename failure, bounded relaunch race.');
 } finally {
   const closed = await Promise.allSettled(clients.map(item => item.close()));
   if (success && closed.every(result => result.status === 'fulfilled') && clients.every(item => item.closed)) await fs.rm(fixture, { recursive: true });

@@ -1,6 +1,10 @@
 //! Installer-only maintenance, kept separate from the MCP stdio transport.
 #[cfg(any(windows, test))]
 mod policy;
+#[cfg(any(windows, test))]
+mod diagnostics;
+#[cfg(windows)]
+mod windows_paths;
 #[cfg(windows)]
 mod windows;
 
