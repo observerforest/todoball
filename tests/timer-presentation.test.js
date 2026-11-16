@@ -1,3 +1,4 @@
+import { setLanguage } from '../src/i18n/index.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initialTimers, changeClock, advanceTimers, acknowledgeCountdown } from '../src/timer/model.js';
@@ -85,3 +86,6 @@ test('long timers keep hours instead of silently wrapping minutes', () => {
   const state = run(initialTimers(), 'stopwatch');
   assert.equal(timerPresentation(state, 1000 + 25 * 3600000).label, '25:00:00');
 });
+
+// These assertions verify Chinese labels independently of the host system locale.
+test.beforeEach(() => setLanguage('zh'));

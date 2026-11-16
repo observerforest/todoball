@@ -73,3 +73,6 @@ test('capsule extend preserves elapsed time and countdown, hides immediately, an
   assert.deepEqual(timers.snapshot().countdown, countdown);
   assert.equal(host.querySelector('.capsule-actions').hidden, true);
 });
+
+// These assertions verify Chinese labels independently of the host system locale.
+test.beforeEach(() => setLanguage('zh'));

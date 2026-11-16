@@ -38,15 +38,16 @@ fn outcome(result: &Result<(), String>) -> Outcome {
 pub fn start(app: AppHandle) {
     std::thread::spawn(move || loop {
         std::thread::sleep(Duration::from_secs(1));
+        let Some(english) = app.state::<language::LanguageState>().is_english() else { continue; };
         let state = app.state::<Reminders>();
         let attempts = match state.0.lock() {
             Ok(mut queue) => queue.due(now_ms()),
             Err(_) => continue,
         };
-        delivery::dispatch(&state.0, attempts, app.state::<language::LanguageState>().is_english(), |id, body| {
+        delivery::dispatch(&state.0, attempts, english, |id, body| {
             let result = desktop_notifications::send(
                 &app, id,
-                app.state::<language::LanguageState>().reminder_title(), body,
+                if english { "Task reminder" } else { "待办提醒" }, body,
             );
             if let Err(error) = &result {
                 // No task text or user data in diagnostics.

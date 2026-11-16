@@ -1,4 +1,4 @@
-import { setLanguage } from '../i18n/index.js';
+import { refreshLanguage } from '../i18n/index.js';
 import { createTheme } from '../theme/controller.js';
 import { createDetachedCapture } from './detached-controller.js';
 
@@ -9,9 +9,7 @@ const readTheme = () => {
 };
 const theme = createTheme({ root: document.documentElement, media: matchMedia('(prefers-color-scheme: dark)'), read: readTheme, save() {} });
 function preferences() {
-  let language = 'zh';
-  try { if (localStorage.getItem('todoball.language.v1') === 'en') language = 'en'; } catch {}
-  setLanguage(language);
+  const language = refreshLanguage();
   document.documentElement.lang = language === 'en' ? 'en' : 'zh-CN';
   theme.setMode(readTheme() || 'system');
 }

@@ -1,3 +1,4 @@
+import { setLanguage } from '../src/i18n/index.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTimers } from '../src/timer/controller.js';
@@ -204,3 +205,6 @@ test('removing a countdown task cannot reset the stopwatch pre-start choice', co
   timers.toggle();
   assert.equal(timers.stopReminder(), null);
 });
+
+// These assertions verify Chinese labels independently of the host system locale.
+test.beforeEach(() => setLanguage('zh'));

@@ -1,12 +1,32 @@
 import { messages } from './messages.js';
 
 const KEY = 'todoball.language.v1';
-let language = 'zh';
-try { if (globalThis.localStorage?.getItem(KEY) === 'en') language = 'en'; } catch {}
+function readLanguage() {
+  try {
+    const saved = globalThis.localStorage?.getItem(KEY);
+    if (saved === 'zh' || saved === 'en') return saved;
+  } catch {}
+  const locale = globalThis.navigator?.languages?.[0] || globalThis.navigator?.language || '';
+  return locale.toLowerCase().startsWith('zh') ? 'zh' : 'en';
+}
+let language = readLanguage();
 const listeners = new Set();
 
 /** @returns {'zh'|'en'} Current local interface language. */
 export function getLanguage() { return language; }
+
+/**
+ * Re-read the shared choice or system default when another window opens or changes it.
+ * @returns {'zh'|'en'} Current language; automatic detection never writes a preference.
+ */
+export function refreshLanguage() {
+  const next = readLanguage();
+  if (next !== language) {
+    language = next;
+    listeners.forEach(listener => listener());
+  }
+  return language;
+}
 
 /**
  * Translate interface text without touching user-authored content.

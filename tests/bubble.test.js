@@ -1,3 +1,4 @@
+import { setLanguage } from '../src/i18n/index.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBubble } from '../src/shell/bubble.js';
@@ -105,3 +106,6 @@ test('timer capsule shows task text safely, falls back to its timer name and mar
   assert.equal(button.classList.contains('timer-complete'), true);
   assert.equal(button.classList.contains('has-timer'), true);
 });
+
+// These assertions verify Chinese labels independently of the host system locale.
+test.beforeEach(() => setLanguage('zh'));

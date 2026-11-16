@@ -22,7 +22,7 @@ async function bootstrap(context) {
   } } };
   await import(`../src/capture/detached-entry.js?bootstrap=${Date.now()}-${Math.random()}`);
   await new Promise(resolve => setImmediate(resolve));
-  return { root, events, calls };
+  return { root, events, calls, writes: fixture.writes };
 }
 
 test('a cold capture page pulls its current session after installing listeners, even when its first notification was lost', async context => {
@@ -41,4 +41,16 @@ test('a surface shown before keyboard focus arrives recovers its current session
   f.root.querySelector('.capture-close').click();
   await new Promise(resolve => setTimeout(resolve, 130));
   assert.ok(f.calls.some(call => call.args.report?.active === false && call.args.generation === 7));
+});
+
+test('capture uses the system default without turning it into a saved user choice', async context => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { languages: ['en-US'], language: 'en-US' } });
+  context.after(() => { if (descriptor) Object.defineProperty(globalThis, 'navigator', descriptor); else delete globalThis.navigator; });
+  const f = await bootstrap(context);
+  assert.equal(document.documentElement.lang, 'en');
+  assert.equal(f.writes.some(write => write.key === 'todoball.language.v1'), false);
+  localStorage.setItem('todoball.language.v1', 'zh');
+  f.events.get('storage')({ key: 'todoball.language.v1' });
+  assert.equal(document.documentElement.lang, 'zh-CN');
 });

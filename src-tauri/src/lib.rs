@@ -21,7 +21,7 @@ mod reconnect_notice;
 mod feedback;
 use tauri::{
     image::Image,
-    menu::{Menu, MenuItem},
+    menu::MenuItem,
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     Manager, WindowEvent,
 };
@@ -102,9 +102,8 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
-            let toggle_ball = MenuItem::with_id(app, "ball", "显示 / 隐藏悬浮球", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "退出 TodoBall", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&toggle_ball, &quit])?;
+            let toggle_ball = MenuItem::with_id(app, "ball", "TodoBall", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "TodoBall", true, None::<&str>)?;
             app.manage(language::LanguageState::new(toggle_ball, quit));
             let icon = Image::from_bytes(include_bytes!("../icons/tray.png"))?;
 
@@ -112,7 +111,6 @@ pub fn run() {
                 .icon(icon)
                 .icon_as_template(true) // Mac: follows light/dark menu bar automatically
                 .tooltip("TodoBall")
-                .menu(&menu)
                 .show_menu_on_left_click(false) // left click opens the panel, right click shows the menu
                 .on_menu_event(|app, event| {
                     match event.id().as_ref() {

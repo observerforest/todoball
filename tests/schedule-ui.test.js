@@ -1,3 +1,4 @@
+import { setLanguage } from '../src/i18n/index.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createScheduleTimeline } from '../src/schedule/timeline.js';
@@ -93,3 +94,6 @@ test('Escape dismisses chip actions without reopening when focus returns to its 
   layer.dispatch('keydown', { key: 'Escape', preventDefault() {}, stopPropagation() {} });
   assert.equal(layer.hidden, true); assert.equal(document.activeElement, title);
 });
+
+// These assertions verify Chinese labels independently of the host system locale.
+test.beforeEach(() => setLanguage('zh'));

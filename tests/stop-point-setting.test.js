@@ -39,3 +39,6 @@ test('settings translations update and save failures are visible', context => {
   assert.equal(f.controls('default-stop-point-label').textContent, 'Default stop point');
   context.after(() => setLanguage('zh'));
 });
+
+// These assertions verify Chinese labels independently of the host system locale.
+test.beforeEach(() => setLanguage('zh'));
