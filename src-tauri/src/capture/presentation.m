@@ -34,3 +34,9 @@ void todoball_capture_restore_presentation(uintptr_t handle) {
     state.window.collectionBehavior = state.behavior;
     state.window.level = state.level;
 }
+
+void todoball_capture_restore_companion(void *handle) {
+    if (!handle || ![NSThread isMainThread]) return;
+    NSWindow *window = (__bridge NSWindow *)handle;
+    [window orderFront:nil]; // Keep the original level and Space; never make key or activate.
+}

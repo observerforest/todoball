@@ -64,6 +64,49 @@ function setup(context, { write = async () => {}, report = async () => {}, befor
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
+test('a blur whose native hide fails leaves the visible draft editable and Escape can retry', async context => {
+  context.mock.method(console, 'error', () => {});
+  let fail = true, closes = 0;
+  const f = setup(context, { report: async args => {
+    if (args.report?.active === false) {
+      closes++;
+      if (fail) throw Error('capture_hide_incomplete');
+    }
+  } });
+  f.capture.open(1);
+  const input = f.root.querySelector('input');
+  input.value = 'Draft after failed hide'; input.dispatchEvent({ type: 'input' });
+  f.capture.blur(); await settle();
+  assert.equal(document.activeElement, input);
+  assert.equal(f.capture.snapshot().draft, 'Draft after failed hide');
+  assert.equal(f.messages.at(-1).active, true);
+  fail = false;
+  f.root.dispatchEvent({ type: 'keydown', key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  await settle();
+  assert.equal(closes, 2);
+  assert.equal(f.messages.at(-1).active, false);
+});
+
+test('a still-visible surface can save after failed hide and a delayed offer cannot reopen a closed generation', async context => {
+  context.mock.method(console, 'error', () => {});
+  let fail = true;
+  const f = setup(context, { report: async args => {
+    if (args.report?.active === false && fail) throw Error('capture_hide_incomplete');
+  } });
+  f.capture.open(1);
+  f.capture.blur(); await settle();
+  const input = f.root.querySelector('input');
+  input.value = 'Save after recovery'; input.dispatchEvent({ type: 'input' });
+  fail = false;
+  f.root.querySelector('.capture-save').click(); await settle();
+  assert.equal(f.raw().items.length, 1);
+  const count = f.calls.length;
+  f.capture.open(1); await settle();
+  assert.equal(f.calls.length, count);
+  f.capture.open(2); await settle();
+  assert.equal(f.messages.at(-1).active, true);
+});
+
 test('detached input uses acknowledged CAS writes, reports saved once, and closes with its generation', async context => {
   const f = setup(context);
   f.capture.open(3);

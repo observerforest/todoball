@@ -8,8 +8,10 @@
 @interface TestCaptureWindow : NSObject
 @property NSInteger level;
 @property NSWindowCollectionBehavior collectionBehavior;
+@property BOOL orderedWithoutActivation;
 @end
 @implementation TestCaptureWindow
+- (void)orderFront:(id)sender { self.orderedWithoutActivation = YES; }
 @end
 
 #define CHECK(condition) do { if (!(condition)) { fprintf(stderr, "Failed: %s\n", #condition); return 1; } } while (0)
@@ -27,6 +29,10 @@ int main(void) {
             CHECK(window.level >= NSFloatingWindowLevel);
             CHECK(state != 0);
             todoball_capture_restore_presentation(state);
+            CHECK(window.collectionBehavior == original);
+            CHECK(window.level == level.integerValue);
+            todoball_capture_restore_companion((__bridge void *)window);
+            CHECK(window.orderedWithoutActivation);
             CHECK(window.collectionBehavior == original);
             CHECK(window.level == level.integerValue);
         }

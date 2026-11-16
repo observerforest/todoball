@@ -142,6 +142,7 @@ pub fn run() {
         .on_window_event(|window, event| {
             if window.label() == "quick-capture" {
                 if matches!(event, WindowEvent::Focused(false)) { capture::window_blurred(window.app_handle()); }
+                if matches!(event, WindowEvent::Focused(true)) { capture::window_focused(window.app_handle()); }
                 if let WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
                     capture::window_close_requested(window.app_handle());
@@ -155,7 +156,7 @@ pub fn run() {
             // Clicking elsewhere closes the panel, unless it's pinned or in ghost mode.
             if let WindowEvent::Focused(false) = event {
                 shortcut::set_shortcut_recording(window.app_handle().clone(), false);
-                shell::blur(window.app_handle());
+                if capture::acknowledged_generation(window.app_handle()).is_none() { shell::blur(window.app_handle()); }
             }
         })
         .run(tauri::generate_context!())

@@ -3,6 +3,8 @@ mod session;
 mod presentation;
 mod surface;
 mod report;
+mod companion;
+mod visibility;
 pub mod access;
 pub use report::Report;
 #[cfg(target_os = "macos")]
@@ -19,7 +21,7 @@ mod platform {
     pub fn finish(_: Target, _: bool) -> bool { false }
 }
 
-use std::sync::{Mutex, atomic::AtomicBool};
+use std::sync::{Mutex, atomic::{AtomicBool, Ordering::SeqCst}};
 use tauri::{AppHandle, Emitter, Manager};
 use session::Session;
 
@@ -30,6 +32,8 @@ struct ActiveCapture {
     target: Option<platform::Target>,
     presentation: presentation::Presentation,
     report: Report,
+    companion: Option<companion::Companion>,
+    closing: bool,
 }
 
 /// Acquire the external focus target before the frontend can show or focus TodoBall.
@@ -45,7 +49,7 @@ pub fn request(app: &AppHandle) {
             match session.request(|| {
                 let target = platform::acquire();
                 match presentation::Presentation::begin(&window) {
-                    Ok(presentation) => Ok(Some(ActiveCapture { target, presentation, report: Report::default() })),
+                    Ok(presentation) => Ok(Some(ActiveCapture { target, presentation, report: Report::default(), companion: None, closing: false })),
                     Err(error) => {
                         if let Some(target) = target { platform::finish(target, false); }
                         Err(error)
@@ -64,27 +68,124 @@ pub fn request(app: &AppHandle) {
 }
 
 fn finish_on_main(app: &AppHandle, restore: bool, generation: Option<u32>) -> Result<bool, String> {
-    let (target, restored) = {
+    let target = {
         let state = app.state::<CaptureState>();
         let mut session = state.session.lock().map_err(|_| "Capture state unavailable")?;
         let Some(active) = session.target_mut(generation) else { return Ok(false); };
         if active.report.pending { return Err("capture_save_pending".into()); }
-        // Return activation while the input still owns focus; hiding first can
-        // let AppKit select the ordinary main window on another Space. The
-        // frontend has already faded the input, and this window never draws a ball.
-        let restored = active.target.take().map(|target| platform::finish(target, restore)).unwrap_or(false);
-        // A failed hide retains the session/presentation and the draft guard.
-        if let Some(window) = app.get_webview_window(surface::LABEL) {
-            window.hide().map_err(|error| error.to_string())?;
-        }
-        (session.finish_if_current(generation), restored)
+        active.closing = true;
+        active.target.take()
     };
-    Ok(target.map(|value| {
-        value.presentation.restore();
+    // Never hold the session lock across AppKit calls: focus/hide can synchronously
+    // deliver another window event. Return focus before hiding to retain its Space.
+    let restored = target.map(|target| platform::finish(target, restore)).unwrap_or(false);
+    if let Some(window) = app.get_webview_window(surface::LABEL) {
+        if let Err(error) = visibility::hide_confirmed(
+            || window.hide().map_err(|error| error.to_string()),
+            || window.is_visible().map_err(|error| error.to_string()),
+        ) {
+            recover_close(app, generation);
+            return Err(error); // Frontend restores the draft, editing and Escape.
+        }
+    }
+    let companion = app.state::<CaptureState>().session.lock().map_err(|_| "Capture state unavailable")?
+        .target_mut(generation).and_then(|active| active.companion.clone());
+    if let Some(companion) = companion {
+        if let Err(error) = companion.restore() {
+            // Keep the owning guard in this session. Escape or the next explicit
+            // close retries restoration; never discard a still-cloaked ball.
+            recover_close(app, generation);
+            return Err(error);
+        }
+    }
+    let active = app.state::<CaptureState>().session.lock().map_err(|_| "Capture state unavailable")?.finish_if_current(generation);
+    if let Some(active) = active {
+        active.presentation.restore();
         let _ = app.emit_to("main", "capture-request", serde_json::json!({"surface":"detached", "phase":"close", "generation":generation}));
-        restored
-    }).unwrap_or(false))
+        Ok(restored)
+    } else { Ok(false) }
 }
+
+fn recover_close(app: &AppHandle, generation: Option<u32>) {
+    let companion = app.state::<CaptureState>().session.lock().ok().and_then(|mut session| {
+        let active = session.target_mut(generation)?;
+        active.closing = false;
+        active.report.active = true;
+        active.companion.clone()
+    });
+    if let Some(companion) = companion { let _ = companion.hide(); }
+    if let (Some(window), Some(generation)) = (app.get_webview_window(surface::LABEL), generation) {
+        let _ = surface::present(&window, generation);
+    }
+}
+
+fn offer_session(app: &AppHandle, generation: u32) -> Result<bool, String> {
+    if !app.state::<CaptureState>().ready.load(SeqCst) { return Ok(false); }
+    let retry = {
+        let state = app.state::<CaptureState>();
+        let mut session = state.session.lock().map_err(|_| "Capture state unavailable")?;
+        if session.ready_generation() != Some(generation) || session.target_mut(Some(generation)).is_none_or(|active| active.closing) { return Ok(false); }
+        session.offer(generation)
+    };
+    surface::offer(app, generation)?;
+    if retry {
+        let app = app.clone();
+        // A lost event cannot display a non-editable window. Retry the same
+        // generation at most three times, then discard only that unopened session.
+        std::thread::spawn(move || {
+            for (index, delay) in [100, 200, 400, 800].into_iter().enumerate() {
+                std::thread::sleep(std::time::Duration::from_millis(delay));
+                let handle = app.clone();
+                let _ = app.run_on_main_thread(move || {
+                    if ready_generation(&handle) != Some(generation) || acknowledged_generation(&handle) == Some(generation) { return; }
+                    if index == 3 { let _ = finish_on_main(&handle, false, Some(generation)); }
+                    else { let _ = surface::offer(&handle, generation); }
+                });
+            }
+        });
+    }
+    Ok(true)
+}
+
+fn present_acknowledged(app: &AppHandle, generation: u32) -> Result<bool, String> {
+    let existing = app.state::<CaptureState>().session.lock().map_err(|_| "Capture state unavailable")?
+        .target_mut(Some(generation)).and_then(|active| active.companion.clone());
+    let companion = match existing.map(Ok).unwrap_or_else(|| companion::Companion::prepare(app)) {
+        Ok(companion) => companion,
+        Err(error) => { let _ = finish_on_main(app, false, Some(generation)); return Err(error); }
+    };
+    let current = {
+        let state = app.state::<CaptureState>();
+        let mut session = state.session.lock().map_err(|_| "Capture state unavailable")?;
+        if let Some(active) = session.target_mut(Some(generation)) {
+            active.closing = false;
+            if active.companion.is_none() { active.companion = Some(companion.clone()); }
+            true
+        } else { false }
+    };
+    if !current { return Ok(false); }
+    if let Err(error) = companion.hide() {
+        let _ = finish_on_main(app, false, Some(generation));
+        return Err(error);
+    }
+    let result = app.get_webview_window(surface::LABEL).ok_or_else(|| "Capture window unavailable".to_owned())
+        .and_then(|window| surface::present(&window, generation).map(|()| true));
+    if result.is_err() { let _ = finish_on_main(app, false, Some(generation)); }
+    result
+}
+
+pub fn acknowledged_generation(app: &AppHandle) -> Option<u32> {
+    app.state::<CaptureState>().session.lock().ok().and_then(|session| session.acknowledged_generation())
+}
+
+pub fn can_blur(app: &AppHandle) -> bool {
+    app.state::<CaptureState>().session.lock().ok().map(|mut session| {
+        let generation = session.acknowledged_generation();
+        session.target_mut(generation).is_some_and(|active| !active.closing)
+    }).unwrap_or(false)
+}
+
+pub fn window_focused(app: &AppHandle) { surface::focused(app); }
 
 pub fn ready_generation(app: &AppHandle) -> Option<u32> {
     app.state::<CaptureState>().session.lock().ok().and_then(|session| session.ready_generation())
@@ -104,7 +205,7 @@ pub fn with_task_write<T>(app: &AppHandle, caller: &str, write: impl FnOnce() ->
     if caller == "main" { return write(); }
     let state = app.state::<CaptureState>();
     let session = state.session.lock().map_err(|_| "Capture state unavailable")?;
-    if caller != surface::LABEL || session.ready_generation().is_none() { return Err("capture_not_active".into()); }
+    if caller != surface::LABEL || session.acknowledged_generation().is_none() { return Err("capture_not_active".into()); }
     write()
 }
 
@@ -135,28 +236,35 @@ pub async fn finish_capture(app: AppHandle, window: tauri::WebviewWindow, restor
     let handle = app.clone();
     handle.run_on_main_thread(move || {
         let result = if let Some(report) = report {
+            let mut first_acknowledgement = false;
             let accepted = app.state::<CaptureState>().session.lock().ok().map(|mut session| {
                 if activate.is_some() || !report::can_report(&caller, generation, session.ready_generation(), report) { return false; }
                 if let Some(active) = session.target_mut(generation) { active.report = report; }
                 session.remember_draft(report.has_draft);
+                if report.active { first_acknowledgement = session.acknowledge(generation); }
                 true
             }).unwrap_or(false);
             if !accepted { Err("capture_report_rejected".to_owned()) }
             else {
-                let result = if report.active { Ok(true) } else { finish_on_main(&app, restore.unwrap_or(true), generation) };
+                let result = if first_acknowledgement { present_acknowledged(&app, generation.unwrap()) }
+                    else if report.active { Ok(true) } else { finish_on_main(&app, restore.unwrap_or(true), generation) };
                 if result.is_ok() { let _ = app.emit_to("main", "capture-request", serde_json::json!({
                     "surface":"detached", "phase":"state", "generation":generation,
                     "active":report.active, "pending":report.pending, "hasDraft":report.has_draft, "saved":report.saved,
                 })); }
                 result
             }
+        } else if caller == surface::LABEL && activate == Some(true) && generation.is_none() {
+            // This call comes after the page has installed all listeners. It also
+            // lets a later focus event pull the current session again.
+            app.state::<CaptureState>().ready.store(true, SeqCst);
+            match ready_generation(&app) { Some(generation) => offer_session(&app, generation), None => Ok(false) }
         } else if caller == "main" {
             match activate {
                 Some(true) => {
                     let approved = app.state::<CaptureState>().session.lock().ok().map(|mut session| session.approve(generation)).unwrap_or(false);
                     if approved {
-                        let result = app.get_webview_window(surface::LABEL).ok_or_else(|| "Capture window unavailable".to_owned())
-                            .and_then(|window| surface::present(&window, generation.unwrap()).map(|()| true));
+                        let result = offer_session(&app, generation.unwrap());
                         if result.is_err() { let _ = finish_on_main(&app, false, generation); }
                         result
                     } else { Ok(false) }

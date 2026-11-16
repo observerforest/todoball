@@ -1,7 +1,6 @@
 //! A reusable input-only webview. The ordinary ball/card is never moved or elevated.
 use std::sync::atomic::Ordering::SeqCst;
 use tauri::{AppHandle, Manager, LogicalSize, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
-use tauri::webview::PageLoadEvent;
 
 pub const LABEL: &str = "quick-capture";
 
@@ -15,16 +14,6 @@ pub fn window(app: &AppHandle) -> Result<WebviewWindow, String> {
         .decorations(false).transparent(true).shadow(false).skip_taskbar(true)
         .visible(false).focused(false)
         .on_navigation(move |url| url == &allowed_url)
-        .on_page_load(|window, payload| {
-            if payload.event() != PageLoadEvent::Finished { return; }
-            window.app_handle().state::<super::CaptureState>().ready.store(true, SeqCst);
-            if let Some(generation) = super::ready_generation(window.app_handle()) {
-                if let Err(error) = present(&window, generation) {
-                    eprintln!("Quick capture page could not be shown: {error}");
-                    super::abandon(window.app_handle());
-                }
-            }
-        })
         .build().map_err(|error| error.to_string())?;
     Ok(window)
 }
@@ -45,19 +34,39 @@ fn position(window: &WebviewWindow) {
     }
 }
 
+/// Announce a session only after its page explicitly installed the listeners.
+/// Nothing becomes visible until the page reports that it has activated it.
+pub fn offer(app: &AppHandle, generation: u32) -> Result<(), String> {
+    if super::ready_generation(app) != Some(generation) || !app.state::<super::CaptureState>().ready.load(SeqCst) { return Ok(()); }
+    if let Some(window) = app.get_webview_window(LABEL) {
+        window.eval(format!("window.dispatchEvent(new CustomEvent('capture-request', {{detail: {generation}}}))"))
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
 pub fn present(window: &WebviewWindow, generation: u32) -> Result<(), String> {
-    if super::ready_generation(window.app_handle()) != Some(generation) { return Ok(()); }
-    if !window.app_handle().state::<super::CaptureState>().ready.load(SeqCst) { return Ok(()); }
+    if super::acknowledged_generation(window.app_handle()) != Some(generation) { return Ok(()); }
     position(window);
-    window.eval(format!("window.dispatchEvent(new CustomEvent('capture-request', {{detail: {generation}}}))"))
-        .map_err(|error| error.to_string())?;
     window.show().map_err(|error| error.to_string())?;
-    window.set_focus().map_err(|error| error.to_string())
+    window.set_focus().map_err(|error| error.to_string())?;
+    focus_input(window)
+}
+
+fn focus_input(window: &WebviewWindow) -> Result<(), String> {
+    window.eval("document.querySelector('.capture-input')?.focus({preventScroll:true})")
+        .map_err(|error| error.to_string())
+}
+
+pub fn focused(app: &AppHandle) {
+    if super::acknowledged_generation(app).is_some() {
+        if let Some(window) = app.get_webview_window(LABEL) { let _ = focus_input(&window); }
+    }
 }
 
 pub fn blur(app: &AppHandle) {
     // Candidate windows from the input method may blur the webview while our app is still frontmost.
-    if super::owns_focus() { return; }
+    if super::owns_focus() || !super::can_blur(app) { return; }
     if let Some(window) = app.get_webview_window(LABEL) {
         let _ = window.eval("window.dispatchEvent(new Event('capture-blur'))");
     }

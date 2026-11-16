@@ -43,6 +43,7 @@ export function createDetachedCapture({ root, invoke, beforeOpen = () => {}, bef
   return {
     open(next) {
       if (!Number.isInteger(next) || next <= 0 || generation !== null && next < generation) return;
+      if (next === generation && (!active || closing)) return;
       generation = next; active = true; closing = false;
       beforeOpen(); capture.focus();
       void publish().catch(error => console.error('Could not report capture state', error));

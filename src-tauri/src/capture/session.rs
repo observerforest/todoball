@@ -5,12 +5,14 @@ pub struct Session<T> {
     target: Option<T>,
     generation: u32,
     approved: bool,
+    acknowledged: bool,
+    offered: bool,
     installing: bool,
     has_draft: bool,
 }
 
 impl<T> Default for Session<T> {
-    fn default() -> Self { Self { active: false, target: None, generation: 0, approved: false, installing: false, has_draft: false } }
+    fn default() -> Self { Self { active: false, target: None, generation: 0, approved: false, acknowledged: false, offered: false, installing: false, has_draft: false } }
 }
 
 impl<T> Session<T> {
@@ -24,6 +26,19 @@ impl<T> Session<T> {
         true
     }
     pub fn ready_generation(&self) -> Option<u32> { (self.approved && !self.installing).then(|| self.current_generation()).flatten() }
+    pub fn acknowledged_generation(&self) -> Option<u32> {
+        if self.acknowledged { self.ready_generation() } else { None }
+    }
+    pub fn acknowledge(&mut self, generation: Option<u32>) -> bool {
+        if generation.is_none() || generation != self.ready_generation() || self.acknowledged { return false; }
+        self.acknowledged = true;
+        true
+    }
+    pub fn offer(&mut self, generation: u32) -> bool {
+        if self.ready_generation() != Some(generation) || self.offered { return false; }
+        self.offered = true;
+        true
+    }
     pub fn remember_draft(&mut self, has_draft: bool) { self.has_draft = has_draft; }
     pub fn reserve_install(&mut self) -> Result<(), String> {
         if self.active || self.has_draft || self.installing { return Err("capture_update_blocked".into()); }
@@ -44,6 +59,8 @@ impl<T> Session<T> {
         }
         self.generation = self.generation.wrapping_add(1).max(1);
         self.approved = false;
+        self.acknowledged = false;
+        self.offered = false;
         Ok(self.generation)
     }
 
@@ -72,6 +89,26 @@ impl<T> Session<T> {
 #[cfg(test)]
 mod tests {
     use super::Session;
+
+    #[test]
+    fn a_lost_start_notification_cannot_claim_started_until_the_page_acknowledges() {
+        let mut session = Session::<u32>::default();
+        let generation = session.begin(|| Some(17));
+        session.approve(Some(generation));
+        assert_eq!(session.ready_generation(), Some(generation));
+        assert_eq!(session.acknowledged_generation(), None);
+        assert!(!session.acknowledge(Some(generation + 1)));
+        assert!(session.acknowledge(Some(generation)));
+        assert_eq!(session.acknowledged_generation(), Some(generation));
+        assert!(!session.acknowledge(Some(generation)), "duplicate acknowledgement must not present twice");
+        let next = session.begin(|| panic!("keep return target"));
+        session.approve(Some(next));
+        assert_eq!(session.acknowledged_generation(), None);
+        assert!(!session.acknowledge(Some(generation)), "late acknowledgement cannot start a newer session");
+        assert!(session.acknowledge(Some(next)));
+        session.finish_if_current(Some(next));
+        assert_eq!(session.acknowledged_generation(), None);
+    }
 
     #[test]
     fn delayed_main_approval_and_input_reports_cannot_leave_an_install_gap() {

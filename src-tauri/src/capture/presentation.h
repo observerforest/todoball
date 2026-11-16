@@ -5,3 +5,5 @@
 uintptr_t todoball_capture_present(void *window);
 void todoball_capture_restore_presentation(uintptr_t state);
 #endif
+
+void todoball_capture_restore_companion(void *window);

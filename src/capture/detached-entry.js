@@ -29,3 +29,11 @@ window.addEventListener('capture-close', () => capture.dismiss());
 window.addEventListener('storage', event => {
   if (['todoball.settings.v1', 'todoball.language.v1'].includes(event.key)) preferences();
 });
+
+// Page-load completion does not mean module listeners are installed. Pull the
+// current native session now, and again on focus to recover a missed message.
+function requestSession() {
+  void native.core.invoke('finish_capture', { activate: true }).catch(error => console.error('Could not prepare quick capture', error));
+}
+window.addEventListener('focus', requestSession);
+requestSession();

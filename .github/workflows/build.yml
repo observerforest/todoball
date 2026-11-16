@@ -101,7 +101,7 @@ jobs:
       - name: Verify shortcut definitions
         run: python -m unittest discover -s scripts/shortcuts -p 'test_*.py'
       - name: Verify native storage and mirror models
-        run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib -- --show-output
       - name: Verify Apple reminder reconciliation without personal data
         if: runner.os == 'macOS'
         run: bash scripts/test-apple-reminders.sh
