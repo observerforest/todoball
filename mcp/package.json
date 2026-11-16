@@ -2,7 +2,7 @@
   "name": "todoball-mcp",
   "private": true,
   "license": "Apache-2.0",
-  "version": "0.6.0-3",
+  "version": "0.6.0-4",
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.mjs"

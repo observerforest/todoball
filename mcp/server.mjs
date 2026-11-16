@@ -99,7 +99,7 @@ function findItem(data, id) {
 }
 
 // ---- Server ----
-const server = new McpServer({ name: "todoball", version: "0.6.0-3" }, {
+const server = new McpServer({ name: "todoball", version: "0.6.0-4" }, {
   instructions: protocolInstructions(),
 });
 registerProtocolTools(server, DIR);

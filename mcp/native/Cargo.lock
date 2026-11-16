@@ -586,7 +586,7 @@ dependencies = [
 
 [[package]]
 name = "todoball-mcp"
-version = "0.6.0-3"
+version = "0.6.0-4"
 dependencies = [
  "chrono",
  "iana-time-zone",
