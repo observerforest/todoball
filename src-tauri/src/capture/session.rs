@@ -6,13 +6,14 @@ pub struct Session<T> {
     generation: u32,
     approved: bool,
     acknowledged: bool,
+    writable: bool,
     offered: bool,
     installing: bool,
     has_draft: bool,
 }
 
 impl<T> Default for Session<T> {
-    fn default() -> Self { Self { active: false, target: None, generation: 0, approved: false, acknowledged: false, offered: false, installing: false, has_draft: false } }
+    fn default() -> Self { Self { active: false, target: None, generation: 0, approved: false, acknowledged: false, writable: false, offered: false, installing: false, has_draft: false } }
 }
 
 impl<T> Session<T> {
@@ -29,9 +30,17 @@ impl<T> Session<T> {
     pub fn acknowledged_generation(&self) -> Option<u32> {
         if self.acknowledged { self.ready_generation() } else { None }
     }
+    // Once shown, the same page stays writable during a repeated-hotkey handshake.
+    // Request generations still guard reports and closes; only a finished session
+    // releases this capability.
+    pub fn can_write(&self) -> bool { self.active && self.writable && !self.installing }
+    pub fn may_expire_offer(&self, generation: u32) -> bool {
+        self.ready_generation() == Some(generation) && !self.acknowledged && !self.can_write()
+    }
     pub fn acknowledge(&mut self, generation: Option<u32>) -> bool {
         if generation.is_none() || generation != self.ready_generation() || self.acknowledged { return false; }
         self.acknowledged = true;
+        self.writable = true;
         true
     }
     pub fn offer(&mut self, generation: u32) -> bool {
@@ -82,6 +91,7 @@ impl<T> Session<T> {
     /// Consume the return target once, even if focus restoration is refused by the OS.
     fn finish(&mut self) -> Option<T> {
         self.active = false;
+        self.writable = false;
         self.target.take()
     }
 }
@@ -89,6 +99,30 @@ impl<T> Session<T> {
 #[cfg(test)]
 mod tests {
     use super::Session;
+
+    #[test]
+    fn a_visible_session_keeps_write_permission_while_a_repeated_request_waits_for_ack() {
+        let mut session = Session::<u32>::default();
+        let first = session.request(|| Ok(Some(17))).unwrap();
+        assert!(!session.can_write());
+        session.approve(Some(first));
+        assert!(!session.can_write());
+        assert!(session.may_expire_offer(first));
+        session.acknowledge(Some(first));
+        assert!(session.can_write());
+        let next = session.request(|| panic!("keep original return target")).unwrap();
+        assert_eq!(session.acknowledged_generation(), None);
+        assert!(session.can_write(), "visible old page can complete CAS before the new offer arrives");
+        assert!(session.finish_if_current(Some(first)).is_none());
+        session.approve(Some(next));
+        assert!(session.can_write());
+        assert!(!session.may_expire_offer(next), "an ACK timeout must not discard an already visible draft");
+        session.acknowledge(Some(next));
+        session.finish_if_current(Some(next));
+        assert!(!session.can_write());
+        session.request(|| Ok(Some(28))).unwrap();
+        assert!(!session.can_write(), "a new hidden session must earn its own first ACK");
+    }
 
     #[test]
     fn a_lost_start_notification_cannot_claim_started_until_the_page_acknowledges() {

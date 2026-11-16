@@ -208,3 +208,45 @@ test('detached escape and focus loss preserve the draft but only explicit close 
   assert.deepEqual(f.calls.at(-1).args, { restore: false, generation: 4, report: { active: false, hasDraft: true, pending: false, saved: false } });
   assert.equal(f.messages.at(-1).hasDraft, true);
 });
+
+test('save finishes once while a newer native request has not reached the visible page, then closes the new generation', async context => {
+  context.mock.method(console, 'error', () => {});
+  let current = 1;
+  const f = setup(context, { report: async args => {
+    if (args.generation !== current) throw Error('capture_report_rejected');
+  } });
+  f.capture.open(1); await settle();
+  // Native has accepted another shortcut, but its new offer is delayed.
+  current = 2;
+  const input = f.root.querySelector('input');
+  input.value = 'Save across repeated shortcut'; input.dispatchEvent({ type: 'input' });
+  f.root.querySelector('.capture-save').click(); await settle();
+  assert.equal(f.raw().items.length, 1);
+  assert.equal(f.capture.snapshot().draft, '');
+  assert.equal(f.messages.some(value => value.saved), false);
+  f.capture.open(2); await settle();
+  assert.equal(f.raw().items.length, 1, 'take over the close without writing the task again');
+  assert.deepEqual(f.calls.at(-1).args, { restore: true, generation: 2, report: { active: false, hasDraft: false, pending: false, saved: true } });
+  assert.equal(f.messages.filter(value => value.saved).length, 1);
+});
+
+test('a newer draft typed after a deferred saved-close is not discarded when the next offer arrives', async context => {
+  context.mock.method(console, 'error', () => {});
+  let current = 1;
+  const f = setup(context, { report: async args => {
+    if (args.generation !== current) throw Error('capture_report_rejected');
+  } });
+  f.capture.open(1); await settle();
+  current = 2;
+  const input = f.root.querySelector('input');
+  input.value = 'First saved thought'; input.dispatchEvent({ type: 'input' });
+  f.root.querySelector('.capture-save').click(); await settle();
+  input.value = 'Keep this newer draft'; input.dispatchEvent({ type: 'input' });
+  f.capture.open(2); await settle();
+  assert.equal(f.capture.snapshot().draft, 'Keep this newer draft');
+  assert.equal(f.raw().items.length, 1);
+  assert.equal(f.messages.at(-1).active, true);
+  f.capture.dismiss(); await settle();
+  assert.equal(f.messages.at(-1).saved, false);
+  assert.equal(f.messages.at(-1).hasDraft, true);
+});

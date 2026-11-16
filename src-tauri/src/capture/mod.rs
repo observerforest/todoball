@@ -138,7 +138,11 @@ fn offer_session(app: &AppHandle, generation: u32) -> Result<bool, String> {
                 let handle = app.clone();
                 let _ = app.run_on_main_thread(move || {
                     if ready_generation(&handle) != Some(generation) || acknowledged_generation(&handle) == Some(generation) { return; }
-                    if index == 3 { let _ = finish_on_main(&handle, false, Some(generation)); }
+                    if index == 3 {
+                        let unopened = handle.state::<CaptureState>().session.lock().ok()
+                            .is_some_and(|session| session.may_expire_offer(generation));
+                        if unopened { let _ = finish_on_main(&handle, false, Some(generation)); }
+                    }
                     else { let _ = surface::offer(&handle, generation); }
                 });
             }
@@ -205,7 +209,7 @@ pub fn with_task_write<T>(app: &AppHandle, caller: &str, write: impl FnOnce() ->
     if caller == "main" { return write(); }
     let state = app.state::<CaptureState>();
     let session = state.session.lock().map_err(|_| "Capture state unavailable")?;
-    if caller != surface::LABEL || session.acknowledged_generation().is_none() { return Err("capture_not_active".into()); }
+    if caller != surface::LABEL || !session.can_write() { return Err("capture_not_active".into()); }
     write()
 }
 
