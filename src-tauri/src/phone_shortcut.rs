@@ -17,8 +17,8 @@ fn workflows(language: &str) -> [(&'static str, &'static [u8]); 2] {
         ]
     } else {
         [
-            ("TodoBall 速记.shortcut", include_bytes!("../../src/phone/shortcuts/TodoBall-Capture-zh.shortcut")),
-            ("TodoBall 速记提醒.shortcut", include_bytes!("../../src/phone/shortcuts/TodoBall-Reminder-zh.shortcut")),
+            ("TodoBall速记.shortcut", include_bytes!("../../src/phone/shortcuts/TodoBall-Capture-zh.shortcut")),
+            ("TodoBall速记提醒.shortcut", include_bytes!("../../src/phone/shortcuts/TodoBall-Reminder-zh.shortcut")),
         ]
     }
 }
@@ -54,7 +54,7 @@ mod tests {
 
     #[test]
     fn localized_install_names_match_the_two_confirmed_shortcuts() {
-        assert_eq!(workflows("zh").map(|(name, _)| name), ["TodoBall 速记.shortcut", "TodoBall 速记提醒.shortcut"]);
+        assert_eq!(workflows("zh").map(|(name, _)| name), ["TodoBall速记.shortcut", "TodoBall速记提醒.shortcut"]);
         assert_eq!(workflows("en").map(|(name, _)| name), ["TodoBall Capture.shortcut", "TodoBall Reminder.shortcut"]);
     }
 

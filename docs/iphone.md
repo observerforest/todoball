@@ -2,7 +2,7 @@
 
 [返回首页](../README.md)
 
-手机可按需添加「TodoBall 速记」和「TodoBall 速记提醒」。前者只记内容，后者用苹果「提醒事项」到点通知。Mac 版 TodoBall 可以同步后续新增、改时间、清除、完成、取消和删除。不需要 TodoBall 账号或自建服务器。
+手机可按需添加「TodoBall速记」和「TodoBall速记提醒」。前者只记内容，后者用苹果「提醒事项」到点通知。Mac 版 TodoBall 可以同步后续新增、改时间、清除、完成、取消和删除。不需要 TodoBall 账号或自建服务器。
 
 这次拆分不改变记录格式、`TodoBall/captures/` 写入位置或提醒关联标记。请重新添加所需的新版快捷指令；旧合成版、旧安装文件和「快捷指令安装」文件夹不会自动删除，需要自行移除。已有待办不受影响。
 
@@ -14,8 +14,8 @@
 
 | 用途 | 中文安装文件 | 英文安装文件 |
 | --- | --- | --- |
-| 只记内容，不访问提醒事项 | TodoBall 速记.shortcut | TodoBall Capture.shortcut |
-| 记内容，再选提醒时间 | TodoBall 速记提醒.shortcut | TodoBall Reminder.shortcut |
+| 只记内容，不访问提醒事项 | TodoBall速记.shortcut | TodoBall Capture.shortcut |
+| 记内容，再选提醒时间 | TodoBall速记提醒.shortcut | TodoBall Reminder.shortcut |
 
 **可选：同步电脑上的提醒修改。** 如果还希望电脑上的新增、改时间、清除、完成等操作同步到手机，再展开 Mac「设置 → 新手引导 → 手机怎么接入 → 让电脑修改同步到手机（可选）」，点击“连接提醒事项”，授权后选择手机快捷指令所用的同一清单并启用联动。
 
@@ -29,9 +29,9 @@
 
 ## 平时怎么用
 
-在 iPhone 点「TodoBall 速记」，输入内容后自动结束；用「TodoBall 速记提醒」时再选择日期和时间，成功后会通知“已设好提醒”。手机可以先记，电脑下次打开 TodoBall 且 iCloud 同步完成后，事项会进入清单。手机已建立的提醒不依赖电脑开机。
+在 iPhone 点「TodoBall速记」，输入内容后自动结束；用「TodoBall速记提醒」时再选择日期和时间，成功后会通知“已设好提醒”。手机可以先记，电脑下次打开 TodoBall 且 iCloud 同步完成后，事项会进入清单。手机已建立的提醒不依赖电脑开机。
 
-对 Siri 说“TodoBall 速记”，它问你记什么时再说内容；需要提醒时说“TodoBall 速记提醒”。英文版分别说“TodoBall Capture”和“TodoBall Reminder”。不要把事项内容和快捷指令名称放在同一句调用中。
+对 Siri 说“TodoBall速记”，它问你记什么时再说内容；需要提醒时说“TodoBall速记提醒”。英文版分别说“TodoBall Capture”和“TodoBall Reminder”。不要把事项内容和快捷指令名称放在同一句调用中。
 
 可以输入“#work 写周报”指定分组。手机入口的时间以日期时间选择器为准，内容中的 @明天9点 不会被解析。单条内容最多 8000 个字符，超出限制会保留原文件并在设置中提示，暂不导入。
 
@@ -40,7 +40,7 @@
 安装快捷指令后，可在支持“轻点背面”的 iPhone 上设置手势：
 
 1. 打开「设置 → 辅助功能 / 无障碍 → 触控 → 轻点背面」。不同 iOS 版本的名称可能不同。
-2. 选择“轻点两下”或“轻点三下”，在快捷指令列表中选“TodoBall 速记”；英文版名称为“TodoBall Capture”。
+2. 选择“轻点两下”或“轻点三下”，在快捷指令列表中选“TodoBall速记”；英文版名称为“TodoBall Capture”。
 3. 以后轻点手机背面即可运行并记录事项。若未找到该选项，仍可从“快捷指令”App 运行。
 
 设置路径依据苹果的[轻点背面操作说明](https://support.apple.com/zh-cn/guide/iphone/iphaa57e7885/ios)。

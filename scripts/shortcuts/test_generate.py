@@ -26,6 +26,10 @@ def variants():
 
 
 class CaptureShortcutContract(unittest.TestCase):
+    def test_all_shortcuts_use_the_selected_gray_green_icon(self):
+        for language, variant in variants():
+            self.assertEqual(build_workflow(language, variant)["WFWorkflowIcon"]["WFWorkflowIconStartColor"], 3031607807)
+
     def test_plain_capture_has_no_reminders_access_or_extra_questions(self):
         for language in LABELS:
             workflow = build_workflow(language, "Capture")
@@ -58,7 +62,7 @@ class CaptureShortcutContract(unittest.TestCase):
             ("zh", "Reminder"): "已设好提醒，Mac 上的 TodoBall 会自动导入。",
             ("en", "Reminder"): "Reminder set. TodoBall on your Mac will pick it up.",
         }
-        names = {"zh": {"Capture": "TodoBall 速记", "Reminder": "TodoBall 速记提醒"},
+        names = {"zh": {"Capture": "TodoBall速记", "Reminder": "TodoBall速记提醒"},
                  "en": {"Capture": "TodoBall Capture", "Reminder": "TodoBall Reminder"}}
         for (language, variant), message in messages.items():
             workflow = build_workflow(language, variant)

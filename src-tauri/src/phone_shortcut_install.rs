@@ -64,8 +64,8 @@ mod tests {
     }
 
     const WORKFLOWS: [(&str, &[u8]); 2] = [
-        ("TodoBall 速记.shortcut", b"fake capture"),
-        ("TodoBall 速记提醒.shortcut", b"fake reminder"),
+        ("TodoBall速记.shortcut", b"fake capture"),
+        ("TodoBall速记提醒.shortcut", b"fake reminder"),
     ];
 
     #[test]

@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>WFWorkflowName</key>
-	<string>TodoBall 速记提醒</string>
+	<string>TodoBall速记提醒</string>
 	<key>WFWorkflowClientVersion</key>
 	<string>4018.0.4</string>
 	<key>WFWorkflowMinimumClientVersion</key>
@@ -13,7 +13,7 @@
 	<key>WFWorkflowIcon</key>
 	<dict>
 		<key>WFWorkflowIconStartColor</key>
-		<integer>4282601983</integer>
+		<integer>3031607807</integer>
 		<key>WFWorkflowIconGlyphNumber</key>
 		<integer>59511</integer>
 	</dict>

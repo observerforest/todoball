@@ -12,8 +12,8 @@ Two single-purpose shortcuts are available in Chinese and English:
 
 | Purpose | Chinese name / installer basename | English name / installer basename |
 | --- | --- | --- |
-| Ask for text, save and finish; no Reminders access or list question | TodoBall 速记 | TodoBall Capture |
-| Ask for text, then a date and time; select an iCloud Reminders list during import | TodoBall 速记提醒 | TodoBall Reminder |
+| Ask for text, save and finish; no Reminders access or list question | TodoBall速记 | TodoBall Capture |
+| Ask for text, then a date and time; select an iCloud Reminders list during import | TodoBall速记提醒 | TodoBall Reminder |
 
 The desktop prepares both localized `.shortcut` installers directly inside
 **iCloud Drive → Shortcuts → TodoBall**, without a nested installer folder.
@@ -23,7 +23,7 @@ Reminders sync is enabled, choose that same iCloud list.
 
 Say “TodoBall Capture” to Siri, then speak the content when it asks what to
 remember. Say “TodoBall Reminder” for a timed alert. The Chinese names are
-“TodoBall 速记” and “TodoBall 速记提醒”. Do not include the task content in the
+“TodoBall速记” and “TodoBall速记提醒”. Do not include the task content in the
 initial Siri invocation. On first iCloud file access, choose **Always Allow**.
 
 `@tomorrow` text is not parsed. The default Shortcuts folder is used for

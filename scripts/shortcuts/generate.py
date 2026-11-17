@@ -20,8 +20,8 @@ UUID_REPLACEMENT = "$1-$2-4$3-a$4-$5"
 VARIANTS = ("Capture", "Reminder")
 LABELS = {
     "zh": {
-        "Capture": "TodoBall 速记",
-        "Reminder": "TodoBall 速记提醒",
+        "Capture": "TodoBall速记",
+        "Reminder": "TodoBall速记提醒",
         "intro": "记入 TodoBall，不访问提醒事项。可用 #work 等标签；时间文字不会自动变成提醒。",
         "reminderIntro": "记入 TodoBall 并建立 iPhone 提醒。导入时选择一份 iCloud 提醒事项清单；如已在 Mac 开启联动，请选同一份。时间单独选择；不要在内容里写 @明天 等提醒指令。",
         "prompt": "记什么？可用 #work 等标签。",
@@ -200,7 +200,7 @@ def build_workflow(language: str, variant: str) -> dict:
         "WFWorkflowClientVersion": "4018.0.4",
         "WFWorkflowMinimumClientVersion": 900,
         "WFWorkflowMinimumClientVersionString": "900",
-        "WFWorkflowIcon": {"WFWorkflowIconStartColor": 4282601983, "WFWorkflowIconGlyphNumber": 59511},
+        "WFWorkflowIcon": {"WFWorkflowIconStartColor": 3031607807, "WFWorkflowIconGlyphNumber": 59511},
         "WFWorkflowActions": actions,
         "WFWorkflowInputContentItemClasses": [],
         "WFWorkflowOutputContentItemClasses": [],
