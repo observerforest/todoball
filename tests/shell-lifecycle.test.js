@@ -91,6 +91,14 @@ test('saving capture into a timer capsule morphs the underlay to its color witho
   assert.equal(closing[1].backgroundColor, 'rgb(37, 37, 37)');
   assert.equal(elements.shell.style.backgroundColor, '', 'theme background is restored after the capsule is opaque');
 });
+test('collapsing the ordinary timer panel blends the underlay into the capsule color', async () => {
+  const { shell, elements, request, settled } = await setup();
+  shell.updateTimer({ finished: false, display: { kind: 'stopwatch', status: 'running', label: '00:02', description: 'Synthetic timer', progress: .1 } });
+  await settled(); request(true); await settled();
+  shell.collapse(); await settled();
+  const closing = elements.shell.animations.at(-1);
+  assert.equal(closing[1].backgroundColor, 'rgb(37, 37, 37)', 'the partially visible capsule must not expose the panel-colored underlay');
+});
 test('rejecting native capture while interaction is locked releases its temporary presentation without restoring focus', async () => {
   const { capture, calls, settled } = await setup(undefined, () => {}, { isInteractionLocked: () => true });
   capture(14); await settled();

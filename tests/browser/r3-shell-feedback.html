@@ -1,0 +1,44 @@
+<!doctype html><meta charset="utf-8"><title>Shell feedback regression</title>
+<link rel="stylesheet" href="../../src/theme/style.css">
+<link rel="stylesheet" href="../../src/style.css">
+<link rel="stylesheet" href="../../src/shell/style.css">
+<link rel="stylesheet" href="../../src/shell/bubble.css">
+<style>body { display: block; } #tools { position: fixed; top: 140px; left: 20px; z-index: 30; display: grid; gap: 12px; } #tools button { background: #ddd; padding: 8px; } #result { position: fixed; left: 20px; top: 380px; max-width: 420px; white-space: pre-wrap; font-size: 11px; }</style>
+<div id="shell" class="shell" data-mode="collapsed">
+  <button id="bubble" class="bubble"></button><section id="quick-capture" inert></section>
+  <div id="card" class="card" inert><header>Fixture</header><p>Synthetic timer panel</p><button id="collapse">Collapse</button><button id="minimize">Minimize</button></div>
+</div>
+<div id="tools"><button id="plain">Ball</button><button id="timer">Timer capsule</button><button id="reached">Reached capsule</button><button id="save">Acknowledge save</button><button id="morph">Expand then collapse</button></div>
+<pre id="result"></pre><p style="position:fixed;bottom:10px;left:20px"><a href="r3-timer-click.html">Timer clicks</a></p>
+<script type="module">
+import { createShell } from '../../src/shell/controller.js';
+// This page uses the browser adapter even inside the isolated WebKit fixture.
+window.__TAURI__ = undefined;
+const host = document.querySelector('#shell'), output = document.querySelector('#result');
+const shell = createShell({ isPinned: () => true, onExpanded() {} });
+let records = [], frames = [], recording = false;
+function frame() {
+  if (!recording) return;
+  const label = host.querySelector('.bubble-caption').getBoundingClientRect();
+  const value = host.querySelector('.bubble-value').getBoundingClientRect();
+  frames.push({ busy: host.dataset.busy, mode: host.dataset.mode, actions: host.classList.contains('has-stop-actions'), labelWidth: label.width, gap: value.x - label.right, width: host.getBoundingClientRect().width, shadow: getComputedStyle(host).boxShadow, background: getComputedStyle(host).backgroundColor });
+  requestAnimationFrame(frame);
+}
+function timer(stopPointReached = false) { shell.updateTimer({ finished: false, display: { kind: 'stopwatch', status: 'running', label: '05:46', description: 'Synthetic timer', progress: .4, stopPointReached } }); }
+document.querySelector('#plain').onclick = () => shell.updateTimer({ display: null });
+document.querySelector('#timer').onclick = () => timer();
+document.querySelector('#reached').onclick = () => timer(true);
+document.querySelector('#save').onclick = () => {
+  records = []; shell.playCaptureSaved();
+  for (const delay of [0, 150, 300, 750]) setTimeout(() => { records.push({ delay, class: host.className, mode: host.dataset.mode, animation: getComputedStyle(host).animationName, shadow: getComputedStyle(host).boxShadow }); output.textContent = JSON.stringify(records, null, 2); }, delay);
+};
+document.querySelector('#morph').onclick = async () => {
+  frames = []; recording = true; requestAnimationFrame(frame);
+  host.querySelector('#bubble').click();
+  await new Promise(resolve => setTimeout(resolve, 650));
+  shell.collapse();
+  await new Promise(resolve => setTimeout(resolve, 700)); recording = false;
+  output.textContent = JSON.stringify({ closing: frames.filter(f => f.mode === 'expanded' && f.busy).slice(-3), settled: frames.slice(-1), frames: frames.length }, null, 2);
+};
+await shell.ready(); shell.updateCount({ done: 2, count: 5, due: true }); timer();
+</script>

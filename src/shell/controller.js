@@ -131,7 +131,7 @@ export function createShell({ isPinned, isHoverEnabled = () => false, isInteract
         const panel = { left: '8px', top: '8px', width: `${box.width - 16}px`, height: `${box.height - 16}px`, borderRadius: captureTransition ? '22px' : '24px' };
         const from = target ? ball : panel;
         const to = target ? panel : ball;
-        if (captureTransition && !target && timer.display) {
+        if (!target && timer.display) {
           from.backgroundColor = getComputedStyle(host).backgroundColor;
           to.backgroundColor = getComputedStyle(bubble).backgroundColor;
         }

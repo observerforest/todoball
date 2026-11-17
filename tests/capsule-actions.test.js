@@ -32,6 +32,17 @@ test('only an interactive reached stopwatch gets capsule actions, never a countd
   assert.equal(f.host.querySelector('.capsule-actions').hidden, false);
 });
 
+test('reached stopwatch reserves action spacing while transition temporarily disables its buttons', context => {
+  const f = setup(context);
+  f.view.update(reached, true);
+  assert.ok(f.host.className.split(' ').includes('has-stop-actions'));
+  f.view.update(reached, false);
+  assert.equal(f.host.querySelector('.capsule-actions').hidden, true);
+  assert.equal(f.extend.disabled, true);
+  assert.equal(f.end.disabled, true);
+  assert.ok(f.host.className.split(' ').includes('has-stop-actions'), 'the timer text must retain its final horizontal layout before the closing fade reveals it');
+});
+
 test('separate icon buttons include 15, localized tooltips and do not propagate click or drag initiation', context => {
   const f = setup(context);
   f.view.update(reached, true);

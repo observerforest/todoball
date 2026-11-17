@@ -29,10 +29,12 @@ export function createCapsuleActions({ host, onExtend, onEnd }) {
     });
   }
   function update(display, interactive) {
-    visible = interactive && display?.kind === 'stopwatch' && display.stopPointReached === true && ['running', 'paused'].includes(display.status);
+    const hasActions = display?.kind === 'stopwatch' && display.stopPointReached === true && ['running', 'paused'].includes(display.status);
+    visible = interactive && hasActions;
     group.hidden = !visible;
     extend.disabled = end.disabled = !visible;
-    host.classList.toggle('has-stop-actions', visible);
+    // Reserve the final text width while the buttons are temporarily inert.
+    host.classList.toggle('has-stop-actions', hasActions);
     group.setAttribute('aria-label', t('stopPoint'));
     for (const [button, key] of [[extend, 'stopPointExtend'], [end, 'focusEnd']]) {
       button.title = t(key);
