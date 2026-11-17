@@ -101,7 +101,8 @@ export function createTimerView(root) {
         Object.assign(overlay.dataset, focusRingLayers(state, kind, now));
       }
       get('timer-ring-progress').setAttribute('stroke-dashoffset', String(100 * (1 - focusRingProgress(state, kind, now))));
-      controls.toggle.textContent = t({ idle: 'start', running: 'pause', paused: 'resume', finished: 'focusAgain' }[clock.status]);
+      // WebKit can cancel a click when its pressed text node is replaced mid-tick.
+      setText(controls.toggle, t({ idle: 'start', running: 'pause', paused: 'resume', finished: 'focusAgain' }[clock.status]));
       controls.reset.disabled = clock.status === 'idle';
       taskSelect.setDisabled(locked);
       controls.duration.hidden = !editing;
