@@ -170,7 +170,15 @@ export function createShell({ isPinned, isHoverEnabled = () => false, isInteract
         animations.forEach((animation) => animation.cancel());
         await adapter.finish(target, geometry, targetCapture);
         appliedGeometry = geometry;
-        if (!target) Object.assign(host.style, collapsedSurface(geometry));
+        // Mac can acknowledge finish before its queued native resize/move runs.
+        // Keep `to`'s viewport-relative anchor: it preserves the screen position
+        // in the old viewport and naturally becomes the 6px inset in the new one.
+        // CSS max-width/height fits small work areas, while nominal dimensions
+        // let a capsule regain its width if that work area subsequently grows.
+        if (!target) {
+          host.style.width = `${geometry.width - 12}px`;
+          host.style.height = `${geometry.height - 12}px`;
+        }
         expanded = target;
         capture = targetCapture;
         host.dataset.mode = target ? capture ? 'capture' : 'expanded' : 'collapsed';

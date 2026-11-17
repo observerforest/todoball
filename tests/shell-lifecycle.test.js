@@ -44,7 +44,7 @@ async function setup(failCommand, onTimerOpen = () => {}, stopActions = {}, star
       calls.push({ command, args });
       if (hold?.command === command) { const blocked = hold; hold = null; blocked.enter(); await blocked.promise; }
       if (command === fail) { fail = null; throw new Error('Injected native failure'); }
-      if (command === 'plan_shell') return { x: 200, y: 60, width: 340, height: 500 };
+      if (command === 'plan_shell') return startup.planBox ?? { x: 200, y: 60, width: 340, height: 500 };
       return { x: 800, y: 300 };
     } },
   } };
@@ -107,6 +107,58 @@ for (const quickCapture of [false, true]) {
     finally { opening.release(); await f.settled(); }
   });
 }
+
+// Resolve the viewport-relative CSS coordinate at the two sides of a native
+// resize. A resolved IPC promise need not mean AppKit has applied its frame yet.
+function surfaceOffset(expression, viewportExtent) {
+  if (expression.startsWith('max(6px, ')) return Math.max(6, surfaceOffset(expression.slice(9, -1), viewportExtent));
+  const match = /^calc\(\(100% - ([\d.]+)px\) \* ([\d.]+) \+ ([\d.]+)px\)$/.exec(expression);
+  assert.ok(match, `expected a viewport-relative surface coordinate: ${expression}`);
+  return (viewportExtent - Number(match[1])) * Number(match[2]) + Number(match[3]);
+}
+for (const quickCapture of [false, true]) {
+  for (const timer of [false, true]) {
+    test(`${quickCapture ? 'capture' : 'panel'} to ${timer ? 'capsule' : 'ball'} stays anchored when native finish returns before resizing`, async () => {
+      const size = { width: timer ? 280 : 56, height: 56 };
+      const viewport = { width: 360, height: quickCapture ? 80 : 620 };
+      const offset = { x: viewport.width - size.width, y: viewport.height - size.height };
+      const f = await setup(undefined, undefined, {}, { planBox: { ...viewport, ...offset } });
+      if (timer) { f.shell.updateTimer({ display: { kind: 'stopwatch', status: 'running', label: '00:02' } }); await f.settled(); }
+      if (quickCapture) f.capture(1); else f.request(true);
+      await f.settled();
+      const finish = f.holdNext('finish_shell');
+      if (quickCapture) f.shell.closeCapture(); else f.shell.collapse();
+      await finish.entered;
+      const before = { x: surfaceOffset(f.elements.shell.style.left, viewport.width), y: surfaceOffset(f.elements.shell.style.top, viewport.height) };
+      finish.release(); await f.settled();
+      // Keep the old native viewport after IPC resolves. The visible surface
+      // must not jump toward the panel origin before the queued resize/move.
+      assert.deepEqual({ x: surfaceOffset(f.elements.shell.style.left, viewport.width), y: surfaceOffset(f.elements.shell.style.top, viewport.height) }, before);
+      // Once resize + move have applied, its screen position stays unchanged.
+      assert.deepEqual({ x: offset.x + surfaceOffset(f.elements.shell.style.left, size.width), y: offset.y + surfaceOffset(f.elements.shell.style.top, size.height) }, before);
+    });
+  }
+}
+
+test('a retained collapsed anchor stays inside a viewport smaller than its nominal size', async () => {
+  const f = await setup(undefined, undefined, {}, { planBox: { x: 80, y: 564, width: 360, height: 620 } });
+  f.shell.updateTimer({ display: { kind: 'stopwatch', status: 'running', label: '00:02' } }); await f.settled();
+  f.request(true); await f.settled();
+  f.shell.collapse(); await f.settled();
+  assert.equal(surfaceOffset(f.elements.shell.style.left, 240), 6, 'narrow work area must not move the capsule outside its window');
+  assert.equal(surfaceOffset(f.elements.shell.style.top, 48), 6, 'short work area must retain its inset');
+});
+test('a capsule closed in a narrow viewport regains its nominal width when space returns', async () => {
+  const f = await setup(undefined, undefined, {}, { planBox: { x: 0, y: 24, width: 240, height: 80 } });
+  f.shell.updateTimer({ display: { kind: 'stopwatch', status: 'running', label: '00:02' } }); await f.settled();
+  f.request(true); await f.settled();
+  f.shell.collapse(); await f.settled();
+  // The shell's existing CSS max-width fits the current window; its inline
+  // width must still allow recovery when a native/preview work area grows.
+  assert.equal(Math.min(parseFloat(f.elements.shell.style.width), 240 - 12), 228);
+  assert.equal(Math.min(parseFloat(f.elements.shell.style.width), 280 - 12), 268);
+  assert.equal(surfaceOffset(f.elements.shell.style.left, 280), 6);
+});
 
 test('rejecting native capture while interaction is locked releases its temporary presentation without restoring focus', async () => {
   const { capture, calls, settled } = await setup(undefined, () => {}, { isInteractionLocked: () => true });

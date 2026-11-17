@@ -39,8 +39,8 @@ export function collapsedSurface(size, box = { x: 0, y: 0, ...size }) {
   const x = Math.max(0, Math.min(box.x, box.width - width));
   const y = Math.max(0, Math.min(box.y, box.height - height));
   return {
-    left: `calc((100% - ${width}px) * ${box.width > width ? x / (box.width - width) : 0} + 6px)`,
-    top: `calc((100% - ${height}px) * ${box.height > height ? y / (box.height - height) : 0} + 6px)`,
+    left: `max(6px, calc((100% - ${width}px) * ${box.width > width ? x / (box.width - width) : 0} + 6px))`,
+    top: `max(6px, calc((100% - ${height}px) * ${box.height > height ? y / (box.height - height) : 0} + 6px))`,
     width: `${width - 12}px`, height: `${height - 12}px`, borderRadius: '22px',
   };
 }
