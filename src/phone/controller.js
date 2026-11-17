@@ -31,12 +31,15 @@ export function createPhoneSettings({ root, sync, invoke, preview }) {
       <section class="phone-step" aria-labelledby="phone-try-title">
         <h3 id="phone-try-title" data-i18n="phoneTryTitle"></h3>
         <p class="setting-help" data-i18n="phoneTryHelp"></p>
-        <p class="setting-help" data-i18n="phoneSiriHelp"></p>
         <p id="phone-import-status" class="setting-help phone-error" role="status"></p>
         <details class="phone-extra">
           <summary data-i18n="phoneGestureTitle"></summary>
           <p class="setting-help" data-i18n="phoneGesturePath"></p>
           <p class="setting-help" data-i18n="phoneGestureAction"></p>
+        </details>
+        <details class="phone-extra">
+          <summary data-i18n="phoneSiriTitle"></summary>
+          <p class="setting-help" data-i18n="phoneSiriHelp"></p>
         </details>
       </section>
       <details class="phone-extra">
