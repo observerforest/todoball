@@ -5,20 +5,25 @@ pub(super) const EXECUTABLE: &str = "todoball-mcp.exe";
 pub(super) const BACKUP_PREFIX: &str = ".todoball-mcp-install-";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Error { Arguments, Path, PathUnsafe, BackupExists, Snapshot, ProcessUnavailable, Identity, Termination, Deadline, Rename, Verification }
+pub(super) enum Error { Arguments, Path, PathUnsafe, BackupExists, Snapshot, ProcessUnavailable, Identity, Termination, Deadline, Rename, Verification, Report }
 impl Error {
     pub(super) fn code(self) -> &'static str { match self {
         Self::Arguments => "invalid-arguments", Self::Path => "invalid-path", Self::PathUnsafe => "unsafe-path",
         Self::BackupExists => "backup-exists", Self::Snapshot => "snapshot-failed", Self::ProcessUnavailable => "process-unavailable",
         Self::Identity => "identity-mismatch", Self::Termination => "termination-failed", Self::Deadline => "deadline-exceeded",
-        Self::Rename => "rename-failed", Self::Verification => "verification-failed",
+        Self::Rename => "rename-failed", Self::Verification => "verification-failed", Self::Report => "report-failed",
     } }
 }
 #[derive(Debug, PartialEq, Eq)]
-pub(super) enum Outcome { Prepared, NotInstalled }
+pub(super) enum Outcome { Prepared(Vec<Option<String>>), NotInstalled }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Termination { Requested, AlreadyExited }
 #[derive(Clone, Debug)]
 pub(super) struct Paths { pub root: String, pub target: String, pub backup: String }
 impl Paths {
+    pub fn install_id(&self) -> String {
+        self.backup.rsplit_once('\\').unwrap().1.strip_prefix(BACKUP_PREFIX).unwrap().strip_suffix(".bak").unwrap().to_ascii_lowercase()
+    }
     pub fn parse(root: &str, backup: &str) -> Result<Self, Error> {
         fn absolute(value: &str) -> bool {
             let bytes = value.as_bytes();
@@ -51,7 +56,8 @@ pub(super) trait Backend {
     fn owner(&mut self, process: &Self::Process) -> Result<Owner, Error>;
     fn is_self(&self, process: &Self::Process) -> bool;
     fn exited(&mut self, process: &Self::Process) -> Result<bool, Error>;
-    fn terminate(&mut self, process: &Self::Process) -> Result<(), Error>;
+    fn parent_names(&mut self, processes: &[Self::Process]) -> Vec<Option<String>>;
+    fn terminate(&mut self, process: &Self::Process) -> Result<Termination, Error>;
     fn wait(&mut self, process: &Self::Process, remaining: Duration) -> Result<(), Error>;
     fn park(&mut self, paths: &Paths) -> Result<(), Error>;
     fn verify_parked(&mut self, paths: &Paths) -> Result<(), Error>;
@@ -90,21 +96,26 @@ pub(super) fn prepare<B: Backend>(backend: &mut B, paths: &Paths) -> Result<Outc
         if backend.is_self(&process) || backend.owner(&process)? != current { return Err(Error::Identity); }
         targets.push(process);
     }
-    for process in targets {
+    remaining(backend)?;
+    let parents = backend.parent_names(&targets);
+    remaining(backend)?;
+    let mut terminated = Vec::new();
+    for (index, process) in targets.into_iter().enumerate() {
         remaining(backend)?;
         if backend.exited(&process)? { continue; }
         if !same_path(&backend.image(&process)?, &paths.target) || backend.owner(&process)? != current { return Err(Error::Identity); }
         remaining(backend)?;
-        backend.terminate(&process)?;
+        let result = backend.terminate(&process)?;
         let wait = remaining(backend)?;
         backend.wait(&process, wait)?;
+        if result == Termination::Requested { terminated.push(parents.get(index).cloned().flatten()); }
     }
     remaining(backend)?;
     backend.park(&paths)?;
     remaining(backend)?;
     backend.verify_parked(&paths)?;
     remaining(backend)?;
-    Ok(Outcome::Prepared)
+    Ok(Outcome::Prepared(terminated))
 }
 
 #[cfg(test)]

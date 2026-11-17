@@ -4,8 +4,8 @@ use std::cell::Cell;
 const ROOT: &str = r"C:\Users\测试 用户\TodoBall";
 fn paths() -> Paths { Paths { root: ROOT.into(), target: format!(r"{ROOT}\mcp\bin\win-x64\{EXECUTABLE}"), backup: format!(r"{ROOT}\mcp\bin\win-x64\{BACKUP_PREFIX}0123456789abcdef0123456789abcdef.bak") } }
 fn owner() -> Owner { Owner { sid: vec![1, 2, 3], session: 3 } }
-struct Fake { processes: Vec<(String, Owner)>, events: Vec<String>, clock: Cell<Duration>, present: bool, unsafe_path: bool, fail_rename: bool, fail_wait: bool, blocked: Option<usize>, stale_owner: bool, owner_reads: usize, timeout_after_snapshot: bool, resolved: Option<Paths>, parked_path: Option<String> }
-impl Fake { fn new() -> Self { Self { processes: vec![(paths().target, owner())], events: vec![], clock: Cell::new(Duration::ZERO), present: true, unsafe_path: false, fail_rename: false, fail_wait: false, blocked: None, stale_owner: false, owner_reads: 0, timeout_after_snapshot: false, resolved: None, parked_path: None } } }
+struct Fake { processes: Vec<(String, Owner)>, events: Vec<String>, clock: Cell<Duration>, present: bool, unsafe_path: bool, fail_rename: bool, fail_wait: bool, blocked: Option<usize>, stale_owner: bool, owner_reads: usize, timeout_after_snapshot: bool, resolved: Option<Paths>, parked_path: Option<String>, naturally_exited: Option<usize> }
+impl Fake { fn new() -> Self { Self { processes: vec![(paths().target, owner())], events: vec![], clock: Cell::new(Duration::ZERO), present: true, unsafe_path: false, fail_rename: false, fail_wait: false, blocked: None, stale_owner: false, owner_reads: 0, timeout_after_snapshot: false, resolved: None, parked_path: None, naturally_exited: None } } }
 impl Backend for Fake {
     type Process = usize;
     fn elapsed(&self) -> Duration { self.clock.get() }
@@ -21,7 +21,8 @@ impl Backend for Fake {
     }
     fn is_self(&self, _: &usize) -> bool { false }
     fn exited(&mut self, process: &usize) -> Result<bool, Error> { self.events.push(format!("exit-check:{process}")); Ok(false) }
-    fn terminate(&mut self, process: &usize) -> Result<(), Error> { self.events.push(format!("terminate:{process}")); Ok(()) }
+    fn parent_names(&mut self, processes: &[usize]) -> Vec<Option<String>> { self.events.push("parents".into()); processes.iter().map(|process| (*process == 0).then(|| "WorkBuddy.exe".into())).collect() }
+    fn terminate(&mut self, process: &usize) -> Result<Termination, Error> { self.events.push(format!("terminate:{process}")); Ok(if self.naturally_exited == Some(*process) { Termination::AlreadyExited } else { Termination::Requested }) }
     fn wait(&mut self, process: &usize, remaining: Duration) -> Result<(), Error> { assert!(remaining <= TIME_LIMIT); self.events.push(format!("wait:{process}")); if self.fail_wait { self.clock.set(TIME_LIMIT); Err(Error::Deadline) } else { Ok(()) } }
     fn park(&mut self, paths: &Paths) -> Result<(), Error> { self.parked_path = Some(paths.target.clone()); self.events.push("park".into()); if self.fail_rename { Err(Error::Rename) } else { Ok(()) } }
     fn verify_parked(&mut self, _: &Paths) -> Result<(), Error> { self.events.push("verify".into()); Ok(()) }
@@ -36,7 +37,7 @@ fn accepts_only_absolute_drive_paths_and_exact_same_directory_random_backup() {
 #[test]
 fn one_snapshot_stops_only_exact_path_same_owner_processes_then_parks() {
     let mut fake = Fake::new(); fake.processes.push((format!(r"C:\Another\{EXECUTABLE}"), owner())); fake.processes.push((paths().target, owner()));
-    assert_eq!(prepare(&mut fake, &paths()), Ok(Outcome::Prepared));
+    assert_eq!(prepare(&mut fake, &paths()), Ok(Outcome::Prepared(vec![Some("WorkBuddy.exe".into()), None])));
     assert_eq!(fake.events.iter().filter(|event| *event == "snapshot").count(), 1);
     assert!(fake.events.contains(&"terminate:0".into())); assert!(fake.events.contains(&"terminate:2".into())); assert!(!fake.events.contains(&"terminate:1".into()));
     assert!(fake.events.iter().position(|event| event == "park") > fake.events.iter().position(|event| event == "wait:2"));
@@ -74,8 +75,19 @@ fn resolved_installation_paths_drive_process_matching_and_parking() {
     let canonical = Paths::parse(canonical_root, &format!(r"{canonical_root}\mcp\bin\win-x64\{BACKUP_PREFIX}0123456789abcdef0123456789abcdef.bak")).unwrap();
     fake.processes = vec![(canonical.target.clone(), owner()), (format!(r"D:\Other App\{EXECUTABLE}"), owner())];
     fake.resolved = Some(canonical.clone());
-    assert_eq!(prepare(&mut fake, &paths()), Ok(Outcome::Prepared));
+    assert_eq!(prepare(&mut fake, &paths()), Ok(Outcome::Prepared(vec![Some("WorkBuddy.exe".into())])));
     assert!(fake.events.contains(&"terminate:0".into()), "resolved target must be stopped before park");
     assert!(!fake.events.contains(&"terminate:1".into()));
     assert_eq!(fake.parked_path, Some(canonical.target));
+}
+
+#[test]
+fn only_actual_termination_followed_by_successful_wait_is_reported() {
+    let mut fake = Fake::new(); fake.naturally_exited = Some(0);
+    assert_eq!(prepare(&mut fake, &paths()), Ok(Outcome::Prepared(vec![])));
+    let mut fake = Fake::new(); fake.fail_wait = true;
+    assert_eq!(prepare(&mut fake, &paths()), Err(Error::Deadline));
+    let mut fake = Fake::new(); fake.processes.clear();
+    assert_eq!(prepare(&mut fake, &paths()), Ok(Outcome::Prepared(vec![])));
+    assert!(!fake.events.iter().any(|value| value.starts_with("terminate:")));
 }

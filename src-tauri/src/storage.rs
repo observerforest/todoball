@@ -34,8 +34,8 @@ pub struct Storage {
 pub struct StorageInfo {
     dir: String,
     icloud: bool,
-    #[serde(rename = "mcpReconnectVersion")]
-    mcp_reconnect_version: Option<String>,
+    #[serde(rename = "mcpReconnectNotice")]
+    mcp_reconnect_notice: Option<crate::reconnect_notice::Notice>,
 }
 
 fn icloud_candidates(home: &Path) -> Vec<PathBuf> {
@@ -124,11 +124,11 @@ fn request_download(path: &Path) {
 #[tauri::command]
 pub fn storage_info(app: AppHandle, storage: tauri::State<Storage>) -> StorageInfo {
     #[cfg(target_os = "windows")]
-    let mcp_reconnect_version = app.path().resource_dir().ok()
-        .and_then(|root| crate::reconnect_notice::read_version(&root, &app.package_info().version.to_string()));
+    let mcp_reconnect_notice = app.path().resource_dir().ok()
+        .and_then(|root| crate::reconnect_notice::read_notice(&root, &app.package_info().version.to_string()));
     #[cfg(not(target_os = "windows"))]
-    let mcp_reconnect_version = { let _ = app; None };
-    StorageInfo { dir: storage.dir.to_string_lossy().into_owned(), icloud: storage.icloud, mcp_reconnect_version }
+    let mcp_reconnect_notice = { let _ = app; None };
+    StorageInfo { dir: storage.dir.to_string_lossy().into_owned(), icloud: storage.icloud, mcp_reconnect_notice }
 }
 
 /// Returns None if the file doesn't exist (yet).

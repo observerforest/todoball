@@ -16,12 +16,18 @@ if (args.length !== 4 || args[0] !== '--makensis' || args[2] !== '--helper' || !
 if (!compileOnly && process.platform !== 'win32') throw Error('Installer execution is Windows-only');
 const compiler = args[1], helper = args[3];
 const hooks = fileURLToPath(new URL('../../src-tauri/windows/hooks.nsh', import.meta.url));
+const hooksText = (await fs.readFile(hooks, 'utf8')).replaceAll('\r\n', '\n');
+const version = JSON.parse(await fs.readFile(new URL('../../package.json', import.meta.url), 'utf8')).version;
 const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'TodoBall NSIS 中文 '));
 const sourceBytes = await fs.readFile(helper), newMain = 'Synthetic new TodoBall main', oldMain = 'Synthetic previous TodoBall main';
 const clients = [];
 const cases = [
   { name: 'upgrade', existing: true, mode: 'success' },
   { name: 'fresh', existing: false, mode: 'success' },
+  { name: 'upgrade-without-client', existing: true, client: false, mode: 'success' },
+  { name: 'publish-warning', existing: true, mode: 'publish-warning' },
+  { name: 'publish-refused', existing: true, mode: 'publish-refused' },
+  { name: 'publish-unknown', existing: true, mode: 'publish-unknown' },
   { name: 'cancel-before-copy', existing: true, mode: 'cancel' },
   { name: 'abort-after-copy', existing: true, mode: 'abort' },
   { name: 'copy-failure', existing: true, mode: 'copy-failure' },
@@ -38,12 +44,12 @@ function command(executable, arguments_, timeout) {
   let output = ''; for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { output = (output + chunk).slice(-32_000); });
   return wait(new Promise((resolve, reject) => { child.once('error', reject); child.once('close', code => resolve({ code, output })); }), timeout, 'fixture command timed out; no forced cleanup');
 }
-function definition({ root, output, mode, fakeMain }) {
+function definition({ root, output, mode, fakeMain, includedHooks = hooks }) {
   const lines = [
     'Unicode true', 'AllowSkipFiles off', 'RequestExecutionLevel user', 'SilentInstall silent', 'AutoCloseWindow true',
     '!include "MUI2.nsh"', '!include "LogicLib.nsh"', '!include "StrFunc.nsh"',
-    '!define MAINBINARYNAME "todoball"', '!define VERSION "0.6.0-2"',
-    `!include ${quote(hooks)}`,
+    '!define MAINBINARYNAME "todoball"', `!define VERSION "${version}"`,
+    `!include ${quote(includedHooks)}`,
     // The real hook implementation is included unchanged. Only its embedded
     // executable input is redirected to the exact CI-built helper being tested.
     '!undef TODOBALL_MCP_SOURCE', `!define TODOBALL_MCP_SOURCE ${quote(helper)}`,
@@ -70,6 +76,20 @@ function definition({ root, output, mode, fakeMain }) {
   lines.push('  !insertmacro TODOBALL_VERIFY_COPY', '  !insertmacro NSIS_HOOK_POSTINSTALL',
     '  FileOpen $0 "$INSTDIR\\fixture-complete.txt" w', '  FileWrite $0 "complete"', '  FileClose $0', 'SectionEnd');
   return '\uFEFF' + lines.join('\n') + '\n';
+}
+
+/** Inject only a publisher result into an otherwise identical hook fixture.
+ * @param {string} mode Fixture outcome to exercise after real metadata publication, or before it.
+ * @returns {Promise<string>} Original hooks or an owned temporary fault-injection copy.
+ */
+async function fixtureHooks(mode) {
+  if (!mode.startsWith('publish-')) return hooks;
+  const pattern = /^.*ExecWait[^\r\n]*--publish-install-notice[^\r\n]*$/m;
+  assert.equal((hooksText.match(/--publish-install-notice/g) ?? []).length, 1);
+  const injected = mode === 'publish-refused' ? '  StrCpy $0 1' : `$&\n  StrCpy $0 ${mode === 'publish-warning' ? 2 : 99}`;
+  const file = path.join(temporary, `${mode}-hooks.nsh`);
+  await fs.writeFile(file, hooksText.replace(pattern, injected));
+  return file;
 }
 async function fixtureClient(executable, home, data) {
   await fs.mkdir(home, { recursive: true }); await fs.mkdir(data, { recursive: true });
@@ -107,22 +127,29 @@ try {
     const target = path.join(bin, 'todoball-mcp.exe'), marker = path.join(root, 'mcp', 'reconnect-notice.json');
     if (scenario.existing) { await fs.mkdir(bin, { recursive: true }); await fs.writeFile(path.join(root, 'todoball.exe'), oldMain); await fs.copyFile(helper, target); }
     const source = path.join(temporary, `${scenario.name}.nsi`), output = path.join(temporary, `${scenario.name}.exe`);
-    await fs.writeFile(source, definition({ root, output, mode: scenario.mode, fakeMain }));
+    const includedHooks = await fixtureHooks(scenario.mode);
+    await fs.writeFile(source, definition({ root, output, mode: scenario.mode, fakeMain, includedHooks }));
     const compiled = await command(compiler, [process.platform === 'win32' ? '/V2' : '-V2', source], 60_000);
     assert.equal(compiled.code, 0, compiled.output);
     if (compileOnly) continue;
-    const client = scenario.existing ? await fixtureClient(target, path.join(temporary, scenario.name, 'Home'), path.join(temporary, scenario.name, 'Data')) : null;
+    const client = scenario.existing && scenario.client !== false ? await fixtureClient(target, path.join(temporary, scenario.name, 'Home'), path.join(temporary, scenario.name, 'Data')) : null;
+    if (scenario.client === false) await fs.writeFile(marker, JSON.stringify({ version, installId: 'f'.repeat(32), terminatedCount: 1, parentNames: ['SyntheticPrevious.exe'] }));
     const result = await command(output, ['/S'], 20_000);
     if (client) await wait(client.exited, 1_000, 'fixture MCP survived preinstall');
     const backups = (await fs.readdir(bin)).filter(name => /^\.todoball-mcp-install-[0-9a-f]{32}\.bak$/i.test(name));
     const completed = await exists(path.join(root, 'fixture-complete.txt'));
-    if (scenario.mode === 'success') {
-      assert.equal(result.code, 0, result.output); assert.equal(completed, true); assert.deepEqual(backups, []);
+    if (scenario.mode === 'success' || scenario.mode === 'publish-warning') {
+      assert.equal(result.code, 0, result.output); assert.equal(completed, true);
+      assert.equal(backups.length, scenario.mode === 'publish-warning' ? 1 : 0);
       assert.deepEqual(await fs.readFile(target), sourceBytes); assert.equal(await fs.readFile(path.join(root, 'todoball.exe'), 'utf8'), newMain);
-      if (scenario.existing) assert.deepEqual(JSON.parse(await fs.readFile(marker, 'utf8')), { version: '0.6.0-2' });
-      else assert.equal(await exists(marker), false);
+      const notice = JSON.parse(await fs.readFile(marker, 'utf8'));
+      assert.equal(notice.version, version); assert.match(notice.installId, /^[a-f0-9]{32}$/);
+      assert.equal(notice.terminatedCount, client ? 1 : 0);
+      assert.deepEqual(notice.parentNames.map(name => name?.toLowerCase()), client ? [path.basename(process.execPath).toLowerCase()] : []);
+      if (scenario.client === false) assert.notEqual(notice.installId, 'f'.repeat(32));
     } else {
-      assert.notEqual(result.code, 0, result.output); assert.equal(completed, false); assert.equal(await exists(marker), false);
+      assert.notEqual(result.code, 0, result.output); assert.equal(completed, false);
+      assert.equal(await exists(marker), scenario.mode === 'publish-unknown', 'unknown exit must not imply publication did not happen');
       if (scenario.mode === 'cancel') {
         assert.equal(result.code, 42); assert.deepEqual(backups, []); assert.deepEqual(await fs.readFile(target), sourceBytes);
         assert.equal(await fs.readFile(path.join(root, 'todoball.exe'), 'utf8'), oldMain);
@@ -153,7 +180,7 @@ try {
     console.log('NSIS hook fixture passed: concurrent installer rejected before preinstall');
   }
   success = true;
-  console.log(compileOnly ? 'Seven production-hook fixtures compiled; no installer or MCP process executed.' : 'Production NSIS hooks accepted in five installation fixtures plus the two-process mutex case.');
+  console.log(compileOnly ? `${cases.length + 2} hook fixtures compiled; no installer or MCP process executed.` : `NSIS hooks accepted in ${cases.length} installation fixtures plus the two-process mutex case; warning/refusal/unknown exits use explicit result fault injection.`);
 } finally {
   const shutdown = await Promise.allSettled(clients.map(client => client.close()));
   if (success && shutdown.every(result => result.status === 'fulfilled') && clients.every(client => client.closed)) await fs.rm(temporary, { recursive: true });

@@ -4,6 +4,15 @@ import fs from 'node:fs';
 // Git's Windows checkout may use CRLF; section parsing is independent of it.
 const read = name => fs.readFileSync(new URL(`../${name}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 
+test('notice publication is a separate metadata action with explicit committed-warning handling', () => {
+  const hooks = read('src-tauri/windows/hooks.nsh');
+  const post = hooks.split('!macro NSIS_HOOK_POSTINSTALL')[1];
+  assert.match(post, /ExecWait.*--publish-install-notice/);
+  assert.match(post, /\$0 = 2/);
+  assert.ok(post.indexOf('--publish-install-notice') < post.indexOf('Delete "$TodoBallMcpBackup"'));
+  assert.doesNotMatch(post, /FileWrite|CopyFiles|\$TodoBallWasUpgrade/);
+});
+
 test('Windows verifies the installer helper against isolated fixtures before packaging', () => {
   const workflow = read('.github/workflows/build.yml');
   const step = workflow.split('- name: Verify MCP installation maintenance with isolated fixtures')[1]?.split('\n      - ')[0];
@@ -37,17 +46,26 @@ test('upgrades skip the destructive old-uninstaller path and installation holds 
   assert.match(hooks, /ExecWait.*--prepare-install/);
   assert.doesNotMatch(hooks, /taskkill|\/F\b|powershell|Stop-Process/i);
 });
-test('installer checks backup evidence, restores only before copying, and writes upgrade-only notice metadata', () => {
+test('installer checks backup evidence, restores only before copying, and publishes actual interruption metadata', () => {
   const hooks = read('src-tauri/windows/hooks.nsh');
   assert.match(hooks, /\$TodoBallCopyStarted = 0/);
   assert.match(hooks, /Rename "\$TodoBallMcpBackup" "\$TodoBallMcpTarget"/);
   assert.match(hooks, /IfFileExists "\$TodoBallMcpBackup"/);
-  assert.match(hooks, /\$TodoBallWasUpgrade = 1/);
-  assert.match(hooks, /mcp\\reconnect-notice\.json/);
-  assert.match(hooks, /version/);
+  assert.match(hooks, /--publish-install-notice/);
+  assert.doesNotMatch(hooks, /\$TodoBallWasUpgrade/);
   assert.match(hooks, /Function \.onInstFailed/);
   assert.match(hooks, /Delete "\$TodoBallMcpBackup"/);
   assert.doesNotMatch(hooks, /Delete\s+[^\r\n]*\*/);
+});
+
+test('the metadata publisher has no process-maintenance call path and consumes the shared bounded schema', () => {
+  const dispatch = read('mcp/native/src/install/mod.rs');
+  const publisher = read('mcp/native/src/install/windows_notice.rs');
+  assert.ok(dispatch.indexOf('windows_notice::publish') < dispatch.indexOf('windows::run'));
+  assert.match(dispatch, /Published::Warning\) => \(2,/);
+  assert.doesNotMatch(publisher, /policy::prepare|TerminateProcess|CreateToolhelp32Snapshot|windows_parents::/);
+  assert.match(publisher, /Notice::decode/);
+  assert.match(publisher, /paths\.install_id\(\)/);
 });
 
 test('installer cannot ignore failed copies or delete the old MCP backup after an incomplete install', () => {

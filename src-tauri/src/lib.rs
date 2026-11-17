@@ -16,7 +16,6 @@ mod notification_settings;
 mod desktop_notifications;
 mod reminders;
 mod updater;
-#[cfg(any(target_os = "windows", test))]
 mod reconnect_notice;
 mod feedback;
 use tauri::{

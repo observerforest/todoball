@@ -15,6 +15,7 @@ if (process.platform !== 'win32') throw Error('Windows-only isolated acceptance'
 const args = process.argv.slice(2);
 if (args.length !== 2 || args[0] !== '--helper' || !path.isAbsolute(args[1])) throw Error('Use --helper <absolute bundled native MCP path>');
 const source = args[1];
+const version = JSON.parse(await fs.readFile(new URL('../../package.json', import.meta.url), 'utf8')).version;
 const fixture = await fs.mkdtemp(path.join(os.tmpdir(), 'TodoBall 安装测试 '));
 const clients = [];
 const envBase = Object.fromEntries(Object.entries(process.env).filter(([key]) => !['HOME', 'USERPROFILE', 'TODOBALL_DIR', 'NODE_OPTIONS', 'NODE_PATH'].includes(key.toUpperCase())));
@@ -67,8 +68,9 @@ function client(file, context) {
   clients.push(value); return value;
 }
 let lastDiagnostic = "";
-function prepare(root, destination) {
-  const child = spawn(source, ['--prepare-install', root, destination], { cwd: fixture, env: envBase, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, shell: false });
+let lastReport = null, lastMaintenance = null;
+function maintenance(file, mode, root, destination) {
+  const child = spawn(file, [mode, root, destination], { cwd: fixture, env: envBase, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, shell: false });
   let output = '', diagnostic = ''; child.stdout.on('data', chunk => { output += chunk; });
   child.stderr.on('data', chunk => { diagnostic = (diagnostic + chunk).slice(-16_000); });
   return wait(new Promise((resolve, reject) => { child.once('error', reject); child.once('close', code => {
@@ -77,11 +79,26 @@ function prepare(root, destination) {
     resolve({ code, output: output.trim() });
   }); }), 7_000, 'maintenance deadline exceeded; no cleanup kill');
 }
+async function prepare(root, destination) {
+  const privateDirectory = await fs.mkdtemp(path.join(fixture, 'Installer private '));
+  lastMaintenance = path.join(privateDirectory, 'todoball-install-helper.exe');
+  await fs.copyFile(source, lastMaintenance);
+  lastReport = null;
+  const result = await maintenance(lastMaintenance, '--prepare-install', root, destination);
+  if (result.code === 0) {
+    lastReport = JSON.parse(await fs.readFile(path.join(privateDirectory, 'reconnect-notice.json'), 'utf8'));
+    assert.equal(lastReport.version, version);
+    assert.equal(lastReport.installId, path.basename(destination).slice('.todoball-mcp-install-'.length, -4).toLowerCase());
+    assert.equal(lastReport.terminatedCount, lastReport.parentNames.length);
+  }
+  return result;
+}
 
 let success = false;
 try {
   const fresh = path.join(fixture, 'Not installed yet');
   assert.deepEqual(await prepare(fresh, backup(fresh)), { code: 0, output: 'not-installed' });
+  assert.equal(lastReport.terminatedCount, 0);
   assert.equal(await exists(fresh), false);
 
   const root = await installFixture('Installed app 中文');
@@ -101,6 +118,9 @@ try {
   const inFlight = Array.from({ length: 32 }, (_, index) => first.call('add_todo', { text: `Synthetic pending ${index}` }).catch(() => null));
   const parked = backup(root);
   assert.deepEqual(await prepare(root, parked), { code: 0, output: 'prepared' });
+  assert.equal(lastReport.terminatedCount, 2);
+  assert.deepEqual(lastReport.parentNames.map(name => name?.toLowerCase()), [path.basename(process.execPath).toLowerCase(), path.basename(process.execPath).toLowerCase()]);
+  const report = lastReport, publisher = lastMaintenance;
   await Promise.all([wait(first.exited, 1_000, 'first target still alive'), wait(second.exited, 1_000, 'second target still alive'), ...inFlight]);
   assert.equal(await exists(executable(root)), false); assert.equal(await exists(parked), true);
   assert.equal((await unrelated.request('tools/list')).tools.length, 6);
@@ -111,6 +131,9 @@ try {
 
   // Simulate the installer copying the new binary; dead-owner locks must recover.
   await fs.copyFile(source, executable(root));
+  assert.deepEqual(await maintenance(publisher, '--publish-install-notice', root, parked), { code: 0, output: 'published' });
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(root, 'mcp', 'reconnect-notice.json'), 'utf8')), report);
+  assert.equal(await exists(parked), true, 'metadata publication cannot delete the MCP backup');
   const replacement = client(executable(root), context); await replacement.ready;
   assert.ok(!(await replacement.call('add_todo', { text: 'Synthetic after install' })).isError);
   const protocol = (await replacement.call('read_protocol')).structuredContent;
@@ -130,6 +153,33 @@ try {
   assert.equal((await unrelated.request('tools/list')).tools.length, 6);
   await fs.copyFile(source, executable(root));
   console.log('Parent junction accepted; exact target stopped; unrelated MCP retained.');
+
+  // Mandatory junction coverage needs no symlink privilege and cannot skip.
+  // This app has no client: the whole prepare/copy/publish path must accept a
+  // redirected mcp parent without terminating any additional fixture process.
+  const mcpJunctionRoot = await installFixture('MCP parent junction app');
+  const mcpBacking = path.join(fixture, 'Owned MCP backing 中文');
+  const mcpParent = path.join(mcpJunctionRoot, 'mcp');
+  await fs.rename(mcpParent, mcpBacking);
+  await fs.symlink(mcpBacking, mcpParent, 'junction');
+  assert.equal((await fs.lstat(mcpParent)).isSymbolicLink(), true);
+  const sentinel = path.join(mcpBacking, 'protected-synthetic.txt');
+  await fs.writeFile(sentinel, 'Synthetic retained metadata');
+  const mcpJunctionBackup = backup(mcpJunctionRoot);
+  assert.deepEqual(await prepare(mcpJunctionRoot, mcpJunctionBackup), { code: 0, output: 'prepared' });
+  assert.equal(lastReport.terminatedCount, 0);
+  assert.deepEqual(lastReport.parentNames, []);
+  const mcpJunctionReport = lastReport, mcpJunctionPublisher = lastMaintenance;
+  assert.equal(await exists(executable(mcpJunctionRoot)), false);
+  await fs.copyFile(source, executable(mcpJunctionRoot));
+  assert.deepEqual(await maintenance(mcpJunctionPublisher, '--publish-install-notice', mcpJunctionRoot, mcpJunctionBackup), { code: 0, output: 'published' });
+  const resolvedMarker = path.join(mcpBacking, 'reconnect-notice.json');
+  assert.equal(await fs.realpath(path.join(mcpParent, 'reconnect-notice.json')), await fs.realpath(resolvedMarker));
+  assert.deepEqual(JSON.parse(await fs.readFile(resolvedMarker, 'utf8')), mcpJunctionReport);
+  assert.equal(await exists(mcpJunctionBackup), true);
+  assert.equal(await fs.readFile(sentinel, 'utf8'), 'Synthetic retained metadata');
+  assert.equal((await unrelated.request('tools/list')).tools.length, 6);
+  console.log('MCP directory junction accepted through prepare/copy/publish; resolved marker verified; zero additional processes terminated.');
 
   // The final win-x64 directory and executable must remain regular objects.
   const leafRoot = path.join(fixture, 'Leaf redirected');

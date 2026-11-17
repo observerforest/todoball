@@ -7,7 +7,6 @@ Var TodoBallInstallMutex
 Var TodoBallMcpTarget
 Var TodoBallMcpBackup
 Var TodoBallHadMcp
-Var TodoBallWasUpgrade
 Var TodoBallCopyStarted
 
 !macro TODOBALL_INSTALL_GUARD
@@ -52,10 +51,7 @@ FunctionEnd
 
 !macro NSIS_HOOK_PREINSTALL
   StrCpy $TodoBallCopyStarted 0
-  StrCpy $TodoBallWasUpgrade 0
   StrCpy $TodoBallHadMcp 0
-  IfFileExists "$INSTDIR\${MAINBINARYNAME}.exe" 0 +2
-    StrCpy $TodoBallWasUpgrade 1
   StrCpy $TodoBallMcpTarget "$INSTDIR\mcp\bin\win-x64\todoball-mcp.exe"
   IfFileExists "$TodoBallMcpTarget" 0 +2
     StrCpy $TodoBallHadMcp 1
@@ -85,7 +81,7 @@ FunctionEnd
   ${EndIf}
   todoball_preflight_failed:
     Call TodoBallRecoverMcp
-    Abort "Could not safely release TodoBall MCP. No new application files were copied. / 未能安全释放 MCP，尚未覆盖应用文件。"
+    Abort "Could not finish MCP preparation. No new application files were copied; affected Agent clients may need restarting. / MCP 准备未完成，尚未覆盖应用文件；受影响的 Agent 客户端可能需要重启。"
   todoball_preflight_collision:
     StrCpy $TodoBallMcpBackup ""
     Abort "Unable to reserve a TodoBall installation backup."
@@ -104,16 +100,17 @@ FunctionEnd
 !macro NSIS_HOOK_POSTINSTALL
   IfFileExists "$INSTDIR\${MAINBINARYNAME}.exe" 0 todoball_notice_failed
   IfFileExists "$TodoBallMcpTarget" 0 todoball_notice_failed
-  ; Fresh installs stay quiet; only the successfully installed version is marked.
-  ${If} $TodoBallWasUpgrade = 1
-    ClearErrors
-    FileOpen $0 "$INSTDIR\mcp\reconnect-notice.json" w
-    IfErrors todoball_notice_failed
-    FileWrite $0 '{"version":"${VERSION}"}'
-    FileClose $0
-    IfErrors todoball_notice_failed
-  ${Else}
-    Delete "$INSTDIR\mcp\reconnect-notice.json"
+  ; The metadata-only publisher validates this event and atomically replaces the
+  ; marker. JSON never passes through NSIS's bounded string buffers.
+  ClearErrors
+  ExecWait '"$PLUGINSDIR\todoball-install-helper.exe" --publish-install-notice "$INSTDIR" "$TodoBallMcpBackup"' $0
+  ${If} ${Errors}
+    Goto todoball_notice_failed
+  ${EndIf}
+  ${If} $0 = 2
+    Goto todoball_notice_warning
+  ${ElseIf} $0 <> 0
+    Goto todoball_notice_failed
   ${EndIf}
   ${If} $TodoBallMcpBackup != ""
     ClearErrors
@@ -122,7 +119,10 @@ FunctionEnd
   ${EndIf}
   Goto todoball_install_done
   todoball_notice_failed:
-    Abort "TodoBall files were copied, but update setup did not finish. / 文件已复制，但更新设置未完成。"
+    Abort "TodoBall files were copied, but update setup could not be verified. The MCP backup is retained; affected Agent clients may need restarting. / 文件已复制，但更新设置未能核验。MCP 备份已保留；受影响的 Agent 客户端可能需要重启。"
+  todoball_notice_warning:
+    MessageBox MB_OK|MB_ICONEXCLAMATION "TodoBall was installed and its connection report was published, but final checks did not finish. The MCP backup is retained. / 安装已完成，连接报告已发布，但最终检查未全部完成。MCP 备份已保留。" /SD IDOK
+    Goto todoball_install_done
   todoball_backup_retained:
     MessageBox MB_OK|MB_ICONEXCLAMATION "TodoBall was installed, but its old MCP backup could not be removed:$\r$\n$TodoBallMcpBackup$\r$\n安装已完成，但旧 MCP 备份未能清理。" /SD IDOK
   todoball_install_done:

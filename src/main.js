@@ -73,7 +73,7 @@ const SETTINGS = "todoball.settings.v1"; // per-computer settings stay local
 
 let data = emptyData();
 let dataLoaded = false;
-let settings = Object.assign({ pinned: false, ghostOpacity: 35, hoverExpand: false, alwaysOnTop: false, theme: 'system', autoCheckUpdates: true, mcpReconnectNoticeVersion: null }, loadLocal(SETTINGS, {}));
+let settings = Object.assign({ pinned: false, ghostOpacity: 35, hoverExpand: false, alwaysOnTop: false, theme: 'system', autoCheckUpdates: true, mcpReconnectNoticeInstallId: null }, loadLocal(SETTINGS, {}));
 let updateLocked = false;
 let tab = "todo";
 let reminderDraft = null;
@@ -508,7 +508,31 @@ onLanguageChange(applyLanguage);
 applyLanguage();
 
 // ---- Start ----
+async function initializeStorageInfo() {
+  // The storage may need a moment to be ready right after launch.
+  let info;
+  for (let i = 0; i < 30 && !info; i++) {
+    try { info = await invoke("storage_info"); }
+    catch { await new Promise((r) => setTimeout(r, 100)); }
+  }
+  if (info) {
+    storageInfo = info;
+    createReconnectNotice({ root: $('card'), host: $('shell'), document,
+      marker: info.mcpReconnectNotice ?? null, currentVersion: appVersion,
+      read: () => settings.mcpReconnectNoticeInstallId,
+      save(installId) {
+        const next = { ...settings, mcpReconnectNoticeInstallId: installId };
+        localStorage.setItem(SETTINGS, JSON.stringify(next)); settings = next;
+      }, language: getLanguage, subscribeLanguage: onLanguageChange,
+    });
+    $("date").title = t("storage", { dir: info.dir || t("previewStorage") });
+    syncButton.refresh();
+  }
+}
+
 async function start() {
+  // Installer notices must not depend on unrelated sync or shortcut startup.
+  void initializeStorageInfo().catch(error => console.error("Storage information initialization failed", error));
   updater.start();
   renderDate();
   applyPin();
@@ -521,26 +545,6 @@ async function start() {
   await reminderListener;
   remindersReady = true;
   syncReminders();
-
-  // The storage may need a moment to be ready right after launch.
-  let info;
-  for (let i = 0; i < 30 && !info; i++) {
-    try { info = await invoke("storage_info"); }
-    catch { await new Promise((r) => setTimeout(r, 100)); }
-  }
-  if (info) {
-    storageInfo = info;
-    createReconnectNotice({ root: $('card'), host: $('shell'), document,
-      version: info.mcpReconnectVersion ?? null, currentVersion: appVersion,
-      read: () => settings.mcpReconnectNoticeVersion,
-      save(version) {
-        const next = { ...settings, mcpReconnectNoticeVersion: version };
-        localStorage.setItem(SETTINGS, JSON.stringify(next)); settings = next;
-      }, language: getLanguage, subscribeLanguage: onLanguageChange,
-    });
-    $("date").title = t("storage", { dir: info.dir || t("previewStorage") });
-    syncButton.refresh();
-  }
 
   await taskLifecycle.start();
 }

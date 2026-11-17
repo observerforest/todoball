@@ -1,6 +1,6 @@
 //! Bounded Windows installer maintenance. No privilege escalation, name-wide
 //! termination, service, retry loop, or access to TodoBall's data directory.
-use super::policy::{self, Backend, Error, Outcome, Owner, Paths, TIME_LIMIT, EXECUTABLE};
+use super::policy::{self, Backend, Error, Outcome, Owner, Paths, Termination, TIME_LIMIT, EXECUTABLE};
 use super::{diagnostics::fail, windows_paths::{Binding, Handle}};
 use std::{ffi::OsString, mem::{size_of, zeroed}, ptr::null_mut, time::{Duration, Instant}};
 use windows_sys::Win32::{
@@ -13,7 +13,7 @@ use windows_sys::Win32::{
 };
 
 struct Process { handle: Handle, pid: u32 }
-struct Windows { started: Instant, binding: Option<Binding> }
+struct Windows { started: Instant, binding: Option<Binding>, report: Option<super::windows_notice::Writer> }
 /// Start the shared clock before validating any argument or touching paths.
 pub(super) fn run(arguments: &[OsString]) -> Result<Outcome, Error> {
     let started = Instant::now();
@@ -21,8 +21,14 @@ pub(super) fn run(arguments: &[OsString]) -> Result<Outcome, Error> {
     let root = arguments[0].to_str().ok_or_else(|| fail(Error::Arguments, "arguments", "installation", "parse", None, "invalid-utf16"))?;
     let backup = arguments[1].to_str().ok_or_else(|| fail(Error::Arguments, "arguments", "backup", "parse", None, "invalid-utf16"))?;
     let paths = Paths::parse(root, backup).map_err(|e| fail(e, "arguments", "installation", "parse", None, "invalid-path"))?;
-    let result = policy::prepare(&mut Windows { started, binding: None }, &paths);
-    if let Err(error) = result { fail(error, "prepare", "installation", "policy", None, error.code()); }
+    let mut backend = Windows { started, binding: None, report: None };
+    let result = policy::prepare(&mut backend, &paths).and_then(|outcome| {
+        let parents = match &outcome { Outcome::Prepared(parents) => parents.clone(), Outcome::NotInstalled => Vec::new() };
+        let report = super::report::Notice { version: env!("CARGO_PKG_VERSION").into(), install_id: paths.install_id(), terminated_count: parents.len() as u32, parent_names: parents };
+        backend.report.take().ok_or(Error::Report)?.finish(&report)?;
+        Ok(outcome)
+    });
+    if let Err(error) = &result { fail(*error, "prepare", "installation", "policy", None, error.code()); }
     result
 }
 
@@ -55,6 +61,8 @@ impl Backend for Windows {
     fn elapsed(&self) -> Duration { self.started.elapsed() }
     fn validate_paths(&mut self, paths: &Paths) -> Result<Option<Paths>, Error> {
         self.binding = Binding::inspect(paths)?;
+        // Reserve a writable report before policy can inspect or stop a target.
+        self.report = Some(super::windows_notice::Writer::prepare(self.started)?);
         Ok(self.binding.as_ref().map(|binding| binding.paths.clone()))
     }
     fn current_owner(&mut self) -> Result<Owner, Error> { process_owner(unsafe { GetCurrentProcess() }) }
@@ -101,15 +109,19 @@ impl Backend for Windows {
             WAIT_OBJECT_0 => Ok(true), WAIT_TIMEOUT => Ok(false), _ => Err(api_failure(Error::ProcessUnavailable, "exit-check", "WaitForSingleObject")),
         }
     }
-    fn terminate(&mut self, process: &Process) -> Result<(), Error> {
+    fn parent_names(&mut self, processes: &[Process]) -> Vec<Option<String>> {
+        let targets: Vec<_> = processes.iter().map(|process| (process.pid, process.handle.0)).collect();
+        super::windows_parents::names(&targets, self.started)
+    }
+    fn terminate(&mut self, process: &Process) -> Result<Termination, Error> {
         // Recheck the original/canonical directory bindings and target file ID
         // for EVERY process, after policy has rechecked this process handle.
         self.binding.as_ref().ok_or(Error::Identity)?.verify_target("terminate")?;
         if self.elapsed() >= TIME_LIMIT { return Err(Error::Deadline); }
-        if unsafe { TerminateProcess(process.handle.0, 0) } != 0 { return Ok(()); }
+        if unsafe { TerminateProcess(process.handle.0, 0) } != 0 { return Ok(Termination::Requested); }
         // The process may have exited itself after the final identity check.
         let code = unsafe { GetLastError() };
-        if self.exited(process)? { Ok(()) } else { Err(fail(Error::Termination, "terminate", "process", "TerminateProcess", Some(code), "termination-failed")) }
+        if self.exited(process)? { Ok(Termination::AlreadyExited) } else { Err(fail(Error::Termination, "terminate", "process", "TerminateProcess", Some(code), "termination-failed")) }
     }
     fn wait(&mut self, process: &Process, remaining: Duration) -> Result<(), Error> {
         let milliseconds = remaining.as_millis().min(5_000) as u32;

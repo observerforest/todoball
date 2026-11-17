@@ -1,5 +1,5 @@
-.reconnect-notice { position: absolute; z-index: 30; left: 14px; right: 14px; bottom: 82px; display: flex; align-items: flex-start; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 16px; color: var(--ink); background: var(--solid-bg); box-shadow: 0 4px 16px #0002; font-size: 12px; line-height: 1.6; }
+.reconnect-notice { position: absolute; z-index: 30; left: 14px; right: 14px; bottom: 82px; max-height: calc(100% - 110px); overflow-y: auto; display: flex; align-items: flex-start; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 16px; color: var(--ink); background: var(--solid-bg); box-shadow: 0 4px 16px #0002; font-size: 12px; line-height: 1.6; }
 .reconnect-notice[hidden] { display: none; }
-.reconnect-notice p { flex: 1; min-width: 0; }
+.reconnect-notice p { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .reconnect-notice button { flex: 0 0 24px; height: 24px; border-radius: 50%; font-size: 20px; line-height: 24px; }
 .reconnect-notice button:hover { background: var(--soft); }

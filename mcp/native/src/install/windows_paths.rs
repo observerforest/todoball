@@ -18,9 +18,9 @@ const EXE: &str = "mcp/bin/win-x64/todoball-mcp.exe";
 const BACKUP: &str = "mcp/bin/win-x64/backup";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct Identity { volume: u64, file: [u8; 16] }
+pub(super) struct Identity { volume: u64, file: [u8; 16] }
 
-fn identity(handle: HANDLE, stage: &'static str, level: &'static str) -> Result<Identity, Error> {
+pub(super) fn identity(handle: HANDLE, stage: &'static str, level: &'static str) -> Result<Identity, Error> {
     let mut value: FILE_ID_INFO = unsafe { zeroed() };
     if unsafe { GetFileInformationByHandleEx(handle, FileIdInfo, (&mut value as *mut FILE_ID_INFO).cast(), size_of::<FILE_ID_INFO>() as u32) } == 0 {
         let code = unsafe { GetLastError() };
@@ -64,7 +64,7 @@ fn required(path: &str, directory: bool, exclusive: bool, stage: &'static str, l
     open(path, directory, exclusive, stage, level)?.ok_or_else(|| fail(Error::PathUnsafe, stage, level, "CreateFileW", None, "path-disappeared"))
 }
 
-fn final_path(handle: HANDLE, stage: &'static str, level: &'static str) -> Result<String, Error> {
+pub(super) fn final_path(handle: HANDLE, stage: &'static str, level: &'static str) -> Result<String, Error> {
     let mut text = vec![0u16; 32_768];
     let length = unsafe { GetFinalPathNameByHandleW(handle, text.as_mut_ptr(), text.len() as u32, 0) };
     if length == 0 {
