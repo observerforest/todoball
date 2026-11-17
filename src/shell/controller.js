@@ -111,6 +111,7 @@ export function createShell({ isPinned, isHoverEnabled = () => false, isInteract
           await adapter.finish(false, geometry);
           appliedGeometry = geometry;
           Object.assign(host.style, collapsedSurface(geometry));
+          host.style.backgroundColor = timer.display ? getComputedStyle(bubble).backgroundColor : '';
           continue;
         }
         // Different expanded surfaces share one native window and the same ball anchor.
@@ -131,9 +132,19 @@ export function createShell({ isPinned, isHoverEnabled = () => false, isInteract
         const panel = { left: '8px', top: '8px', width: `${box.width - 16}px`, height: `${box.height - 16}px`, borderRadius: captureTransition ? '22px' : '24px' };
         const from = target ? ball : panel;
         const to = target ? panel : ball;
+        // The still-opaque capsule covers this reset; the expanding card must
+        // reveal the selected theme instead of a retained dark timer base.
+        if (target) host.style.backgroundColor = '';
         if (!target && timer.display) {
-          from.backgroundColor = getComputedStyle(host).backgroundColor;
-          to.backgroundColor = getComputedStyle(bubble).backgroundColor;
+          // The ring is pinned to the top while text is centered. Give both
+          // their final box before fading in, rather than relaying out visible
+          // text as the last part of the panel shrinks around them.
+          bubble.style.width = `${Math.min(geometry.width, box.width) - 14}px`;
+          bubble.style.height = `${Math.min(geometry.height, box.height) - 14}px`;
+          // Keep one opaque base across WAAPI cancellation and native resizing.
+          // Animating this from the theme color exposed a pale intermediate
+          // surface behind the dark focus page and added a paint-layer handoff.
+          host.style.backgroundColor = getComputedStyle(bubble).backgroundColor;
         }
         if (!captureTransition) { card.style.width = `${box.width - 18}px`; card.style.height = `${box.height - 18}px`; }
         card.inert = true;
@@ -170,7 +181,9 @@ export function createShell({ isPinned, isHoverEnabled = () => false, isInteract
         captureView.inert = !capture;
         bubble.disabled = target;
         bubble.setAttribute('aria-expanded', String(target));
-        host.style.backgroundColor = '';
+        bubble.style.width = '';
+        bubble.style.height = '';
+        if (target || !timer.display) host.style.backgroundColor = '';
       }
       if (returnCaptureFocus !== null && !capture && !desiredCapture) {
         const handoff = returnCaptureFocus; returnCaptureFocus = null;
@@ -195,6 +208,8 @@ export function createShell({ isPinned, isHoverEnabled = () => false, isInteract
       Object.assign(host.style, collapsedSurface(appliedGeometry));
       host.dataset.mode = 'collapsed';
       host.style.backgroundColor = '';
+      bubble.style.width = '';
+      bubble.style.height = '';
       card.inert = true;
       card.style.visibility = 'hidden';
       card.style.opacity = '0';

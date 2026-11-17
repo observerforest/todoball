@@ -81,24 +81,33 @@ test('focus heading starts native dragging while its action buttons remain click
   heading.handlers.pointermove({ ...event, clientX: 25 });
   assert.equal(calls.filter(call => call.command === 'drag').length, 1);
 });
-test('saving capture into a timer capsule morphs the underlay to its color without a white gap', async () => {
-  const { shell, elements, capture, settled } = await setup();
-  shell.updateTimer({ finished: false, display: { kind: 'stopwatch', status: 'running', label: '00:02', description: 'Timing', progress: .1 } });
-  await settled(); capture(1); await settled();
-  shell.closeCapture({ saved: true }); await settled();
-  const closing = elements.shell.animations.at(-1);
-  assert.equal(closing[0].backgroundColor, 'rgb(255, 255, 255)');
-  assert.equal(closing[1].backgroundColor, 'rgb(37, 37, 37)');
-  assert.equal(elements.shell.style.backgroundColor, '', 'theme background is restored after the capsule is opaque');
-});
-test('collapsing the ordinary timer panel blends the underlay into the capsule color', async () => {
-  const { shell, elements, request, settled } = await setup();
-  shell.updateTimer({ finished: false, display: { kind: 'stopwatch', status: 'running', label: '00:02', description: 'Synthetic timer', progress: .1 } });
-  await settled(); request(true); await settled();
-  shell.collapse(); await settled();
-  const closing = elements.shell.animations.at(-1);
-  assert.equal(closing[1].backgroundColor, 'rgb(37, 37, 37)', 'the partially visible capsule must not expose the panel-colored underlay');
-});
+for (const quickCapture of [false, true]) {
+  test(`${quickCapture ? 'capture' : 'panel'} collapse keeps a final-size capsule and opaque base through native resize`, async () => {
+    const f = await setup();
+    f.shell.updateTimer({ display: { kind: 'stopwatch', status: 'running', label: '00:02', description: 'Synthetic timer' } });
+    await f.settled();
+    if (quickCapture) f.capture(1); else f.request(true);
+    await f.settled();
+    const resize = f.holdNext('finish_shell');
+    if (quickCapture) f.shell.closeCapture({ saved: true }); else f.shell.collapse();
+    await resize.entered;
+    try {
+      assert.equal(f.elements.bubble.style.width, '266px', 'visible text must not follow the changing panel width');
+      assert.equal(f.elements.bubble.style.height, '42px', 'text and ring must share the final capsule height from the first visible frame');
+      assert.equal(f.elements.shell.style.backgroundColor, 'rgb(37, 37, 37)');
+      const morph = f.elements.shell.animations.at(-1);
+      assert.ok(morph.every(frame => !('backgroundColor' in frame)), 'do not cancel an animated background at the native resize boundary');
+    } finally { resize.release(); await f.settled(); }
+    assert.equal(f.elements.shell.style.backgroundColor, 'rgb(37, 37, 37)', 'native resize must not coincide with clearing its opaque base');
+    assert.equal(f.elements.bubble.style.width, '');
+    assert.equal(f.elements.bubble.style.height, '');
+    const opening = f.holdNext('prepare_shell');
+    f.request(true); await opening.entered;
+    try { assert.equal(f.elements.shell.style.backgroundColor, '', 'theme is restored before the transparent card begins fading in'); }
+    finally { opening.release(); await f.settled(); }
+  });
+}
+
 test('rejecting native capture while interaction is locked releases its temporary presentation without restoring focus', async () => {
   const { capture, calls, settled } = await setup(undefined, () => {}, { isInteractionLocked: () => true });
   capture(14); await settled();

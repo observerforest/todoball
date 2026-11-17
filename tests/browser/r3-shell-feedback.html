@@ -21,7 +21,9 @@ function frame() {
   if (!recording) return;
   const label = host.querySelector('.bubble-caption').getBoundingClientRect();
   const value = host.querySelector('.bubble-value').getBoundingClientRect();
-  frames.push({ busy: host.dataset.busy, mode: host.dataset.mode, actions: host.classList.contains('has-stop-actions'), labelWidth: label.width, gap: value.x - label.right, width: host.getBoundingClientRect().width, shadow: getComputedStyle(host).boxShadow, background: getComputedStyle(host).backgroundColor });
+  const bubble = host.querySelector('.bubble'), contentBox = bubble.getBoundingClientRect();
+  const ring = host.querySelector('.bubble-ring').getBoundingClientRect();
+  frames.push({ bubbleOpacity: Number(getComputedStyle(bubble).opacity), contentWidth: contentBox.width, contentHeight: contentBox.height, textRingOffset: label.y - ring.y, busy: host.dataset.busy, mode: host.dataset.mode, actions: host.classList.contains('has-stop-actions'), labelWidth: label.width, gap: value.x - label.right, width: host.getBoundingClientRect().width, shadow: getComputedStyle(host).boxShadow, background: getComputedStyle(host).backgroundColor });
   requestAnimationFrame(frame);
 }
 function timer(stopPointReached = false) { shell.updateTimer({ finished: false, display: { kind: 'stopwatch', status: 'running', label: '05:46', description: 'Synthetic timer', progress: .4, stopPointReached } }); }
@@ -38,7 +40,10 @@ document.querySelector('#morph').onclick = async () => {
   await new Promise(resolve => setTimeout(resolve, 650));
   shell.collapse();
   await new Promise(resolve => setTimeout(resolve, 700)); recording = false;
-  output.textContent = JSON.stringify({ closing: frames.filter(f => f.mode === 'expanded' && f.busy).slice(-3), settled: frames.slice(-1), frames: frames.length }, null, 2);
+  const visibleClosing = frames.filter(f => f.mode === 'expanded' && f.busy && f.bubbleOpacity > .2);
+  const last = frames.at(-1);
+  const stableContentBox = visibleClosing.length > 0 && visibleClosing.every(f => ['contentWidth', 'contentHeight', 'textRingOffset'].every(key => Math.abs(f[key] - last[key]) < .02));
+  output.textContent = JSON.stringify({ stableContentBox, visibleClosingFrames: visibleClosing.length, closing: frames.filter(f => f.mode === 'expanded' && f.busy).slice(-3), settled: frames.slice(-1), frames: frames.length }, null, 2);
 };
 await shell.ready(); shell.updateCount({ done: 2, count: 5, due: true }); timer();
 </script>
