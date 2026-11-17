@@ -172,10 +172,6 @@ export function createShell({ isPinned, isHoverEnabled = () => false, isInteract
         bubble.setAttribute('aria-expanded', String(target));
         host.style.backgroundColor = '';
       }
-      if (savedFeedbackPending) {
-        savedFeedbackPending = false;
-        if (!expanded && !minimized) savedFeedback.play();
-      }
       if (returnCaptureFocus !== null && !capture && !desiredCapture) {
         const handoff = returnCaptureFocus; returnCaptureFocus = null;
         try { await adapter.finishCapture(handoff.restore, handoff.generation); } catch (error) { console.error('Could not return capture focus', error); }
@@ -213,6 +209,12 @@ export function createShell({ isPinned, isHoverEnabled = () => false, isInteract
       hoverExpand.settled();
       autoCollapse.refresh();
       ghostLayout.refresh();
+      // The native focus handoff above can itself receive another saved event.
+      // Consume it only after every await and the final requested shape settle.
+      if (savedFeedbackPending && !needsTransition()) {
+        savedFeedbackPending = false;
+        if (!expanded && !minimized) savedFeedback.play();
+      }
       // Requests arriving during the asynchronous native focus handoff still win.
       if (needsTransition()) void drain();
     }
@@ -314,7 +316,9 @@ export function createShell({ isPinned, isHoverEnabled = () => false, isInteract
     collapse,
     closeCapture,
     playCaptureSaved() {
-      if (!expanded && !minimized && !running) savedFeedback.play();
+      if (desired || desiredCapture || minimized || wantsMinimized) return;
+      if (running) savedFeedbackPending = true;
+      else if (!expanded) savedFeedback.play();
     },
     captureActive: () => capture || desiredCapture,
     minimize,

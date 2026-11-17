@@ -349,3 +349,31 @@ test('reopening capture while a saved close is pending cannot leave delayed feed
   shell.closeCapture(); await settled();
   assert.equal(elements.shell.classList.contains('just-saved'), false, 'cancel must not replay the earlier success');
 });
+
+for (const hasTimer of [false, true]) {
+  test(`detached saved feedback received during collapse plays after the ${hasTimer ? 'capsule' : 'ball'} settles`, async () => {
+    const { shell, elements, request, settled, holdNext } = await setup();
+    if (hasTimer) {
+      shell.updateTimer({ finished: false, display: { kind: 'stopwatch', status: 'running', label: '00:02', description: 'Synthetic timer', progress: .1 } });
+      await settled();
+    }
+    request(true); await settled();
+    const closing = holdNext('finish_shell');
+    shell.collapse(); await closing.entered;
+    shell.playCaptureSaved();
+    assert.equal(elements.shell.classList.contains('just-saved'), false, 'feedback waits for the collapsed surface');
+    closing.release(); await settled();
+    assert.equal(elements.shell.classList.contains('just-saved'), true, 'an acknowledged save must survive the in-flight collapse');
+  });
+}
+
+test('saved feedback arriving during the final native focus handoff is not stranded', async () => {
+  const { shell, elements, capture, settled, holdNext } = await setup();
+  capture(80); await settled();
+  const handoff = holdNext('finish_capture');
+  shell.closeCapture(); await handoff.entered;
+  shell.playCaptureSaved();
+  assert.equal(elements.shell.classList.contains('just-saved'), false);
+  handoff.release(); await settled();
+  assert.equal(elements.shell.classList.contains('just-saved'), true);
+});

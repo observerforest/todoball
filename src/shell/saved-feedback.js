@@ -4,23 +4,31 @@
  * @returns {{play: () => void, cancel: () => void}} Restartable feedback; reduced motion skips both animations. Child count animation events do not end the longer pulse.
  */
 export function createSavedFeedback(host) {
-  let cleanup;
+  const page = host.ownerDocument;
+  let cleanup, waiting = false;
   function cancel() {
+    waiting = false;
     clearTimeout(cleanup);
     host.classList.remove('just-saved');
   }
+  function play() {
+    cancel();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // Native restore and WebKit visibility arrive independently. Start the
+    // cleanup clock only when the companion can actually paint the feedback.
+    if (page?.hidden) { waiting = true; return; }
+    void host.offsetWidth;
+    host.classList.add('just-saved');
+    cleanup = setTimeout(cancel, 800);
+  }
+  page?.addEventListener('visibilitychange', () => {
+    if (waiting && !page.hidden) play();
+  });
   host.addEventListener('animationend', event => {
     if (event.target === host && event.animationName === 'saved-pulse') cancel();
   });
   return {
     cancel,
-    play() {
-      cancel();
-      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-      void host.offsetWidth;
-      host.classList.add('just-saved');
-      // Also clean up if the animation is interrupted or reduced motion changes.
-      cleanup = setTimeout(cancel, 800);
-    },
+    play,
   };
 }
