@@ -6,10 +6,14 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewWindow};
+#[cfg(target_os = "macos")]
+use tauri::LogicalPosition;
 #[cfg(not(target_os = "macos"))]
 use tauri_plugin_positioner::{Position, WindowExt};
 mod work_area;
 mod work_area_watch;
+#[cfg(target_os = "macos")]
+mod startup;
 
 const BALL: f64 = 56.0;
 const CAPSULE_WIDTH: f64 = 280.0;
@@ -99,54 +103,74 @@ pub fn shell_ready(app: AppHandle, saved: Option<SavedPosition>, geometry: Optio
     w.set_ignore_cursor_events(false).map_err(|e| e.to_string())?;
     // Unsupported on Windows: this convenience must not prevent startup.
     let _ = w.set_visible_on_all_workspaces(false);
-    w.set_size(LogicalSize::new(collapsed.width, collapsed.height)).map_err(|e| e.to_string())?;
-    let monitors = w.available_monitors().map_err(|e| e.to_string())?;
-    let valid = saved.and_then(|p| monitors.iter().find_map(|m| {
-        let area = m.work_area();
-        (p.x >= area.position.x && p.y >= area.position.y
-            && p.x < area.position.x + area.size.width as i32
-            && p.y < area.position.y + area.size.height as i32).then(|| SavedPosition {
-                x: clamp_axis(p.x, area.position.x, area.size.width, collapsed.width, m.scale_factor()),
-                y: clamp_axis(p.y, area.position.y, area.size.height, collapsed.height, m.scale_factor()),
-            })
-    }));
-    if let Some(p) = valid {
-        w.set_position(PhysicalPosition::new(p.x, p.y)).map_err(|e| e.to_string())?;
-    } else {
-        #[cfg(target_os = "macos")]
-        {
+    #[cfg(target_os = "macos")]
+    {
+        let monitors = w.available_monitors().map_err(|e| e.to_string())?;
+        let areas: Vec<_> = monitors.iter().map(|monitor| {
+            let area = monitor.work_area();
+            (work_area::Rect { x: area.position.x, y: area.position.y,
+                width: area.size.width, height: area.size.height }, monitor.scale_factor())
+        }).collect();
+        let (bounds, scale) = if let Some(saved) = startup::saved_bounds(
+            saved.map(|p| (p.x, p.y)), &areas, collapsed.width, collapsed.height,
+        ) {
+            saved
+        } else {
             let monitor = w.current_monitor().map_err(|e| e.to_string())?
                 .or(w.primary_monitor().map_err(|e| e.to_string())?).ok_or("No display available")?;
             let area = monitor.work_area();
-            let bounds = work_area::initial_bounds(work_area::Rect {
+            let scale = monitor.scale_factor();
+            (work_area::initial_bounds(work_area::Rect {
                 x: area.position.x, y: area.position.y, width: area.size.width, height: area.size.height,
-            }, collapsed.width, collapsed.height, monitor.scale_factor());
-            w.set_position(PhysicalPosition::new(bounds.x, bounds.y)).map_err(|e| e.to_string())?;
-        }
-        #[cfg(not(target_os = "macos"))]
-        {
+            }, collapsed.width, collapsed.height, scale), scale)
+        };
+        // Tao queues Mac frame setters. Compute the complete target first: an
+        // immediate outer_position() still reads the old centered window.
+        w.set_size(LogicalSize::new(bounds.width as f64 / scale, bounds.height as f64 / scale)).map_err(|e| e.to_string())?;
+        // Physical input would use the initial window's scale, which can differ
+        // from the saved display. Its logical coordinates already identify the target.
+        w.set_position(LogicalPosition::new(bounds.x as f64 / scale, bounds.y as f64 / scale)).map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        w.set_size(LogicalSize::new(collapsed.width, collapsed.height)).map_err(|e| e.to_string())?;
+        let monitors = w.available_monitors().map_err(|e| e.to_string())?;
+        let valid = saved.and_then(|p| monitors.iter().find_map(|m| {
+            let area = m.work_area();
+            (p.x >= area.position.x && p.y >= area.position.y
+                && p.x < area.position.x + area.size.width as i32
+                && p.y < area.position.y + area.size.height as i32).then(|| SavedPosition {
+                    x: clamp_axis(p.x, area.position.x, area.size.width, collapsed.width, m.scale_factor()),
+                    y: clamp_axis(p.y, area.position.y, area.size.height, collapsed.height, m.scale_factor()),
+                })
+        }));
+        if let Some(p) = valid {
+            w.set_position(PhysicalPosition::new(p.x, p.y)).map_err(|e| e.to_string())?;
+        } else {
             w.move_window(Position::RightCenter).map_err(|e| e.to_string())?;
             let p = w.outer_position().map_err(|e| e.to_string())?;
             let scale = w.scale_factor().map_err(|e| e.to_string())?;
             w.set_position(PhysicalPosition::new(p.x - (24.0 * scale) as i32, p.y)).map_err(|e| e.to_string())?;
         }
-    }
-    if let Some(monitor) = w.current_monitor().map_err(|e| e.to_string())? {
-        let area = monitor.work_area();
-        let scale = w.scale_factor().map_err(|e| e.to_string())?;
-        let width = collapsed.width.min(area.size.width as f64 / scale);
-        let height = collapsed.height.min(area.size.height as f64 / scale);
-        let p = w.outer_position().map_err(|e| e.to_string())?;
-        w.set_size(LogicalSize::new(width, height)).map_err(|e| e.to_string())?;
-        w.set_position(PhysicalPosition::new(
-            clamp_axis(p.x, area.position.x, area.size.width, width, scale),
-            clamp_axis(p.y, area.position.y, area.size.height, height, scale),
-        )).map_err(|e| e.to_string())?;
+        if let Some(monitor) = w.current_monitor().map_err(|e| e.to_string())? {
+            let area = monitor.work_area();
+            let scale = w.scale_factor().map_err(|e| e.to_string())?;
+            let width = collapsed.width.min(area.size.width as f64 / scale);
+            let height = collapsed.height.min(area.size.height as f64 / scale);
+            let p = w.outer_position().map_err(|e| e.to_string())?;
+            w.set_size(LogicalSize::new(width, height)).map_err(|e| e.to_string())?;
+            w.set_position(PhysicalPosition::new(
+                clamp_axis(p.x, area.position.x, area.size.width, width, scale),
+                clamp_axis(p.y, area.position.y, area.size.height, height, scale),
+            )).map_err(|e| e.to_string())?;
+        }
     }
     let hidden = hidden_flag(&app).map(|p| p.exists()).unwrap_or(false);
     state.hidden.store(hidden, SeqCst);
     if hidden || crate::minimize::is_minimized(&app) { w.hide().map_err(|e| e.to_string())?; }
     else { w.show().map_err(|e| e.to_string())?; }
+    // Mac bounds are already fitted; its watcher observes the applied frame later.
+    #[cfg(not(target_os = "macos"))]
     work_area_watch::constrain(&w)?;
     work_area_watch::start(&app);
     Ok(())
