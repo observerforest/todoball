@@ -81,32 +81,71 @@ test('focus heading starts native dragging while its action buttons remain click
   heading.handlers.pointermove({ ...event, clientX: 25 });
   assert.equal(calls.filter(call => call.command === 'drag').length, 1);
 });
-for (const quickCapture of [false, true]) {
-  test(`${quickCapture ? 'capture' : 'panel'} collapse keeps a final-size capsule and opaque base through native resize`, async () => {
-    const f = await setup();
-    f.shell.updateTimer({ display: { kind: 'stopwatch', status: 'running', label: '00:02', description: 'Synthetic timer' } });
-    await f.settled();
-    if (quickCapture) f.capture(1); else f.request(true);
-    await f.settled();
-    const resize = f.holdNext('finish_shell');
-    if (quickCapture) f.shell.closeCapture({ saved: true }); else f.shell.collapse();
-    await resize.entered;
-    try {
-      assert.equal(f.elements.bubble.style.width, '266px', 'visible text must not follow the changing panel width');
-      assert.equal(f.elements.bubble.style.height, '42px', 'text and ring must share the final capsule height from the first visible frame');
-      assert.equal(f.elements.shell.style.backgroundColor, 'rgb(37, 37, 37)');
-      const morph = f.elements.shell.animations.at(-1);
-      assert.ok(morph.every(frame => !('backgroundColor' in frame)), 'do not cancel an animated background at the native resize boundary');
-    } finally { resize.release(); await f.settled(); }
-    assert.equal(f.elements.shell.style.backgroundColor, 'rgb(37, 37, 37)', 'native resize must not coincide with clearing its opaque base');
-    assert.equal(f.elements.bubble.style.width, '');
-    assert.equal(f.elements.bubble.style.height, '');
-    const opening = f.holdNext('prepare_shell');
-    f.request(true); await opening.entered;
-    try { assert.equal(f.elements.shell.style.backgroundColor, '', 'theme is restored before the transparent card begins fading in'); }
-    finally { opening.release(); await f.settled(); }
+test('timer panel and capsule fade as whole surfaces around the hidden native resize', async () => {
+  const f = await setup();
+  const { shell: host, card, bubble } = f.elements;
+  f.shell.updateTimer({ display: { kind: 'stopwatch', status: 'running', label: '00:02' } });
+  await f.settled();
+  f.request(true); await f.settled();
+  const before = host.animations.length;
+  const resize = f.holdNext('finish_shell');
+  f.shell.collapse(); await resize.entered;
+  try {
+    assert.equal(host.style.opacity, '0', 'native resize must happen with the whole surface hidden');
+    assert.equal(host.dataset.mode, 'collapsed', 'due outline must already apply');
+    assert.equal(card.style.visibility, 'hidden');
+    assert.deepEqual(host.animations.slice(before), [[{ opacity: 1 }, { opacity: 0 }]]);
+  } finally { resize.release(); await f.settled(); }
+  assert.deepEqual(host.animations.at(-1), [{ opacity: 0 }, { opacity: 1 }]);
+  assert.equal(bubble.style.opacity, '1');
+});
+
+test('Windows timer capsule stays hidden after native finish until the WebView reaches its target size', async () => {
+  const f = await setup();
+  const viewport = new EventTarget();
+  Object.assign(window, {
+    navigator: { userAgent: 'Windows NT' }, innerWidth: 340, innerHeight: 500,
+    addEventListener: viewport.addEventListener.bind(viewport),
+    removeEventListener: viewport.removeEventListener.bind(viewport),
   });
-}
+  f.shell.updateTimer({ display: { kind: 'stopwatch', status: 'running', label: '00:02' } });
+  await f.settled(); f.request(true); await f.settled();
+  f.shell.collapse();
+  await new Promise(setImmediate);
+  assert.equal(f.elements.shell.style.opacity, '0');
+  viewport.dispatchEvent(new Event('resize'));
+  await new Promise(setImmediate);
+  assert.equal(f.elements.shell.style.opacity, '0');
+  Object.assign(window, { innerWidth: 280, innerHeight: 56 });
+  viewport.dispatchEvent(new Event('resize'));
+  await f.settled();
+  assert.equal(f.elements.shell.style.opacity, '');
+});
+
+test('capture collapse keeps a final-size capsule and opaque base through native resize', async () => {
+  const f = await setup();
+  f.shell.updateTimer({ display: { kind: 'stopwatch', status: 'running', label: '00:02', description: 'Synthetic timer' } });
+  await f.settled();
+  f.capture(1);
+  await f.settled();
+  const resize = f.holdNext('finish_shell');
+  f.shell.closeCapture({ saved: true });
+  await resize.entered;
+  try {
+    assert.equal(f.elements.bubble.style.width, '266px', 'visible text must not follow the changing panel width');
+    assert.equal(f.elements.bubble.style.height, '42px', 'text and ring must share the final capsule height from the first visible frame');
+    assert.equal(f.elements.shell.style.backgroundColor, 'rgb(37, 37, 37)');
+    const morph = f.elements.shell.animations.at(-1);
+    assert.ok(morph.every(frame => !('backgroundColor' in frame)), 'do not cancel an animated background at the native resize boundary');
+  } finally { resize.release(); await f.settled(); }
+  assert.equal(f.elements.shell.style.backgroundColor, 'rgb(37, 37, 37)', 'native resize must not coincide with clearing its opaque base');
+  assert.equal(f.elements.bubble.style.width, '');
+  assert.equal(f.elements.bubble.style.height, '');
+  const opening = f.holdNext('prepare_shell');
+  f.request(true); await opening.entered;
+  try { assert.equal(f.elements.shell.style.backgroundColor, '', 'theme is restored before the transparent card begins fading in'); }
+  finally { opening.release(); await f.settled(); }
+});
 
 // Resolve the viewport-relative CSS coordinate at the two sides of a native
 // resize. A resolved IPC promise need not mean AppKit has applied its frame yet.

@@ -1,3 +1,4 @@
+import { collapseTimerPanel } from './capsule-collapse.js';
 import { bindAutoCollapse } from './auto-collapse.js';
 import { bindHoverExpand } from './hover-expand.js';
 import { createBubble } from './bubble.js';
@@ -120,6 +121,7 @@ export function createShell({ isPinned, isHoverEnabled = () => false, isInteract
         const captureTransition = target ? targetCapture : capture;
         const surface = captureTransition ? captureView : card;
         // Keep the opening origin at the current shape even if opening acknowledges completion.
+        const closingTimerPanel = !target && !captureTransition && !desiredCapture && !!timer.display;
         const geometry = target ? appliedGeometry : desiredGeometry();
         if (target && !targetCapture && timer.display) onTimerOpen(timer.display.kind);
         if ((!target || targetCapture) && document.body.classList.contains('ghost')) {
@@ -129,6 +131,18 @@ export function createShell({ isPinned, isHoverEnabled = () => false, isInteract
         await ghostLayout.restore();
         const box = await adapter.prepare(target, geometry, captureTransition);
         const ball = collapsedSurface(geometry, box);
+        if (closingTimerPanel) {
+          await collapseTimerPanel({
+            host, card, bubble, ball, geometry, box, native: !!T,
+            begin: () => adapter.begin(false),
+            finish: () => adapter.finish(false, geometry),
+          });
+          appliedGeometry = geometry;
+          expanded = false;
+          bubble.disabled = false;
+          bubble.setAttribute('aria-expanded', 'false');
+          continue;
+        }
         const panel = { left: '8px', top: '8px', width: `${box.width - 16}px`, height: `${box.height - 16}px`, borderRadius: captureTransition ? '22px' : '24px' };
         const from = target ? ball : panel;
         const to = target ? panel : ball;
