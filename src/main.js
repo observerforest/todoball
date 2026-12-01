@@ -474,11 +474,15 @@ document.addEventListener("keydown", (e) => {
 
 window.addEventListener("focus", () => { if (updateLocked) return; renderDate(); render(false); if (shell.captureActive()) quickCapture.focus(); else workspace.focus(); });
 setInterval(() => render(false), 60e3); // refresh "due" highlighting
-// A single coalesced request checks for delayed iCloud records while the app is open.
 setInterval(() => {
   if (!dataLoaded || updateLocked) return;
-  void phoneSync.sync(); void captures.request(); void importInbox();
+  void phoneSync.sync();
 }, 30e3);
+// The directory watcher handles arrivals; retry a missed or failed capture import here.
+setInterval(() => {
+  if (!dataLoaded || updateLocked) return;
+  void captures.request();
+}, 5 * 60e3);
 
 function applyLanguage() {
   document.documentElement.lang = getLanguage() === "en" ? "en" : "zh-CN";
