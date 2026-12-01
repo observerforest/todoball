@@ -15,6 +15,9 @@ use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
+#[cfg(target_os = "macos")]
+#[path = "storage_download.rs"]
+mod storage_download;
 #[path = "task_write.rs"]
 mod task_write;
 
@@ -26,6 +29,8 @@ const WATCHED: [&str; 3] = [DATA_FILE, INBOX_FILE, crate::protocol::FILE];
 pub struct Storage {
     pub dir: PathBuf,
     pub icloud: bool,
+    #[cfg(target_os = "macos")]
+    downloads: storage_download::Downloads,
     /// Last modification time seen for each watched file, so we only report real changes.
     seen: Mutex<HashMap<&'static str, Option<SystemTime>>>,
 }
@@ -75,7 +80,11 @@ impl Storage {
         };
         let _ = fs::create_dir_all(&dir);
         let seen = WATCHED.iter().map(|n| (*n, mtime(&dir.join(n)))).collect();
-        Storage { dir, icloud, seen: Mutex::new(seen) }
+        Storage {
+            dir, icloud, seen: Mutex::new(seen),
+            #[cfg(target_os = "macos")]
+            downloads: storage_download::Downloads::default(),
+        }
     }
 
     fn path(&self, name: &str) -> Result<PathBuf, String> {
@@ -111,16 +120,6 @@ fn write_atomic(path: &Path, content: &str) -> std::io::Result<()> {
     fs::rename(&tmp, path)
 }
 
-/// iCloud may keep only a placeholder (".todos.json.icloud") until the file is needed.
-fn request_download(path: &Path) {
-    #[cfg(target_os = "macos")]
-    {
-        let _ = std::process::Command::new("brctl").arg("download").arg(path).spawn();
-    }
-    #[cfg(not(target_os = "macos"))]
-    let _ = path;
-}
-
 #[tauri::command]
 pub fn storage_info(app: AppHandle, storage: tauri::State<Storage>) -> StorageInfo {
     #[cfg(target_os = "windows")]
@@ -136,11 +135,22 @@ pub fn storage_info(app: AppHandle, storage: tauri::State<Storage>) -> StorageIn
 pub fn read_text(window: tauri::WebviewWindow, storage: tauri::State<Storage>, name: String) -> Result<Option<String>, String> {
     if !crate::capture::access::read_allowed(window.label(), &name) { return Err("capture_file_not_allowed".into()); }
     let path = storage.path(&name)?;
-    match fs::read_to_string(&path) {
+    read_file(&path, |_target| {
+        #[cfg(target_os = "macos")]
+        storage.downloads.request(_target, Path::new("/usr/bin/brctl"));
+    })
+}
+
+fn read_file(path: &Path, request_download: impl FnOnce(&Path)) -> Result<Option<String>, String> {
+    match fs::read_to_string(path) {
         Ok(s) => Ok(Some(s)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            request_download(&path);
-            if path.with_file_name(format!(".{}.icloud", name)).exists() {
+            // iCloud can keep an offloaded file as e.g. ".inbox.txt.icloud".
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            if let Ok(marker) = fs::metadata(path.with_file_name(format!(".{name}.icloud"))) {
+                if marker.is_file() {
+                    request_download(path);
+                }
                 return Err("file_not_ready".into());
             }
             Ok(None)
