@@ -5,6 +5,23 @@ const ZONED_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}
 const zonedTime = value => typeof value === 'string' && ZONED_DATE.test(value) && Number.isFinite(Date.parse(value));
 
 /**
+ * Validate a phone confirmation without accepting a task body or a mismatched filename.
+ * @param {string} name Basename returned by the native inbox reader.
+ * @param {unknown} value Parsed JSON with only the original UUID and zoned alarm time.
+ * @returns {{id: string, remindAt: number}|null} Confirmed alarm time in milliseconds.
+ */
+export function phoneReminderReceipt(name, value) {
+  if (typeof value?.id !== 'string' || !UUID.test(value.id) ||
+      ![`${value.id}.reminder.json`, `${value.id}.reminder.txt`].includes(name) ||
+      !zonedTime(value.remindAt) || Object.keys(value).length !== 2) return null;
+  // Date.parse normalizes dates such as February 30 and 24:00. Native
+  // acknowledgement rejects these; check the wall clock before applying it.
+  const wall = value.remindAt.slice(0, 19);
+  if (new Date(wall + 'Z').toISOString().slice(0, 19) !== wall) return null;
+  return { id: value.id, remindAt: Date.parse(value.remindAt) };
+}
+
+/**
  * Validate a Shortcut capture without interpreting phone text as reminder syntax.
  * @param {unknown} value Parsed JSON from one inbox line.
  * @returns {object|null} A task with the phone's stable ID, or null for an incomplete/unsupported capture.

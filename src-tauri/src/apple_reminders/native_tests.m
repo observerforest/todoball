@@ -142,6 +142,20 @@ int main(void) {
         assert([failed[@"applied"] count] == 0 && [failed[@"managedReminders"] count] == 0);
         assert([failed[@"errors"] count] == 1);
 
+        // The phone and EventKit can reach the Mac before the success receipt.
+        FTFakeStore *earlyStore = FTTestStore();
+        NSString *phoneID = @"11111111-1111-4111-8111-111111111111";
+        FTFakeReminder *early = [[FTFakeReminder alloc] init];
+        early.URL = [NSURL URLWithString:FTItemURL(phoneID)];
+        early.alarms = @[[EKAlarm alarmWithAbsoluteDate:[NSDate dateWithTimeIntervalSinceNow:3600]]];
+        [earlyStore.reminders addObject:early];
+        NSDictionary *base = FTTestItem(phoneID, nil);
+        FTRun(earlyStore, base, nil, NO);
+        assert(early.alarms.count == 1 && earlyStore.saves == 0);
+        NSMutableDictionary *renamedBase = [base mutableCopy]; renamedBase[@"text"] = @"Edited task";
+        FTRun(earlyStore, renamedBase, FTSignature(base), NO);
+        assert(early.alarms.count == 1 && earlyStore.saves == 0);
+
         NSDictionary *past = FTTestItem(@"past", @1);
         FTFakeStore *pastStore = FTTestStore();
         FTRun(pastStore, past, nil, NO);

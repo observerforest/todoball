@@ -167,10 +167,19 @@ static NSDictionary *FTSync(EKEventStore *store, NSDictionary *request) {
                 }
                 [applied addObject:@{@"id":identifier,@"signature":signature}]; continue;
             }
-            reminder.title = item[@"text"];
-            reminder.URL = [NSURL URLWithString:marker];
             NSDictionary *oldItem = previous ? [NSJSONSerialization JSONObjectWithData:[previous dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil] : nil;
             BOOL terminal = [item[@"status"] isEqual:@"done"] || [item[@"status"] isEqual:@"cancelled"];
+            // A UUID phone capture may precede its alarm receipt. A null time
+            // on an item that never owned a reminder is not a request to clear it.
+            if (!terminal && !previouslyManaged && ![item[@"appleReminder"] boolValue]
+                && ![item[@"remindAt"] isKindOfClass:NSNumber.class]
+                && ![oldItem[@"remindAt"] isKindOfClass:NSNumber.class]
+                && [[NSUUID alloc] initWithUUIDString:identifier] != nil) {
+                [applied addObject:@{@"id":identifier,@"signature":signature}];
+                continue;
+            }
+            reminder.title = item[@"text"];
+            reminder.URL = [NSURL URLWithString:marker];
             // A phone completion is left untouched until TodoBall explicitly
             // transitions its own completed/cancelled task back to active.
             if (terminal) reminder.completed = YES;

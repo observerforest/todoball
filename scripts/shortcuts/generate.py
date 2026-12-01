@@ -25,11 +25,12 @@ LABELS = {
         "intro": "记入 TodoBall，不访问提醒事项。可用 #work 等标签；时间文字不会自动变成提醒。",
         "reminderIntro": "记入 TodoBall 并建立 iPhone 提醒。导入时选择一份 iCloud 提醒事项清单；如已在 Mac 开启联动，请选同一份。时间单独选择；不要在内容里写 @明天 等提醒指令。",
         "prompt": "记什么？可用 #work 等标签。",
-        "when": "什么时候提醒？",
+        "when": "原文已存入 TodoBall 收件箱。什么时候提醒？取消或创建提醒失败，原文仍会保留。",
         "empty": "请输入事项内容，再重新运行。",
         "setup": "选择一份 iCloud 提醒事项清单；如已在 Mac 开启联动，请选同一份。请勿选“在我的 iPhone 上”的本机清单。",
-        "saved": "已记下，Mac 上的 TodoBall 会自动导入。",
-        "reminderSaved": "已设好提醒，Mac 上的 TodoBall 会自动导入。",
+        "saved": "已存入 TodoBall 收件箱，等待 Mac 导入。",
+        "reminderSaved": "原文已保存，Apple 提醒已设好。",
+        "reminderMissing": "原文已保存，Apple 没有返回已建好的提醒。",
     },
     "en": {
         "Capture": "TodoBall Capture",
@@ -37,11 +38,12 @@ LABELS = {
         "intro": "Capture into TodoBall without accessing Reminders. Optional #work tags are supported; time text does not create reminders.",
         "reminderIntro": "Capture into TodoBall and create an iPhone reminder. Choose an iCloud Reminders list during import; if Mac sync is already enabled, use the same list. Select the reminder time separately; @tomorrow-style text is not parsed here.",
         "prompt": "What to remember? Optional #work tag.",
-        "when": "When should your iPhone remind you?",
+        "when": "Your text is saved in the TodoBall inbox. When should your iPhone remind you? If you cancel or the reminder fails, your text is still saved.",
         "empty": "Enter a task, then run the shortcut again.",
         "setup": "Choose an iCloud Reminders list. If Mac sync is already enabled, use that same list. Do not choose a local On My iPhone list.",
-        "saved": "Saved. TodoBall on your Mac will pick it up.",
-        "reminderSaved": "Reminder set. TodoBall on your Mac will pick it up.",
+        "saved": "Saved to the TodoBall inbox. Waiting for your Mac to import it.",
+        "reminderSaved": "Your text is saved and your Apple reminder is set.",
+        "reminderMissing": "Your text is saved. Apple did not return a created reminder.",
     },
 }
 
@@ -111,42 +113,38 @@ def build_workflow(language: str, variant: str) -> dict:
             "WFWorkflowActionParameters": {"UUID": action_id(name), **parameters},
         })
 
-    def payload(with_reminder: bool) -> None:
-        suffix = "reminder" if with_reminder else "plain"
+    def save_capture() -> None:
         values = {
             "kind": "todoball.capture",
             "version": 1,
             "id": output("Task ID"),
-            "text": output("Task text"),
+            "text": output("Provided text"),
             "createdAt": output("Capture time ISO"),
-            "appleReminder": with_reminder,
+            "appleReminder": False,
         }
-        if with_reminder:
-            values["remindAt"] = output("Reminder time ISO")
-        add("dictionary", f"Record {suffix}", WFItems={
+        add("dictionary", "Record plain", WFItems={
             "Value": {"WFDictionaryFieldValueItems": [dictionary_field(k, v) for k, v in values.items()]},
             "WFSerializationType": "WFDictionaryFieldValue",
         })
         # Dictionary -> Text uses Shortcuts' JSON encoder, so quotes, slashes,
         # emoji and newlines in the user's text cannot inject another record.
-        add("detect.text", f"JSON {suffix}", WFInput=attachment(output(f"Record {suffix}")))
-        source = f"JSON {suffix}"
-        if not with_reminder:
-            # Shortcuts' dictionary editor has no null type. Add one fixed JSON
-            # property after serialization; never interpolate unescaped text.
-            add("text.replace", "Null reminder time", WFInput=token(output(source)),
-                WFReplaceTextFind=r"\}\s*$", WFReplaceTextReplace=',"remindAt":null}',
-                WFReplaceTextRegularExpression=True, WFReplaceTextCaseSensitive=True)
-            source = "Null reminder time"
-        add("text.replace", f"JSON line {suffix}", WFInput=token(output(source)),
+        add("detect.text", "JSON plain", WFInput=attachment(output("Record plain")))
+        source = "JSON plain"
+        # Shortcuts' dictionary editor has no null type. Add one fixed JSON
+        # property after serialization; never interpolate unescaped text.
+        add("text.replace", "Null reminder time", WFInput=token(output(source)),
+            WFReplaceTextFind=r"\}\s*$", WFReplaceTextReplace=',"remindAt":null}',
+            WFReplaceTextRegularExpression=True, WFReplaceTextCaseSensitive=True)
+        source = "Null reminder time"
+        add("text.replace", "JSON line plain", WFInput=token(output(source)),
             WFReplaceTextFind=r"[\r\n]", WFReplaceTextReplace="",
             WFReplaceTextRegularExpression=True, WFReplaceTextCaseSensitive=True)
         # Each capture has its own immutable file. A desktop acknowledgement
         # cannot overwrite a simultaneous capture from this or another phone.
-        add("documentpicker.save", f"Save {suffix}", WFInput=attachment(output(f"JSON line {suffix}")),
+        add("documentpicker.save", "Save plain", WFInput=attachment(output("JSON line plain")),
             WFFileDestinationPath=token("TodoBall/captures/", output("Task ID"), ".json"),
             WFAskWhereToSave=False, WFSaveFileOverwrite=False)
-        add("notification", f"Saved {suffix}", WFNotificationActionBody=labels["reminderSaved" if with_reminder else "saved"])
+        add("notification", "Saved plain", WFNotificationActionBody=labels["saved"])
 
     add("comment", "About", WFCommentActionText=labels["reminderIntro" if with_reminder else "intro"])
     add("ask", "Provided text", WFAskActionPrompt=labels["prompt"], WFInputType="Text",
@@ -174,6 +172,7 @@ def build_workflow(language: str, variant: str) -> dict:
     add("file.createfolder", "Root folder", WFFilePath="TodoBall")
     add("file.createfolder", "Capture folder", WFFilePath="captures",
         WFFolder=attachment(output("Root folder")))
+    save_capture()
     import_questions = []
     if with_reminder:
         add("gettext", "Reminder link", WFTextActionText=token("todoball://task/", output("Task ID")))
@@ -190,8 +189,25 @@ def build_workflow(language: str, variant: str) -> dict:
             WFAlertEnabled="Alert", WFAlertCondition="At Time",
             WFAlertCustomTime=token(output("Reminder time")),
             WFURL=token(output("Reminder link")), WFCalendarItemNotes=token(output("Reminder link")))
-        # Failure or denied permission stops before any appleReminder:true record.
-    payload(with_reminder)
+        # A hard system error stops Shortcuts. The file receipt and the time
+        # prompt above have already told the user the original is safe.
+        confirmed = action_id("Apple returned reminder")
+        add("conditional", "Check Apple result", WFInput=conditional_input(output("Apple reminder")),
+            WFCondition=100, WFControlFlowMode=0, GroupingIdentifier=confirmed)
+        add("dictionary", "Reminder receipt", WFItems={
+            "Value": {"WFDictionaryFieldValueItems": [
+                dictionary_field("id", output("Task ID")),
+                dictionary_field("remindAt", output("Reminder time ISO")),
+            ]}, "WFSerializationType": "WFDictionaryFieldValue",
+        })
+        add("detect.text", "Receipt JSON", WFInput=attachment(output("Reminder receipt")))
+        add("documentpicker.save", "Save reminder receipt", WFInput=attachment(output("Receipt JSON")),
+            WFFileDestinationPath=token("TodoBall/captures/", output("Task ID"), ".reminder.json"),
+            WFAskWhereToSave=False, WFSaveFileOverwrite=False)
+        add("notification", "Apple reminder set", WFNotificationActionBody=labels["reminderSaved"])
+        add("conditional", "Missing Apple result", WFControlFlowMode=1, GroupingIdentifier=confirmed)
+        add("notification", "Reminder unavailable", WFNotificationActionBody=labels["reminderMissing"])
+        add("conditional", "End Apple result", WFControlFlowMode=2, GroupingIdentifier=confirmed)
     add("conditional", "Empty branch", WFControlFlowMode=1, GroupingIdentifier=nonempty)
     add("showresult", "Empty content", Text=labels["empty"])
     add("conditional", "End content check", WFControlFlowMode=2, GroupingIdentifier=nonempty)

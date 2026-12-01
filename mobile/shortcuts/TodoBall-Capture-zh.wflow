@@ -498,9 +498,9 @@
 												<key>Type</key>
 												<string>ActionOutput</string>
 												<key>OutputUUID</key>
-												<string>1A654C73-D6D9-5655-BBF1-C77EF5A4EAAD</string>
+												<string>94844AC5-E805-5497-8713-E31CDA95D994</string>
 												<key>OutputName</key>
-												<string>Task text</string>
+												<string>Provided text</string>
 											</dict>
 										</dict>
 									</dict>
@@ -730,7 +730,7 @@
 				<key>UUID</key>
 				<string>DE16D68C-3395-5247-A954-3E0FDAF6CCBA</string>
 				<key>WFNotificationActionBody</key>
-				<string>已记下，Mac 上的 TodoBall 会自动导入。</string>
+				<string>已存入 TodoBall 收件箱，等待 Mac 导入。</string>
 			</dict>
 		</dict>
 		<dict>

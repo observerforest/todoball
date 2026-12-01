@@ -41,18 +41,29 @@ Each capture is saved as a separate JSON file named after its task ID:
   "id": "a UUID generated during this run",
   "text": "the entered task text",
   "createdAt": "an ISO 8601 date including time and UTC offset",
-  "remindAt": "an ISO 8601 date including time and UTC offset, or null",
-  "appleReminder": true
+  "remindAt": null,
+  "appleReminder": false
 }
 ```
 
-`appleReminder` is `false` for plain captures. The reminder shortcut creates the
-Apple reminder **before** saving its record. If permission or creation fails,
-Shortcuts stops and does not claim the capture was saved. Its URL and notes both
-contain `todoball://task/<id>` so the desktop can locate the original reminder
-even when iCloud delivers the capture file before the reminder record. Separate
-files avoid shared append/consume races between phones and the desktop. The
-shortcut does not overwrite existing files.
+Both workflows save the full input to this ordinary capture before requesting a
+time or accessing Reminders. A trimmed copy is used to check for blank input.
+The inbox notification confirms the file write. The time prompt also explains
+that cancelling or an Apple error leaves the original saved, even if Shortcuts
+immediately stops the run.
+
+After Apple returns a created reminder, the reminder workflow writes a second,
+immutable file named `<UUID>.reminder.json`. Its only fields are `id` and
+`remindAt` (the original alarm time in ISO 8601 format with a timezone).
+Only then does it send the separate reminder success notification. The Apple
+reminder carries `todoball://task/<id>` in both URL and notes. The desktop
+matches the receipt to the task by ID and can wait for either file to arrive
+first. It also reads the `.reminder.txt` variant when Shortcuts substitutes
+a text extension. Older combined captures with `appleReminder:true` still
+carry their original time in the capture itself. Earlier desktop versions
+cannot process separate receipts. Upgrade every Mac with Apple Reminders sync
+enabled before replacing the iPhone shortcut: an older mirror may otherwise
+clear the alarm when it sees the initial task without a date.
 
 Task IDs are generated at runtime from four random integers plus the capture
 timestamp, SHA-256 and UUID-v4 formatting. The constant action UUIDs in the
@@ -68,7 +79,7 @@ ensure all four checked-in workflow sources match the generator.
 Date-field parameters (`format.date`'s `WFDate` and the reminder's
 `WFAlertCustomTime`) use a one-variable `WFTextTokenString`, not a bare
 attachment. The reminder references the original date-and-time selection;
-the record uses its separately formatted ISO 8601 value. Tests check both
+the success receipt uses its separately formatted ISO 8601 value. Tests check both
 bindings so a disconnected date field cannot silently pass the contract.
 
 User text is placed in a native Dictionary and converted to JSON by Shortcuts.
@@ -76,10 +87,12 @@ The workflow removes JSON formatting line breaks after encoding, preserving
 escaped line breaks inside text. Plain capture adds the fixed `remindAt:null`
 property after serialization because the dictionary editor has no null type.
 
-If the final capture-file save fails after the Apple reminder was created, the phone
-reminder remains and Shortcuts shows the write error. Do not automatically rerun
-the capture: that would be a new task with a new ID. This flow is not a transaction
-across Apple Reminders and iCloud Drive.
+If the original cannot be saved, no Apple reminder is attempted. If receipt
+storage fails after Apple succeeds, the original and the system reminder
+survive; a desktop may lack the association. Check the system reminder before
+running again: another capture would receive a new ID. The shortcuts impose
+no text length check. The 0.6 desktop retains its 8,000 UTF-16 unit and
+64 KiB limits; ineligible originals remain in the inbox.
 
 ## Signing and validation
 

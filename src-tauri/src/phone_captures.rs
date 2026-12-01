@@ -32,11 +32,12 @@ struct Candidate {
 }
 
 fn valid_name(name: &str) -> bool {
-    // Shortcuts can infer .txt when saving its JSON text output.
-    if !((name.len() == 41 && name.ends_with(".json")) || (name.len() == 40 && name.ends_with(".txt"))) { return false; }
-    name.as_bytes()[..36].iter().enumerate().all(|(i, byte)| {
-        if [8, 13, 18, 23].contains(&i) { *byte == b'-' } else { byte.is_ascii_hexdigit() }
-    })
+    // Shortcuts can infer .txt when saving JSON text, including receipts.
+    let Some((id, suffix)) = name.split_once('.') else { return false; };
+    id.len() == 36 && matches!(suffix, "json" | "txt" | "reminder.json" | "reminder.txt")
+        && id.bytes().enumerate().all(|(i, byte)| {
+            if [8, 13, 18, 23].contains(&i) { byte == b'-' } else { byte.is_ascii_hexdigit() }
+        })
 }
 
 fn regular(metadata: &Metadata) -> bool {
@@ -214,7 +215,12 @@ fn zoned_time(value: &str) -> bool {
 fn valid_record(name: &str, content: &str) -> bool {
     if !valid_name(name) || content.len() as u64 > LIMIT { return false; }
     let Ok(value) = serde_json::from_str::<serde_json::Value>(content) else { return false; };
-    value["kind"] == "todoball.capture" && value["version"] == 1 && value["id"] == &name[..36]
+    if value["id"] != &name[..36] { return false; }
+    if name[36..].starts_with(".reminder.") {
+        return value.as_object().is_some_and(|fields| fields.len() == 2)
+            && value["remindAt"].as_str().is_some_and(zoned_time);
+    }
+    value["kind"] == "todoball.capture" && value["version"] == 1
         && value["text"].as_str().is_some_and(|text| !text.trim().is_empty() && text.encode_utf16().count() <= 8000)
         && value["createdAt"].as_str().is_some_and(zoned_time)
         && value.get("remindAt").is_some_and(|time| time.is_null() || time.as_str().is_some_and(zoned_time))
@@ -415,6 +421,28 @@ mod tests {
         assert!(acknowledge(&root, &name, &content).unwrap());
         assert!(!root.join(name).exists());
         assert_eq!(fs::read_to_string(root.join("unrelated.txt")).unwrap(), "Keep this file");
+    }
+
+    #[test]
+    fn reminder_receipt_is_acknowledged_independently_of_the_original() {
+        let temp = TestDirectory::new();
+        let root = temp.captures();
+        let name = format!("{ID}.reminder.json");
+        let content = json!({"id": ID, "remindAt": "2026-12-02T10:00:00+08:00"}).to_string();
+        let original = record(ID, "Saved original");
+        fs::write(root.join(NAME), &original).unwrap();
+        fs::write(root.join(&name), &content).unwrap();
+        assert_eq!(read_batch(&root, &mut 0).unwrap().len(), 2);
+        assert!(!acknowledge(&root, &name, &original).unwrap());
+        assert!(!valid_record(NAME, &content));
+        assert!(!valid_record(&name, &content.replace(ID, "00000000-0000-4000-8000-000000000001")));
+        assert!(!valid_record(&name, &content.replace("10:00:00+08:00", "10:00:00")));
+        assert!(!valid_record(&name, &json!({"id":ID,"remindAt":"2026-12-02T10:00:00Z","text":"unrelated"}).to_string()));
+        assert!(acknowledge(&root, &name, &content).unwrap());
+        let inferred = format!("{ID}.reminder.txt");
+        fs::write(root.join(&inferred), &content).unwrap();
+        assert!(acknowledge(&root, &inferred, &content).unwrap());
+        assert_eq!(fs::read_to_string(root.join(NAME)).unwrap(), original);
     }
 
     #[test]

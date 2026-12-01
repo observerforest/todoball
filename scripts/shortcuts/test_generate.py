@@ -55,33 +55,34 @@ class CaptureShortcutContract(unittest.TestCase):
             self.assertFalse(any(a["WFWorkflowActionIdentifier"] == "is.workflow.actions.choosefrommenu"
                                  for a in actions))
 
-    def test_success_uses_nonblocking_notifications_after_the_capture_is_saved(self):
-        messages = {
-            ("zh", "Capture"): "已记下，Mac 上的 TodoBall 会自动导入。",
-            ("en", "Capture"): "Saved. TodoBall on your Mac will pick it up.",
-            ("zh", "Reminder"): "已设好提醒，Mac 上的 TodoBall 会自动导入。",
-            ("en", "Reminder"): "Reminder set. TodoBall on your Mac will pick it up.",
-        }
+    def test_save_receipt_names_the_inbox_and_preserves_the_installed_shortcut_names(self):
+        receipts = {"zh": "已存入 TodoBall 收件箱，等待 Mac 导入。",
+                    "en": "Saved to the TodoBall inbox. Waiting for your Mac to import it."}
         names = {"zh": {"Capture": "TodoBall速记", "Reminder": "TodoBall速记提醒"},
                  "en": {"Capture": "TodoBall Capture", "Reminder": "TodoBall Reminder"}}
-        for (language, variant), message in messages.items():
-            workflow = build_workflow(language, variant)
-            actions = workflow["WFWorkflowActions"]
-            by_id = {a["WFWorkflowActionParameters"]["UUID"]: a for a in actions}
-            suffix = "plain" if variant == "Capture" else "reminder"
-            action = by_id[action_id("Saved " + suffix)]
-            self.assertEqual(action["WFWorkflowActionIdentifier"], "is.workflow.actions.notification")
-            parameters = action["WFWorkflowActionParameters"]
-            self.assertEqual(parameters["WFNotificationActionBody"], message)
-            self.assertNotIn("Text", parameters)
-            self.assertGreater(actions.index(action), actions.index(by_id[action_id("Save " + suffix)]))
-            self.assertEqual(workflow["WFWorkflowName"], names[language][variant])
+        for language, variant in variants():
+            with self.subTest(language=language, variant=variant):
+                workflow = build_workflow(language, variant)
+                actions = workflow["WFWorkflowActions"]
+                self.assertEqual(workflow["WFWorkflowName"], names[language][variant])
+                save = next(i for i, action in enumerate(actions)
+                            if action["WFWorkflowActionIdentifier"] == "is.workflow.actions.documentpicker.save")
+                receipts_after_save = [action["WFWorkflowActionParameters"]["WFNotificationActionBody"]
+                                       for action in actions[save + 1:]
+                                       if action["WFWorkflowActionIdentifier"] == "is.workflow.actions.notification"]
+                if variant == "Capture":
+                    self.assertEqual(receipts_after_save, [receipts[language]])
+                else:
+                    self.assertTrue(receipts_after_save)
 
     def test_if_input_uses_the_condition_selector_instead_of_a_bare_attachment(self):
         for language, variant in variants():
             actions = build_workflow(language, variant)["WFWorkflowActions"]
             conditionals = [a["WFWorkflowActionParameters"] for a in actions
                             if a["WFWorkflowActionIdentifier"] == "is.workflow.actions.conditional"]
+            start = next(p for p in conditionals if p["WFControlFlowMode"] == 0
+                         and p.get("WFInput", {}).get("Variable", {}).get("Value", {}).get("OutputUUID") == action_id("Task text"))
+            conditionals = [p for p in conditionals if p["GroupingIdentifier"] == start["GroupingIdentifier"]]
             start, otherwise, end = conditionals
             self.assertEqual([p["WFControlFlowMode"] for p in conditionals], [0, 1, 2])
             self.assertEqual(len({p["GroupingIdentifier"] for p in conditionals}), 1)
@@ -139,12 +140,14 @@ class CaptureShortcutContract(unittest.TestCase):
                 self.assertNotIn(parameters["UUID"], seen)
                 seen.add(parameters["UUID"])
 
-    def test_phone_record_is_written_after_apple_reminder_creation(self):
+    def test_phone_record_is_saved_before_apple_reminder_creation(self):
         for language in LABELS:
             actions = build_workflow(language, "Reminder")["WFWorkflowActions"]
             positions = {a["WFWorkflowActionParameters"]["UUID"]: i for i, a in enumerate(actions)}
-            self.assertLess(positions[action_id("Apple reminder")], positions[action_id("Record reminder")])
-            self.assertLess(positions[action_id("Record reminder")], positions[action_id("Save reminder")])
+            saves = [index for index, action in enumerate(actions)
+                     if action["WFWorkflowActionIdentifier"] == "is.workflow.actions.documentpicker.save"]
+            self.assertLess(saves[0], positions[action_id("Apple reminder")],
+                            "save the capture before a denied or interrupted Apple action")
             reminder = actions[positions[action_id("Apple reminder")]]["WFWorkflowActionParameters"]
             self.assertEqual(reminder["WFURL"], reminder["WFCalendarItemNotes"])
             self.assertEqual(reminder["WFURL"]["Value"]["attachmentsByRange"]["{0, 1}"]["OutputUUID"], action_id("Reminder link"))
@@ -152,30 +155,28 @@ class CaptureShortcutContract(unittest.TestCase):
             self.assertEqual(reminder["WFAlertCondition"], "At Time")
             self.assertEqual(reminder["WFAlertCustomTime"]["Value"]["attachmentsByRange"]["{0, 1}"]["OutputUUID"], action_id("Reminder time"))
 
-    def test_payload_uses_native_json_encoding_and_a_unique_file_per_record(self):
-        for suffix, reminder in [("plain", False), ("reminder", True)]:
-            actions = build_workflow("zh", "Reminder" if reminder else "Capture")["WFWorkflowActions"]
-            by_id = {a["WFWorkflowActionParameters"]["UUID"]: a for a in actions}
-            record = by_id[action_id("Record " + suffix)]
-            fields = record["WFWorkflowActionParameters"]["WFItems"]["Value"]["WFDictionaryFieldValueItems"]
-            fields = {field["WFKey"]["Value"]["string"]: field for field in fields}
-            self.assertEqual(fields["kind"]["WFValue"]["Value"]["string"], "todoball.capture")
-            self.assertEqual(fields["version"]["WFItemType"], 3)
-            self.assertEqual(fields["appleReminder"]["WFItemType"], 4)
-            self.assertEqual(fields["appleReminder"]["WFValue"]["Value"], reminder)
-            self.assertEqual(fields["id"]["WFValue"]["Value"]["attachmentsByRange"]["{0, 1}"]["OutputUUID"], action_id("Task ID"))
-            self.assertEqual(by_id[action_id("JSON " + suffix)]["WFWorkflowActionIdentifier"], "is.workflow.actions.detect.text")
-            save = by_id[action_id("Save " + suffix)]["WFWorkflowActionParameters"]
-            self.assertEqual(by_id[action_id("Save " + suffix)]["WFWorkflowActionIdentifier"], "is.workflow.actions.documentpicker.save")
-            self.assertEqual(save["WFFileDestinationPath"]["Value"]["string"], "TodoBall/captures/\ufffc.json")
-            self.assertEqual(save["WFFileDestinationPath"]["Value"]["attachmentsByRange"]["{18, 1}"]["OutputUUID"], action_id("Task ID"))
-            self.assertFalse(save["WFAskWhereToSave"])
-            self.assertFalse(save["WFSaveFileOverwrite"])
-            if not reminder:
-                replacement = by_id[action_id("Null reminder time")]["WFWorkflowActionParameters"]
-                self.assertEqual(replacement["WFReplaceTextReplace"], ',"remindAt":null}')
-            else:
-                self.assertEqual(fields["remindAt"]["WFValue"]["Value"]["attachmentsByRange"]["{0, 1}"]["OutputUUID"], action_id("Reminder time ISO"))
+    def test_initial_capture_uses_native_json_encoding_and_a_unique_file_per_task(self):
+        for language, variant in variants():
+            with self.subTest(language=language, variant=variant):
+                actions = build_workflow(language, variant)["WFWorkflowActions"]
+                save = next(action for action in actions
+                            if action["WFWorkflowActionIdentifier"] == "is.workflow.actions.documentpicker.save")
+                before_save = {action["WFWorkflowActionIdentifier"]: action["WFWorkflowActionParameters"]
+                               for action in actions[:actions.index(save)]}
+                fields = before_save["is.workflow.actions.dictionary"]["WFItems"]["Value"]["WFDictionaryFieldValueItems"]
+                fields = {field["WFKey"]["Value"]["string"]: field for field in fields}
+                self.assertEqual(fields["kind"]["WFValue"]["Value"]["string"], "todoball.capture")
+                self.assertEqual(fields["version"]["WFItemType"], 3)
+                self.assertEqual(fields["appleReminder"]["WFItemType"], 4)
+                self.assertFalse(fields["appleReminder"]["WFValue"]["Value"])
+                id_token = fields["id"]["WFValue"]["Value"]["attachmentsByRange"]["{0, 1}"]
+                self.assertEqual(id_token["OutputUUID"], action_id("Task ID"))
+                self.assertIn("is.workflow.actions.detect.text", before_save)
+                path = save["WFWorkflowActionParameters"]["WFFileDestinationPath"]["Value"]
+                self.assertEqual(path["string"], "TodoBall/captures/\ufffc.json")
+                self.assertEqual(path["attachmentsByRange"]["{18, 1}"]["OutputUUID"], id_token["OutputUUID"])
+                self.assertFalse(save["WFWorkflowActionParameters"]["WFAskWhereToSave"])
+                self.assertFalse(save["WFWorkflowActionParameters"]["WFSaveFileOverwrite"])
 
     def test_import_question_selects_the_reminder_list_without_private_identifiers(self):
         for language in LABELS:

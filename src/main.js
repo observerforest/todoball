@@ -210,6 +210,7 @@ function openTimer(kind) { focusNavigation.open(kind); }
 $('focus-collapse').addEventListener('click', () => shell.collapse());
 const captures = createCaptureImporter({
   invoke, items: () => data.items, append: items => data.items.push(...items), persist,
+  transact: propose => repository.transact(propose),
   changed: () => render(false), report: issue => phoneSync.setCaptureIssue(issue),
 });
 const inboxImporter = createLegacyImporter({

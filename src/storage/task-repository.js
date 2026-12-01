@@ -106,12 +106,19 @@ export function createTaskRepository({ invoke, getData, setData, onSaved = () =>
     for (let attempt = 0; attempt < attempts; attempt++) {
       const snapshot = await readTaskSnapshot(invoke);
       const candidate = merge(snapshot.data, getData());
-      const patches = propose(candidate.items);
+      // Returning null is an observation-only transaction (e.g. iCloud has
+      // not delivered the source task); it must not emit a save or sync event.
+      const patches = propose(candidate.items, snapshot.data.items);
+      if (patches === null) return 0;
       if (!patches.length) { setData(candidate); onSaved(); return 0; }
+      const generation = requested;
+      const localRevisions = new Map(getData().items.map(item => [item.id, item.updatedAt]));
+      const patchRevisions = new Map();
       for (const { id, changes } of patches) {
         const item = candidate.items.find(item => item.id === id);
         if (!item) throw new Error('task_not_found');
         touch(item, changes);
+        patchRevisions.set(id, item.updatedAt);
       }
       try {
         await invoke('write_data_if_unchanged', { json: JSON.stringify(candidate, null, 1), view: viewText(candidate), expected: snapshot.raw });
@@ -119,7 +126,19 @@ export function createTaskRepository({ invoke, getData, setData, onSaved = () =>
         if (!['data_conflict', 'data_busy'].some(code => String(error).includes(code)) || attempt + 1 === attempts) throw error;
         await wait(25 * (attempt + 1)); continue;
       }
-      setData(merge(candidate, getData())); onSaved(); return patches.length;
+      const latest = getData();
+      // A user edit may have arrived while the native transaction awaited
+      // its receipt. If both clocks chose the same revision, keep the later
+      // local edit and let its already queued save win the next disk merge.
+      if (requested !== generation) {
+        for (const item of latest.items) {
+          const persisted = patchRevisions.get(item.id);
+          if (persisted !== undefined && localRevisions.get(item.id) !== item.updatedAt && item.updatedAt <= persisted) {
+            item.updatedAt = persisted + 1;
+          }
+        }
+      }
+      setData(merge(candidate, latest)); onSaved(); return patches.length;
     }
     return 0;
   }
