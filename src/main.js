@@ -36,6 +36,8 @@ import { createPhoneSync } from './phone/sync.js';
 import { createReminderBridge } from './reminders/bridge.js';
 import { isReminderReceipt, taskForReminderReceipt } from './reminders/receipt.js';
 import { createCaptureImporter } from './phone/importer.js';
+import { renderBlockedDrafts } from './storage/blocked-drafts.js';
+import { isNewerTaskSchema } from './storage/task-document.js';
 import { createTaskRepository } from './storage/task-repository.js';
 import { createTaskLifecycle } from './storage/task-lifecycle.js';
 import { renderStorageStatus } from './storage/status.js';
@@ -73,6 +75,7 @@ const SETTINGS = "todoball.settings.v1"; // per-computer settings stay local
 
 let data = emptyData();
 let dataLoaded = false;
+let newerTaskLibrary = false;
 let settings = Object.assign({ pinned: false, ghostOpacity: 35, hoverExpand: false, alwaysOnTop: false, theme: 'system', autoCheckUpdates: true, mcpReconnectNoticeInstallId: null }, loadLocal(SETTINGS, {}));
 let updateLocked = false;
 let tab = "todo";
@@ -159,7 +162,7 @@ function updateStorageBlocker() {
   return updateBlocker({
     capture: { draft: localCapture.draft || separateCapture.draft, pending: localCapture.pending || separateCapture.pending }, protocol: protocol.snapshot(), inputText: parseGroupInput(input).text,
     editorOpen: !!editing || schedule.editing(),
-    importing: !dataLoaded || inboxImporter.pending() || captures.pending() || dataSync.snapshot().phase === 'syncing' || phoneSync.snapshot().busy || completion.active.size > 0,
+    importing: (!dataLoaded && !newerTaskLibrary) || inboxImporter.pending() || captures.pending() || dataSync.snapshot().phase === 'syncing' || phoneSync.snapshot().busy || completion.active.size > 0,
   });
 }
 const preferences = createSettings({
@@ -208,13 +211,18 @@ const workspace = createWorkspace(
 );
 function openTimer(kind) { focusNavigation.open(kind); }
 $('focus-collapse').addEventListener('click', () => shell.collapse());
+function appendImportedTasks(items) {
+  // An already-running inbox read can finish after the task library changed.
+  if (!dataLoaded) throw Error('data_not_ready');
+  data.items.push(...items);
+}
 const captures = createCaptureImporter({
-  invoke, items: () => data.items, append: items => data.items.push(...items), persist,
+  invoke, items: () => data.items, append: appendImportedTasks, persist,
   transact: propose => repository.transact(propose),
   changed: () => render(false), report: issue => phoneSync.setCaptureIssue(issue),
 });
 const inboxImporter = createLegacyImporter({
-  invoke, items: () => data.items, append: items => data.items.push(...items), persist,
+  invoke, items: () => data.items, append: appendImportedTasks, persist,
   changed: () => render(false),
 });
 listen('phone-captures-changed', () => { if (dataLoaded && !updateLocked) void captures.request(); });
@@ -230,16 +238,31 @@ const taskLifecycle = createTaskLifecycle({
   readLegacy: () => loadLocal(LEGACY_KEY, null),
   clearLegacy: () => localStorage.removeItem(LEGACY_KEY),
   initializeContext: () => protocol.reload(),
-  onWaiting() {
-    dataLoaded = false; phoneSync.setDataReady(false); refreshStorageStatus();
+  onWaiting(error) {
+    dataLoaded = false;
+    phoneSync.setDataReady(false);
+    if (isNewerTaskSchema(error) && !newerTaskLibrary) {
+      newerTaskLibrary = true;
+      data = emptyData();
+      if (!reminderDraft) editing = null;
+      lastTaskReminders = [];
+      completion.cancelAll();
+      undo.dismiss();
+      schedule.hideTransient();
+      if (!schedule.draftText()) schedule.resetEditor();
+      render(false);
+    }
+    refreshStorageStatus();
   },
   onReady() {
+    if (newerTaskLibrary) schedule.refreshDraftSources(data.items);
+    newerTaskLibrary = false;
     dataLoaded = true; phoneSync.setDataReady(true); refreshStorageStatus(); render(false);
     if (!updateLocked) { void importInbox(); void captures.request(); void phoneSync.sync(); }
   },
 });
 const quickCapture = createQuickCapture({ root: $('quick-capture'), save: item => repository.add(item), ready: () => dataLoaded && !updateLocked,
-  close: options => shell.closeCapture(options) });
+  newer: () => newerTaskLibrary, close: options => shell.closeCapture(options) });
 const dataSync = createDataSync({
   reload, importInbox, importCaptures: () => captures.request(),
   captureIssue: () => phoneSync.snapshot().captureIssue,
@@ -251,8 +274,15 @@ const syncButton = createSyncButton({
   context: () => !T ? 'preview' : storageInfo ? storageInfo.icloud ? 'cloud' : 'local' : null,
 });
 function refreshStorageStatus() {
+  $('workspace-base').classList.toggle('newer-task-library', newerTaskLibrary);
+  quickCapture.refresh();
+  renderBlockedDrafts($('storage-drafts'), newerTaskLibrary ? [
+    { text: parseGroupInput(input).text ? input.value : '', clear() { input.value = ''; refreshStorageStatus(); } },
+    { text: schedule.draftText(), clear() { schedule.resetEditor(); refreshStorageStatus(); } },
+    { text: reminderDraft, clear() { reminderDraft = null; editing = null; refreshStorageStatus(); } },
+  ] : []);
   renderStorageStatus({ root: $('storage-status'), pages: [$('todo-page'), $('schedule-page')], input,
-    ready: dataLoaded, pending: repository.hasPending(), translate: t });
+    ready: dataLoaded, newer: newerTaskLibrary, pending: repository.hasPending(), translate: t });
 }
 listen('file-changed', event => {
   if (updateLocked) return;
@@ -293,8 +323,10 @@ $("add").addEventListener("submit", (e) => {
 const find = (id) => data.items.find((x) => x.id === String(id));
 
 function change(id, changes) {
+  if (!dataLoaded) return;
   const it = find(id);
-  if (it) touch(it, changes);
+  if (!it) return;
+  touch(it, changes);
   render();
 }
 const completion = createCompletion({ find, patch: (...args) => repository.patchIf(...args), render: () => render(false),
@@ -336,6 +368,7 @@ function renderReminder() {
   reminderPopover.update(item && !item.deleted && isActive(item) ? item : null, picker);
 }
 function setReminder(id, at) {
+  if (!dataLoaded) return;
   editing = null;
   reminderDraft = null;
   change(id, { remindAt: at, notified: false });
@@ -414,6 +447,7 @@ function render(save = true) {
 
   const shown = items.filter((x) => x.status === tab);
   list.innerHTML = "";
+  if (newerTaskLibrary) return;
   if (!shown.length) {
     const empty = document.createElement("div");
     empty.className = "empty";
@@ -467,8 +501,8 @@ document.addEventListener("keydown", (e) => {
   if (e.defaultPrevented || e.key !== "Escape") return;
   if (statusMenu.close(true)) { e.preventDefault(); return; }
   if (workspace.dismiss()) { e.preventDefault(); return; }
-  if (schedule.dismiss()) return;
-  if (editing) { editing = null; render(false); }
+  if (!newerTaskLibrary && schedule.dismiss()) return;
+  if (!newerTaskLibrary && editing) { editing = null; render(false); }
   else if (!settings.pinned) shell.collapse();
 });
 

@@ -7,9 +7,10 @@ import { createProtocolStore } from './protocol-store.mjs';
  * Register protocol reads and revision-checked writes of personal conventions.
  * @param {import('@modelcontextprotocol/sdk/server/mcp.js').McpServer} server MCP host.
  * @param {string} directory Shared task data directory.
+ * @param {() => void} checkAccess Rejects tools when the shared task file requires a newer app.
  * @returns {void} Adds read_protocol and write_protocol; built-in instructions remain read-only.
  */
-export function registerProtocolTools(server, directory) {
+export function registerProtocolTools(server, directory, checkAccess) {
   const store = createProtocolStore(directory);
   const fail = error => ({ isError: true, content: [{ type: 'text', text:
     String(error).includes('protocol_conflict') ? 'protocol_conflict: 约定已更新。请先 read_protocol，合并用户要改的部分后再提交新 revision；不要盲目覆盖。'
@@ -26,6 +27,7 @@ export function registerProtocolTools(server, directory) {
     },
     annotations: { readOnlyHint: true, openWorldHint: false },
   }, async ({ language = 'zh', known_content_version }) => {
+    checkAccess();
     try {
       const value = store.read();
       return protocolReadResult(value, language, known_content_version);
@@ -40,6 +42,7 @@ export function registerProtocolTools(server, directory) {
     },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
   }, async ({ personal_notes, expected_revision }) => {
+    checkAccess();
     try {
       const value = store.write(personal_notes, expected_revision);
       return { content: [{ type: 'text', text: `个人约定已保存。revision: ${value.revision}\n内置说明和待办未改动。` }],

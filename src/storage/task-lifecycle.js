@@ -1,3 +1,4 @@
+import { isNewerTaskSchema } from './task-document.js';
 import { merge } from '../core.js';
 
 /**
@@ -8,24 +9,29 @@ import { merge } from '../core.js';
 export function createTaskLifecycle({ repository, getData, setData, readLegacy, clearLegacy,
   initializeContext = async () => {}, onReady = () => {}, onWaiting = () => {}, report = console.error,
   schedule = callback => setTimeout(callback, 1500), cancel = clearTimeout }) {
-  let running = null, again = false, retry = null, disposed = false;
+  let running = null, again = false, retry = null, disposed = false, schemaGeneration = 0;
   function clearRetry() { if (retry !== null) cancel(retry); retry = null; }
   function unavailable(error) {
     if (disposed) return;
     onWaiting(error);
+    if (isNewerTaskSchema(error)) { schemaGeneration++; clearRetry(); return; }
     if (retry === null) retry = schedule(() => { retry = null; void reload(); });
   }
   async function recover() {
+    const generation = schemaGeneration;
     try {
       const snapshot = await repository.read();
+      if (generation !== schemaGeneration) return false;
       setData(merge(snapshot.data, getData()));
       const legacy = readLegacy();
       if (Array.isArray(legacy) && legacy.length) {
         setData(merge(getData(), { items: legacy }));
         await repository.save();
+        if (generation !== schemaGeneration) return false;
         clearLegacy(); // Keep the old copy until the compare-and-swap save succeeds.
       }
       await repository.flush();
+      if (generation !== schemaGeneration) return false;
       clearRetry();
       onReady();
       return true;
@@ -40,7 +46,8 @@ export function createTaskLifecycle({ repository, getData, setData, readLegacy, 
     clearRetry();
     running = (async () => {
       let ready;
-      do { again = false; ready = await recover(); } while (again && ready && !disposed);
+      // Transient failures already scheduled a retry. A version refusal waits only for file changes.
+      do { again = false; ready = await recover(); } while (again && (ready || retry === null) && !disposed);
       return ready;
     })().finally(() => { running = null; });
     return running;

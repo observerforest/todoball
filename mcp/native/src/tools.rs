@@ -97,6 +97,7 @@ fn run(name: &str, args: &Map<String, Value>, store: &crate::store::Store, home:
             let language = optional_string(args, "language", false)?.unwrap_or("zh");
             if !["zh", "en"].contains(&language) { return Err("invalid_arguments: language must be zh or en".into()); }
             let known = optional_string(args, "known_content_version", false)?;
+            store.check_protocol_access()?;
             crate::protocol::read_result(&store.directory, language, known).map_err(|error| crate::protocol::error_message(&error).into())
         }
         "write_protocol" => {
@@ -107,6 +108,7 @@ fn run(name: &str, args: &Map<String, Value>, store: &crate::store::Store, home:
                 Some(Value::String(revision)) if !revision.is_empty() && revision.encode_utf16().count() <= 128 => Some(revision.as_str()),
                 _ => return Err("invalid_arguments: expected_revision must be supplied as null or a nonempty string of at most 128 characters".into()),
             };
+            store.check_protocol_access()?;
             crate::protocol::write_result(&store.directory, home, notes, expected).map_err(|error| crate::protocol::error_message(&error).into())
         }
         _ => Err(format!("Unknown tool: {name}")),

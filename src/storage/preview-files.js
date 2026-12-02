@@ -1,3 +1,5 @@
+import { parseTaskDocument } from './task-document.js';
+
 /**
  * Save one browser-preview task snapshot and its generated text view.
  * @param {Storage} storage Preview-local storage; tests supply an isolated fake.
@@ -6,6 +8,7 @@
  */
 export function writePreviewTasks(storage, { json, view, expected }) {
   if (storage.getItem('file:todos.json') !== expected) throw new Error('data_conflict');
+  if (expected != null) parseTaskDocument(expected);
   storage.setItem('file:todos.json', json);
   storage.setItem('file:TodoBall.txt', view);
   // Cleanup is repeatable if an older app writes the former generated view.

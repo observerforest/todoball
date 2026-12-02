@@ -214,3 +214,8 @@ body.ghost .ghost-hint {
 
 .storage-status { flex: none; margin: 0; padding: 10px 16px; color: var(--ink); background: var(--soft); font-size: 12px; line-height: 1.5; }
 .storage-status[hidden] { display: none; }
+#storage-drafts { overflow: auto; }
+#storage-drafts > div { display: flex; align-items: center; gap: 8px; padding: 4px 16px; }
+#storage-drafts textarea { flex: 1; min-width: 0; resize: vertical; color: var(--ink); background: var(--soft); }
+#storage-drafts button { flex: none; }
+.newer-task-library :is(#todo-page, #schedule-page, #workspace-context, footer) { display: none; }

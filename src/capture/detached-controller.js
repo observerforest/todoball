@@ -1,15 +1,33 @@
 import { emptyData } from '../core.js';
 import { createTaskRepository } from '../storage/task-repository.js';
+import { isNewerTaskSchema } from '../storage/task-document.js';
 import { createQuickCapture } from './controller.js';
 
 /**
  * Own one reusable input-only window, using the existing atomic task repository.
  * @param {{root:HTMLElement,invoke:Function,beforeOpen?:Function,beforeClose?:Function}} options Existing commands, session-only state messages and optional presentation callbacks.
- * @returns {{open:(generation:number)=>void,blur:()=>void,dismiss:()=>void,snapshot:()=>object}} Repeated requests retain drafts; a stale close never dismisses a newer request.
+ * @returns {{open:(generation:number)=>void,blur:()=>void,dismiss:()=>void,snapshot:()=>object,refreshLibrary:()=>Promise<void>}} Repeated requests retain drafts; a stale close never dismisses a newer request.
  */
 export function createDetachedCapture({ root, invoke, beforeOpen = () => {}, beforeClose = async () => {} }) {
   let generation = null, active = false, closing = false, savedClose = false, data = emptyData(), reports = Promise.resolve();
-  const repository = createTaskRepository({ invoke, getData: () => data, setData: value => { data = value; } });
+  let newer = false, readGeneration = 0;
+  function setNewer(value) {
+    if (newer === value) return;
+    newer = value;
+    if (newer) data = emptyData();
+    capture.refresh();
+  }
+  const repository = createTaskRepository({ invoke, getData: () => data, setData: value => { data = value; },
+    onUnavailable(error) { if (isNewerTaskSchema(error)) { readGeneration++; setNewer(true); } },
+  });
+  async function refreshLibrary() {
+    if (!active) return;
+    const check = ++readGeneration;
+    try {
+      await repository.read();
+      if (check === readGeneration) setNewer(false);
+    } catch { /* Repository reports a version mismatch; transient reads retry on save. */ }
+  }
   function publish(extra = {}) {
     if (generation === null) return Promise.resolve();
     const state = capture.snapshot();
@@ -38,7 +56,7 @@ export function createDetachedCapture({ root, invoke, beforeOpen = () => {}, bef
     }
   }
   const capture = createQuickCapture({
-    root, save: item => repository.add(item), ready: () => active && !closing,
+    root, save: item => repository.add(item), ready: () => active && !closing && !newer, newer: () => newer,
     close: options => { void close(options); },
     changed: () => { void publish().catch(error => console.error('Could not report capture state', error)); },
   });
@@ -48,6 +66,7 @@ export function createDetachedCapture({ root, invoke, beforeOpen = () => {}, bef
       if (next === generation && (!active || closing)) return;
       generation = next; active = true; closing = false;
       beforeOpen(); capture.focus();
+      void refreshLibrary();
       // A save may have finished while this newer native offer was in flight.
       // Transfer only its close, never repeat the CAS or discard a newer draft.
       if (savedClose && !capture.snapshot().draft.trim()) { void close({ saved: true }); return; }
@@ -56,6 +75,6 @@ export function createDetachedCapture({ root, invoke, beforeOpen = () => {}, bef
     },
     blur() { void close({ restore: false }); },
     dismiss() { void close(); },
-    snapshot: capture.snapshot,
+    snapshot: capture.snapshot, refreshLibrary,
   };
 }

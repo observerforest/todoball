@@ -1,6 +1,7 @@
 //! Shared desktop task files, written by atomic replacement with unique staging names.
 use std::{fs, path::{Path, PathBuf}};
-use serde_json::{Value, json};
+use serde_json::Value;
+use crate::task_document::{self, TaskDocument};
 
 pub struct Store { pub directory: PathBuf }
 
@@ -15,16 +16,26 @@ pub fn write_atomic(path: &Path, content: &str) -> Result<(), String> {
 
 impl Store {
     pub fn read(&self) -> Result<Vec<Value>, String> {
+        Ok(self.snapshot()?.items)
+    }
+
+    pub fn check_protocol_access(&self) -> Result<(), String> {
+        // Other task errors do not prevent reading or repairing the separate protocol.
+        if fs::read_to_string(self.directory.join("todos.json")).is_ok_and(|raw| task_document::requires_update(&raw)) {
+            return Err(task_document::NEWER.into());
+        }
+        Ok(())
+    }
+
+    fn snapshot(&self) -> Result<TaskDocument, String> {
         let file = self.directory.join("todos.json");
         match fs::read_to_string(&file) {
-            Ok(raw) => {
-                let value: Value = serde_json::from_str(&raw).map_err(|error| format!("读不了 {}：{error}", file.display()))?;
-                let items = value["items"].as_array().ok_or_else(|| format!("读不了 {}：invalid task data", file.display()))?;
-                Ok(crate::domain::normalize(items))
-            }
+            Ok(raw) => TaskDocument::parse(&raw).map_err(|error| {
+                if error == task_document::NEWER { error } else { format!("读不了 {}：{error}", file.display()) }
+            }),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 if self.directory.join(".todos.json.icloud").exists() { return Err("task_data_not_ready: iCloud 中的待办尚未下载，请先打开 TodoBall。".into()); }
-                Ok(vec![])
+                Ok(TaskDocument::default())
             }
             Err(error) => Err(format!("读不了 {}：{error}", file.display())),
         }
@@ -39,11 +50,11 @@ impl Store {
         let _lock = crate::protocol_lock::acquire_tasks(home)?;
         let mut items = self.read()?;
         let result = operation(&mut items)?;
-        let current = self.read()?;
+        let current = self.snapshot()?;
         let now = crate::time::now();
-        let merged = crate::domain::merge(&current, &items, now);
+        let merged = crate::domain::merge(&current.items, &items, now);
         fs::create_dir_all(&self.directory).map_err(|error| error.to_string())?;
-        write_atomic(&self.directory.join("todos.json"), &serde_json::to_string_pretty(&json!({"version":1,"items":merged})).map_err(|error| error.to_string())?)?;
+        write_atomic(&self.directory.join("todos.json"), &current.serialize(&merged).map_err(|error| error.to_string())?)?;
         write_atomic(&self.directory.join("TodoBall.txt"), &crate::domain::view_text(&merged, now))?;
         // A successful new view permits repeatable cleanup of the exact legacy name.
         // Never fail an already-persisted task merely because cleanup must wait.
@@ -60,6 +71,7 @@ pub fn find_item<'a>(items: &'a mut [Value], id: &str) -> Result<&'a mut Value, 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
     fn fixture() -> PathBuf {
         let root = std::env::temp_dir().join(format!("float-native-tasks-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&root).unwrap(); root

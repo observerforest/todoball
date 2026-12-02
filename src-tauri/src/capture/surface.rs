@@ -4,6 +4,13 @@ use tauri::{AppHandle, Manager, LogicalSize, PhysicalPosition, WebviewUrl, Webvi
 
 pub const LABEL: &str = "quick-capture";
 
+/// A pre-existing capture window can listen without Tauri event privileges or BroadcastChannel.
+pub(crate) fn notify_task_change(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(LABEL) {
+        let _ = window.eval("window.dispatchEvent(new Event('file-changed'))");
+    }
+}
+
 pub fn window(app: &AppHandle) -> Result<WebviewWindow, String> {
     if let Some(window) = app.get_webview_window(LABEL) { return Ok(window); }
     let mut allowed_url = app.get_webview_window("main").ok_or("TodoBall window unavailable")?

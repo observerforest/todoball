@@ -21,6 +21,7 @@ const capture = createDetachedCapture({
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) await new Promise(resolve => setTimeout(resolve, 110));
   },
 });
+window.addEventListener('file-changed', () => { void capture.refreshLibrary(); });
 window.addEventListener('capture-request', event => capture.open(event.detail));
 window.addEventListener('capture-blur', () => capture.blur());
 window.addEventListener('capture-close', () => capture.dismiss());

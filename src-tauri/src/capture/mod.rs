@@ -7,6 +7,7 @@ mod companion;
 mod visibility;
 pub mod access;
 pub use report::Report;
+pub(crate) use surface::notify_task_change;
 #[cfg(target_os = "macos")]
 #[path = "macos.rs"]
 mod platform;

@@ -1,3 +1,4 @@
+import { isNewerTaskSchema, parseTaskDocument, serializeTaskDocument } from './task-document.js';
 import { emptyData, normalize, merge, viewText, touch } from '../core.js';
 
 /**
@@ -8,10 +9,7 @@ import { emptyData, normalize, merge, viewText, touch } from '../core.js';
 export async function readTaskSnapshot(invoke) {
   const raw = await invoke('read_text', { name: 'todos.json' });
   if (raw == null) return { raw: null, data: emptyData() };
-  let parsed;
-  try { parsed = JSON.parse(raw); } catch { throw new Error('data_not_ready'); }
-  if (!Array.isArray(parsed?.items)) throw new Error('data_not_ready');
-  return { raw, data: normalize(parsed) };
+  return { raw, data: normalize(parseTaskDocument(raw)) };
 }
 
 /**
@@ -24,9 +22,23 @@ export function createTaskRepository({ invoke, getData, setData, onSaved = () =>
   wait = ms => new Promise(resolve => setTimeout(resolve, ms)), attempts = 5 }) {
   let requested = 0, saved = 0, queue = Promise.resolve();
   const operations = new Set();
+  function handleSchemaError(error) {
+    if (!isNewerTaskSchema(error)) return;
+    // Edits targeting an incompatible store must never be replayed after a switch.
+    saved = requested;
+    onUnavailable(error);
+  }
+  function write(snapshot, candidate) {
+    return invoke('write_data_if_unchanged', {
+      json: serializeTaskDocument(snapshot.raw, candidate), view: viewText(candidate), expected: snapshot.raw,
+    });
+  }
   function track(result) {
     operations.add(result);
-    result.then(() => operations.delete(result), () => operations.delete(result));
+    result.then(() => operations.delete(result), error => {
+      operations.delete(result);
+      handleSchemaError(error);
+    });
     return result;
   }
   async function commit() {
@@ -37,9 +49,7 @@ export function createTaskRepository({ invoke, getData, setData, onSaved = () =>
         const snapshot = await readTaskSnapshot(invoke);
         const candidate = merge(snapshot.data, getData());
         try {
-          await invoke('write_data_if_unchanged', {
-            json: JSON.stringify(candidate, null, 1), view: viewText(candidate), expected: snapshot.raw,
-          });
+          await write(snapshot, candidate);
         } catch (error) {
           if (!['data_conflict', 'data_busy'].some(code => String(error).includes(code)) || attempt + 1 === attempts) throw error;
           await wait(25 * (attempt + 1));
@@ -52,7 +62,7 @@ export function createTaskRepository({ invoke, getData, setData, onSaved = () =>
         return;
       }
     } catch (error) {
-      onUnavailable(error);
+      if (!isNewerTaskSchema(error)) onUnavailable(error);
       throw error;
     }
   }
@@ -72,7 +82,7 @@ export function createTaskRepository({ invoke, getData, setData, onSaved = () =>
       }
       candidate.items.push(item);
       try {
-        await invoke('write_data_if_unchanged', { json: JSON.stringify(candidate, null, 1), view: viewText(candidate), expected: snapshot.raw });
+        await write(snapshot, candidate);
       } catch (error) {
         if (!['data_conflict', 'data_busy'].some(code => String(error).includes(code)) || attempt + 1 === attempts) throw error;
         await wait(25 * (attempt + 1)); continue;
@@ -92,7 +102,7 @@ export function createTaskRepository({ invoke, getData, setData, onSaved = () =>
       }
       touch(item, changes);
       try {
-        await invoke('write_data_if_unchanged', { json: JSON.stringify(candidate, null, 1), view: viewText(candidate), expected: snapshot.raw });
+        await write(snapshot, candidate);
       } catch (error) {
         if (!['data_conflict', 'data_busy'].some(code => String(error).includes(code)) || attempt + 1 === attempts) throw error;
         await wait(25 * (attempt + 1)); continue;
@@ -121,7 +131,7 @@ export function createTaskRepository({ invoke, getData, setData, onSaved = () =>
         patchRevisions.set(id, item.updatedAt);
       }
       try {
-        await invoke('write_data_if_unchanged', { json: JSON.stringify(candidate, null, 1), view: viewText(candidate), expected: snapshot.raw });
+        await write(snapshot, candidate);
       } catch (error) {
         if (!['data_conflict', 'data_busy'].some(code => String(error).includes(code)) || attempt + 1 === attempts) throw error;
         await wait(25 * (attempt + 1)); continue;
@@ -143,12 +153,18 @@ export function createTaskRepository({ invoke, getData, setData, onSaved = () =>
     return 0;
   }
   return {
-    read: () => readTaskSnapshot(invoke),
+    async read() {
+      try { return await readTaskSnapshot(invoke); }
+      catch (error) { handleSchemaError(error); throw error; }
+    },
     save() { requested++; return flush(); },
     flush,
     /** @returns {Promise<void>} Strict acknowledgement for shutdown: failed in-flight edits must block installation, even if a later queue entry succeeds. The caller prevents new local edits. */
     async drainForUpdate() {
-      await Promise.all([queue, ...operations]);
+      const results = await Promise.allSettled([queue, ...operations]);
+      for (const result of results) {
+        if (result.status === 'rejected' && !isNewerTaskSchema(result.reason)) throw result.reason;
+      }
       await commit();
       if (saved !== requested || operations.size) throw Error('unsaved_work');
     },

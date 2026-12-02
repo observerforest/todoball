@@ -7,7 +7,7 @@ function fixture(t, { fail = false } = {}) {
   t.after(() => { globalThis.document = previous; });
   function element() { return { value: '', handlers: {}, classList: { toggle() {} }, setAttribute() {},
     addEventListener(type, fn) { this.handlers[type] = fn; }, focus() { document.activeElement = this; }, setSelectionRange() {} }; }
-  const elements = Object.fromEntries(['form', 'input', '.capture-save', '.capture-close', '.capture-status'].map(key => [key, element()]));
+  const elements = Object.fromEntries(['form', 'input', '.capture-save', '.capture-discard', '.capture-close', '.capture-status'].map(key => [key, element()]));
   const root = element(); root.querySelector = selector => elements[selector];
   globalThis.document = { activeElement: elements.input };
   let writes = 0;

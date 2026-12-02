@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
 
-fn read_current(directory: &Path) -> Result<Option<String>, String> {
+pub(super) fn read_current(directory: &Path) -> Result<Option<String>, String> {
     match fs::read_to_string(directory.join("todos.json")) {
         Ok(raw) => Ok(Some(raw)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {

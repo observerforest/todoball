@@ -18,6 +18,9 @@ export function createCaptureImporter({ invoke, items, append, persist, transact
       for (const record of records) {
         let payload;
         try { payload = JSON.parse(record.content); } catch { invalid++; continue; }
+        // The original receipt has no version. Future formats stay in place for an update.
+        if (payload && typeof payload === 'object' && Object.prototype.hasOwnProperty.call(payload, 'version') &&
+            (record.name.includes('.reminder.') || payload.version !== 1)) continue;
         const receipt = phoneReminderReceipt(record.name, payload);
         if (receipt) { confirmations.push({ record, receipt }); continue; }
         const item = phoneCapture(payload);

@@ -149,17 +149,12 @@ mod mac {
         config.calendar_id = Some(calendar_id); config.enabled = true; Ok(())
     }
 
-    fn sync(directory: &Path, config: &mut Config, path: &Path) -> Result<Value, String> {
+    fn sync(tasks: Option<&str>, config: &mut Config, path: &Path) -> Result<Value, String> {
         let initial = current_status(config)?;
         if !config.enabled || initial["authorization"] != "authorized" || !initial["error"].is_null() {
             return Ok(initial);
         }
-        let tasks_path = directory.join(crate::storage::DATA_FILE);
-        if fs::metadata(&tasks_path).map_err(|_| "tasks_unavailable")?.len() > 32 * 1024 * 1024 {
-            return Err("invalid_tasks".into());
-        }
-        let text = fs::read_to_string(tasks_path).map_err(|_| "tasks_unavailable")?;
-        let items = parse_tasks(&text)?;
+        let items = parse_tasks(tasks.ok_or("tasks_unavailable")?)?;
         let mut entries = Vec::with_capacity(items.len());
         for item in &items {
             entries.push(json!({"item":item,"signature":item.signature()?,
@@ -194,8 +189,8 @@ mod mac {
         Ok(output)
     }
 
-    fn sync_with_status(directory: &Path, config: &mut Config, path: &Path) -> Result<Value, String> {
-        match sync(directory, config, path) {
+    fn sync_with_status(tasks: Option<&str>, config: &mut Config, path: &Path) -> Result<Value, String> {
+        match sync(tasks, config, path) {
             Ok(output) => Ok(output),
             Err(error) => {
                 let mut output = current_status(config)?;
@@ -206,6 +201,15 @@ mod mac {
         }
     }
 
+    /// Take a supported snapshot under the task lock, then release it before entering EventKit.
+    fn with_mirror_tasks<T>(home: &Path, directory: &Path, apply: impl FnOnce(Option<&str>) -> Result<T, String>) -> Result<T, String> {
+        if fs::metadata(directory.join(crate::storage::DATA_FILE)).is_ok_and(|meta| meta.len() > 32 * 1024 * 1024) {
+            return Err("invalid_tasks".into());
+        }
+        let snapshot = crate::storage::with_supported_tasks(home, directory, Ok)?;
+        apply(snapshot.as_deref())
+    }
+
     pub fn run(app: AppHandle, operation: String, argument: Option<String>) -> Result<Value, String> {
         let state = app.state::<AppleRemindersState>();
         let _guard = state.gate.lock().map_err(|_| "sync_busy")?;
@@ -213,14 +217,15 @@ mod mac {
         let (settings_path, identity) = path(&app, &directory)?;
         let _process_guard = process_lock(&settings_path)?;
         let mut config = load(&settings_path, &identity)?;
-        match operation.as_str() {
+        let uses_tasks = matches!(operation.as_str(), "enable" | "createList") || operation == "sync" && config.enabled;
+        let act = |tasks: Option<&str>| match operation.as_str() {
             "status" => current_status(&config),
             "connect" => Ok(status(&config, native(json!({"operation":"connect"}))?)),
             "pause" => { config.enabled = false; save(&settings_path, &config)?; current_status(&config) }
             "enable" => {
                 let native_status = native(json!({"operation":"status"}))?;
                 enable(&mut config, argument.ok_or("calendar_unavailable")?, &native_status)?;
-                save(&settings_path, &config)?; sync_with_status(&directory, &mut config, &settings_path)
+                save(&settings_path, &config)?; sync_with_status(tasks, &mut config, &settings_path)
             }
             "createList" => {
                 // Reconnection is safe; a different list needs an explicit
@@ -230,16 +235,38 @@ mod mac {
                 if let Some(error) = result["error"].as_str() { return Err(error.to_owned()); }
                 let id = result["createdCalendarId"].as_str().ok_or("calendar_create_failed")?.to_owned();
                 enable(&mut config, id, &result)?; save(&settings_path, &config)?;
-                sync_with_status(&directory, &mut config, &settings_path)
+                sync_with_status(tasks, &mut config, &settings_path)
             }
-            "sync" => sync_with_status(&directory, &mut config, &settings_path),
+            "sync" => sync_with_status(tasks, &mut config, &settings_path),
             _ => Err("invalid_operation".into()),
-        }
+        };
+        if uses_tasks {
+            let home = app.path().home_dir().map_err(|err| err.to_string())?;
+            with_mirror_tasks(&home, &directory, act)
+        } else { act(None) }
     }
 
     #[cfg(test)]
     mod tests {
         use super::*;
+
+        #[test]
+        fn newer_store_never_dispatches_an_eventkit_operation() {
+            let home = std::env::temp_dir().join(format!("todoball-future-mirror-{}", std::process::id()));
+            fs::create_dir(&home).unwrap();
+            let future = br#"{"version":2,"records":null}"#;
+            fs::write(home.join(crate::storage::DATA_FILE), future).unwrap();
+            let result: Result<(), String> = with_mirror_tasks(&home, &home, |_| panic!("no EventKit request may run"));
+            assert_eq!(result, Err("task_schema_newer".into()));
+            assert_eq!(fs::read(home.join(crate::storage::DATA_FILE)).unwrap(), future);
+            fs::write(home.join(crate::storage::DATA_FILE), br#"{"version":1,"items":[]}"#).unwrap();
+            with_mirror_tasks(&home, &home, |snapshot| {
+                assert!(snapshot.is_some());
+                let _concurrent_write = crate::protocol_lock::acquire_tasks(&home)?;
+                Ok(())
+            }).unwrap();
+            fs::remove_dir_all(home).unwrap();
+        }
 
         #[test]
         fn another_task_store_requires_its_own_explicit_connection() {

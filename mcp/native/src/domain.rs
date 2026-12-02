@@ -178,8 +178,9 @@ mod tests {
     #[test]
     fn latest_timestamp_wins_and_only_old_tombstones_are_pruned() {
         let now = 40 * 86_400_000;
-        let first = vec![json!({"id":"a","text":"最新","updatedAt":20,"createdAt":2}),json!({"id":"b","text":"过期删除","deleted":true,"updatedAt":1})];
-        let second = vec![json!({"id":"a","text":"旧","updatedAt":10,"createdAt":2}),json!({"id":"c","text":"保留删除","deleted":true,"updatedAt":now,"createdAt":1})];
+        let cutoff = now - 30 * 86_400_000;
+        let first = vec![json!({"id":"a","text":"最新","updatedAt":20,"createdAt":2}),json!({"id":"b","text":"过期删除","deleted":true,"updatedAt":cutoff - 1})];
+        let second = vec![json!({"id":"a","text":"旧","updatedAt":10,"createdAt":2}),json!({"id":"c","text":"保留删除","deleted":true,"updatedAt":cutoff,"createdAt":1})];
         let result = merge(&first, &second, now);
         assert_eq!(result.len(), 2);
         assert_eq!(result[0]["id"], "c");

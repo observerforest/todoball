@@ -3,6 +3,9 @@
 //! Concurrent new captures remain untouched; an interrupted/changed claim is
 //! still readable from the processing directory on the next import.
 
+#[path = "phone_capture_version.rs"]
+mod capture_version;
+
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::fs::{self, Metadata, OpenOptions};
@@ -127,9 +130,9 @@ fn dataless(metadata: &Metadata) -> bool {
     { let _ = metadata; false }
 }
 
-fn bytes(path: &Path) -> io::Result<Vec<u8>> {
+fn read_prefix(path: &Path) -> io::Result<(Vec<u8>, bool)> {
     let before = fs::symlink_metadata(path)?;
-    if !regular(&before) || before.len() > LIMIT || dataless(&before) {
+    if !regular(&before) || dataless(&before) {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "capture not ready"));
     }
     let mut options = OpenOptions::new(); options.read(true);
@@ -150,7 +153,7 @@ fn bytes(path: &Path) -> io::Result<Vec<u8>> {
     }
     let file = options.open(path)?;
     let after = file.metadata()?;
-    if !regular(&after) || after.len() > LIMIT || dataless(&after) {
+    if !regular(&after) || dataless(&after) {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "capture not ready"));
     }
     #[cfg(unix)]
@@ -161,7 +164,14 @@ fn bytes(path: &Path) -> io::Result<Vec<u8>> {
         }
     }
     let mut data = Vec::new(); file.take(LIMIT + 1).read_to_end(&mut data)?;
-    if data.len() as u64 > LIMIT { return Err(io::Error::new(io::ErrorKind::InvalidData, "capture too large")); }
+    let oversized = data.len() as u64 > LIMIT;
+    data.truncate(LIMIT as usize);
+    Ok((data, oversized))
+}
+
+fn bytes(path: &Path) -> io::Result<Vec<u8>> {
+    let (data, oversized) = read_prefix(path)?;
+    if oversized { return Err(io::Error::new(io::ErrorKind::InvalidData, "capture too large")); }
     Ok(data)
 }
 
@@ -175,7 +185,13 @@ fn read_batch(root: &Path, cursor: &mut usize) -> io::Result<Vec<CaptureFile>> {
         let candidate = &found[(start + offset) % found.len()];
         // Return bounded raw text for the JS schema validator. An empty value
         // exposes an unreadable/oversize/link issue without opening its target.
-        let content = bytes(&candidate.path).ok().and_then(|data| String::from_utf8(data).ok()).unwrap_or_default();
+        let content = match read_prefix(&candidate.path) {
+            Ok((data, oversized)) => {
+                if capture_version::deferred(&candidate.name, &data, oversized) { continue; }
+                if oversized { String::new() } else { String::from_utf8(data).unwrap_or_default() }
+            }
+            Err(_) => String::new(),
+        };
         result.push(CaptureFile { name: candidate.name.clone(), content });
     }
     // Round-robin avoids a batch of malformed captures starving later records.
@@ -293,12 +309,20 @@ pub async fn read_phone_captures(storage: tauri::State<'_, crate::storage::Stora
     }).await.map_err(|_| "captures_unavailable".to_owned())?
 }
 
+fn ack_saved_capture(home: &Path, directory: &Path, name: &str, content: &str) -> Result<bool, String> {
+    crate::storage::with_supported_tasks(home, directory, |snapshot| {
+        snapshot.ok_or("tasks_unavailable")?;
+        let root = ensure_capture_dir(directory)?;
+        acknowledge(&root, name, content).map_err(|_| "capture_ack_failed".into())
+    })
+}
+
 #[tauri::command]
-pub async fn ack_phone_capture(storage: tauri::State<'_, crate::storage::Storage>, name: String, content: String) -> Result<bool, String> {
+pub async fn ack_phone_capture(app: AppHandle, storage: tauri::State<'_, crate::storage::Storage>, name: String, content: String) -> Result<bool, String> {
     let directory = storage.dir.clone();
+    let home = app.path().home_dir().map_err(|err| err.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
-        let root = ensure_capture_dir(&directory)?;
-        acknowledge(&root, &name, &content).map_err(|_| "capture_ack_failed".into())
+        ack_saved_capture(&home, &directory, &name, &content)
     }).await.map_err(|_| "capture_ack_failed".to_owned())?
 }
 
@@ -398,6 +422,50 @@ mod tests {
     fn record(id: &str, text: &str) -> String {
         json!({"kind":"todoball.capture","version":1,"id":id,"text":text,
             "createdAt":"2026-11-08T12:00:00+08:00","remindAt":null,"appleReminder":false}).to_string()
+    }
+
+    #[test]
+    fn store_upgraded_after_persist_keeps_body_and_receipt_at_their_original_paths() {
+        let home = TestDirectory::new();
+        let directory = home.0.join("data");
+        fs::create_dir(&directory).unwrap();
+        let root = ensure_capture_dir(&directory).unwrap();
+        let body = record(ID, "captured");
+        let receipt_name = format!("{ID}.reminder.json");
+        let receipt = json!({"id":ID, "remindAt":"2026-10-02T03:00:00Z"}).to_string();
+        fs::write(root.join(NAME), &body).unwrap();
+        fs::write(root.join(&receipt_name), &receipt).unwrap();
+        fs::write(directory.join("todos.json"), r#"{"version":1,"items":[]}"#).unwrap();
+        let already_read = read_batch(&root, &mut 0).unwrap();
+        let future = br#"{"version":2, "rows":null}"#;
+        fs::write(directory.join("todos.json"), future).unwrap();
+        for file in already_read {
+            assert_eq!(ack_saved_capture(&home.0, &directory, &file.name, &file.content), Err("task_schema_newer".into()));
+        }
+        assert_eq!(fs::read(directory.join("todos.json")).unwrap(), future);
+        assert_eq!(fs::read(root.join(NAME)).unwrap(), body.as_bytes());
+        assert_eq!(fs::read(root.join(receipt_name)).unwrap(), receipt.as_bytes());
+    }
+
+    #[test]
+    fn a_batch_of_future_captures_and_receipts_leaves_room_for_current_format() {
+        let dir = TestDirectory::new();
+        let root = dir.captures();
+        let future = r#"{ "version":2, "newFormat":"untouched" }"#;
+        for index in 0..BATCH + 1 {
+            let suffix = if index % 2 == 0 { ".json" } else { ".reminder.json" };
+            fs::write(root.join(format!("00000000-0000-4000-8000-{index:012}{suffix}")), future).unwrap();
+        }
+        fs::write(root.join(NAME), record(ID, "import me")).unwrap();
+        let mut cursor = 0;
+        assert!(read_batch(&root, &mut cursor).unwrap().is_empty());
+        let batch = read_batch(&root, &mut cursor).unwrap();
+        assert_eq!(batch.len(), 1);
+        assert_eq!(batch[0].name, NAME);
+        assert!(acknowledge(&root, NAME, &batch[0].content).unwrap());
+        assert!(read_batch(&root, &mut 0).unwrap().is_empty());
+        assert_eq!(fs::read_dir(&root).unwrap().filter_map(Result::ok).filter(|e| e.file_type().unwrap().is_file())
+            .filter(|e| fs::read(e.path()).unwrap() == future.as_bytes()).count(), BATCH+1);
     }
 
     #[test]
@@ -504,6 +572,21 @@ mod tests {
         assert_eq!(first.len(), 200); assert_eq!(second.len(), 200);
         assert!(second.iter().any(|entry| !first.iter().any(|old| old.name == entry.name)));
         assert!(first.iter().all(|entry| entry.content == "{partial"));
+    }
+
+    #[test]
+    fn oversize_future_captures_remain_unreported_even_when_version_follows_the_limit() {
+        let temp = TestDirectory::new();
+        let root = temp.captures();
+        let padding = "x".repeat(LIMIT as usize);
+        for (name, content) in [
+            (NAME.to_owned(), format!(r#"{{"version":2,"text":"{padding}"}}"#)),
+            (format!("{ID}.reminder.json"), format!(r#"{{"future":"{padding}","version":2}}"#)),
+        ] {
+            fs::write(root.join(&name), &content).unwrap();
+            assert!(read_batch(&root, &mut 0).unwrap().is_empty());
+            assert_eq!(fs::read(root.join(name)).unwrap(), content.as_bytes());
+        }
     }
 
     #[test]

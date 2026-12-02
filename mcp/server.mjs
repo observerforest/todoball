@@ -13,6 +13,7 @@ import { z } from "zod";
 import { registerProtocolTools } from './protocol-tools.mjs';
 import { protocolInstructions } from './startup-instructions.mjs';
 import { parseTime } from './time.mjs';
+import { parseTaskDocument, serializeTaskDocument } from '../src/storage/task-document.js';
 import {
   emptyData, normalize, merge, newItem, touch, visible, isActive,
   viewText, formatLocal, STATUSES, NO_TAG,
@@ -42,15 +43,29 @@ function dataDir() {
 const DIR = dataDir();
 const DATA = path.join(DIR, "todos.json");
 const VIEW = path.join(DIR, "TodoBall.txt");
+const newerTaskMessage = '这份清单来自更新版本的 TodoBall，请更新后使用。';
 
-function read() {
-  try { return normalize(JSON.parse(fs.readFileSync(DATA, "utf8"))); }
+function readSnapshot() {
+  try {
+    const raw = fs.readFileSync(DATA, "utf8");
+    return { raw, data: normalize(parseTaskDocument(raw)) };
+  }
   catch (e) {
+    if (e.message === 'task_schema_newer') throw new Error(newerTaskMessage);
     if (e.code === "ENOENT") {
       if (fs.existsSync(path.join(DIR, '.todos.json.icloud'))) throw new Error('task_data_not_ready: iCloud 中的待办尚未下载，请先打开 TodoBall。');
-      return emptyData();
+      return { raw: null, data: emptyData() };
     }
     throw new Error(`读不了 ${DATA}：${e.message}`);
+  }
+}
+
+// Protocol files are independent. A known newer task format blocks the tool;
+// other task file errors retain the existing protocol-only recovery path.
+function checkProtocolAccess() {
+  try { parseTaskDocument(fs.readFileSync(DATA, "utf8")); }
+  catch (error) {
+    if (error.message === 'task_schema_newer') throw new Error(newerTaskMessage);
   }
 }
 
@@ -69,10 +84,11 @@ function update(fn) {
   const release = acquireTaskLock();
   try {
     fs.mkdirSync(DIR, { recursive: true });
-    const data = read();
+    const { data } = readSnapshot();
     const result = fn(data);
-    const merged = merge(read(), data);
-    writeAtomic(DATA, JSON.stringify(merged, null, 1));
+    const latest = readSnapshot();
+    const merged = merge(latest.data, data);
+    writeAtomic(DATA, serializeTaskDocument(latest.raw, merged));
     writeAtomic(VIEW, viewText(merged));
     // Remove only the former generated view, after the new one is safely written.
     // Retry cleanup on later saves instead of failing an already-persisted task.
@@ -102,7 +118,7 @@ function findItem(data, id) {
 const server = new McpServer({ name: "todoball", version: "0.6.0-7" }, {
   instructions: protocolInstructions(),
 });
-registerProtocolTools(server, DIR);
+registerProtocolTools(server, DIR, checkProtocolAccess);
 
 server.registerTool(
   "list_todos",
@@ -118,7 +134,7 @@ server.registerTool(
     },
   },
   async ({ status = "active" }) => {
-    const items = visible(read()).filter((it) =>
+    const items = visible(readSnapshot().data).filter((it) =>
       status === "all" ? true : status === "active" ? isActive(it) : it.status === status,
     );
     const body = items.length ? items.map(describe).join("\n") : "（没有）";

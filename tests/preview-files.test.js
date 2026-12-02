@@ -47,3 +47,12 @@ test('failed new-view write or stale task data keeps the old view', () => {
   assert.throws(() => writePreviewTasks(storage, { json: '{}', view: 'new', expected: null }), /data_conflict/);
   assert.equal(storage.getItem('file:待办.txt'), 'keep legacy view');
 });
+
+test('preview write command rejects a matching future snapshot without changing either file', () => {
+  const storage = fixture(), future = '{"version":9,"records":{}}';
+  storage.setItem('file:todos.json', future);
+  storage.setItem('file:TodoBall.txt', 'keep');
+  assert.throws(() => writePreviewTasks(storage, { json: '{"version":1,"items":[]}', view: '', expected: future }), /task_schema_newer/);
+  assert.equal(storage.getItem('file:todos.json'), future);
+  assert.equal(storage.getItem('file:TodoBall.txt'), 'keep');
+});

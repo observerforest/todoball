@@ -6,6 +6,7 @@ mod protocol_response;
 mod protocol_version;
 mod store;
 mod startup_instructions;
+mod task_document;
 mod time;
 mod tools;
 mod transport;

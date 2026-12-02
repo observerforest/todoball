@@ -45,10 +45,10 @@ test('unknown generations and malformed detached state cannot release the update
   }
 });
 
-function setup(context, { write = async () => {}, report = async () => {}, beforeClose } = {}) {
+function setup(context, { write = async () => {}, report = async () => {}, beforeClose, initial = { version: 1, items: [] } } = {}) {
   const fixture = timerFixture(context);
   const messages = [], calls = [];
-  let raw = JSON.stringify({ version: 1, items: [] });
+  let raw = JSON.stringify(initial);
   const invoke = async (command, args) => {
     calls.push({ command, args });
     if (command === 'read_text') return raw;
@@ -59,7 +59,7 @@ function setup(context, { write = async () => {}, report = async () => {}, befor
   const root = document.createElement('div');
   const capture = createDetachedCapture({ root, invoke, beforeClose });
   root.querySelector('input').setSelectionRange = () => {};
-  return { ...fixture, root, capture, messages, calls, raw: () => JSON.parse(raw) };
+  return { ...fixture, root, capture, messages, calls, raw: () => JSON.parse(raw), replace: next => { raw = JSON.stringify(next); } };
 }
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
@@ -249,4 +249,33 @@ test('a newer draft typed after a deferred saved-close is not discarded when the
   f.capture.dismiss(); await settle();
   assert.equal(f.messages.at(-1).saved, false);
   assert.equal(f.messages.at(-1).hasDraft, true);
+});
+
+test('detached quick capture blocks a newer library on open and on a concurrent save', async context => {
+  const future = { version: 2, items: [{ unexpected: 'fixture' }] };
+  const f = setup(context, { initial: future });
+  f.capture.open(1); await settle();
+  const input = f.root.querySelector('input'), save = f.root.querySelector('.capture-save');
+  assert.equal(input.readOnly, true);
+  assert.equal(save.disabled, true);
+  assert.match(f.root.querySelector('.capture-status').textContent, /TodoBall/);
+  assert.deepEqual(f.raw(), future);
+  f.capture.dismiss(); await settle();
+  f.replace({ version: 1, items: [] });
+  f.capture.open(2); await settle();
+  assert.equal(input.readOnly, false);
+  input.value = 'Retained draft'; input.dispatchEvent({ type: 'input' });
+  f.replace(future);
+  save.click(); await settle();
+  assert.equal(f.capture.snapshot().draft, 'Retained draft');
+  assert.equal(save.disabled, true);
+  assert.match(f.root.querySelector('.capture-status').textContent, /TodoBall/);
+  assert.deepEqual(f.raw(), future);
+  const discard = f.root.querySelector('.capture-discard');
+  assert.equal(discard.hidden, false);
+  discard.click(); await settle();
+  assert.equal(f.capture.snapshot().draft, '');
+  assert.equal(discard.hidden, true);
+  assert.equal(f.root.querySelector('.capture-save').disabled, true);
+  assert.equal(f.messages.some(report => report.saved), false);
 });

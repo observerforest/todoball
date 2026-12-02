@@ -84,3 +84,24 @@ test('phone-created alarm receipt prevents late duplicate delivery without marki
   const completed = phoneCapture(payload(2)); touch(completed, { status: 'done' });
   assert.equal(completed.phoneReminderAt, undefined);
 });
+
+test('unknown versions of capture and receipt remain quietly queued alongside an importable capture', async () => {
+  const future = [
+    { name: record(1).name, content: '{"version":2,"future":"opaque body"}' },
+    { name: payload(2).id + '.reminder.json', content: '{"version":2,"future":"opaque receipt"}' },
+  ];
+  const records = [...future, record(3)], items = [], reports = [];
+  const importer = createCaptureImporter({ items: () => items, append: added => items.push(...added),
+    persist: async () => {}, changed() {}, report: state => reports.push(state),
+    invoke: async (command, args) => {
+      if (command === 'read_phone_captures') return [...records];
+      assert.equal(args.name, record(3).name);
+      records.splice(records.findIndex(value => value.name === args.name), 1);
+      return true;
+    },
+  });
+  assert.equal(await importer.request(), true);
+  assert.deepEqual(records, future);
+  assert.deepEqual(items.map(item => item.id), [payload(3).id]);
+  assert.ok(reports.every(report => !report.failed && !report.invalid));
+});

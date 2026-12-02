@@ -64,11 +64,16 @@ export function createSchedule({ root, navigation, actionHost, onSave, onRemove,
   navigation.querySelector('[data-today]').addEventListener('click', () => { day = scheduleDay(); render(); timeline.scrollToNow(); });
   translatePage(root); translatePage(navigation);
   return {
-    editing: editor.isOpen,
+    editing: editor.isOpen, draftText: editor.draftText,
+    refreshDraftSources(available) { if (editor.isOpen()) editor.refreshSources(available); },
     selectedDay: () => day,
     focus() { if (!root.contains(document.activeElement)) viewport.focus({ preventScroll: true }); },
     updateItems(next, fading = new Set()) { items = next; completing = fading; render(); }, edit,
     updateTimers(state) { timerState = state; timeline.updateTimers(state); refreshBanner(); },
+    resetEditor() {
+      editor.close(); overview.hidden = false;
+      timeline.cancelDrag(); timeline.hideTooltip(); trays.hideActions();
+    },
     hideTransient() { trays.hideActions(); timeline.hideTooltip(); timeline.cancelDrag(); },
     refreshLanguage() { translatePage(root); translatePage(navigation); editor.refresh(); render(true); },
     dismiss() { if (!editor.isOpen() || root.hidden) return false; close(); return true; },

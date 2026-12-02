@@ -5,7 +5,7 @@ import { parseScheduleDraft, scheduleDraft, SCHEDULE_COLORS } from './model.js';
 /**
  * Build one reusable schedule form so drafts survive tab, language and data refreshes.
  * @param {{root: HTMLElement, onSave: (id: string|null, value: object) => boolean, onRemove: (id: string) => void, onClose: () => void}} options Shared-item mutation callbacks; false rejects a stale save.
- * @returns {{open: (item: object|null, items: Array<object>, day: string) => void, close: () => void, refresh: () => void, isOpen: () => boolean}} Editor lifecycle.
+ * @returns {{open: (item: object|null, items: Array<object>, day: string) => void, close: () => void, refresh: () => void, isOpen: () => boolean, draftText: () => string, refreshSources: Function}} Editor lifecycle.
  */
 export function createScheduleEditor({ root, onSave, onRemove, onClose }) {
   root.innerHTML = `
@@ -25,6 +25,21 @@ export function createScheduleEditor({ root, onSave, onRemove, onClose }) {
   const error = root.querySelector('.schedule-error'), remove = root.querySelector('[data-remove]');
   const choose = createTaskSelect(source);
   let id = null, day = '', items = [], color = 'blue', errorKey = '';
+  const labels = { text: 'scheduleTitle', startDate: 'scheduleStartDate', startTime: 'scheduleStartTime', endDate: 'scheduleEndDate', endTime: 'scheduleEndTime' };
+  let initial = {};
+  function values() { return Object.fromEntries(Object.keys(labels).map(name => [name, fields[name].value])); }
+  function draftText() {
+    if (root.hidden) return '';
+    const changed = Object.entries(values()).filter(([name, value]) => initial[name] !== value)
+      .map(([name, value]) => `${t(labels[name])} ${value}`);
+    if (initial.color !== color) changed.push(t(`scheduleColor_${color}`));
+    return changed.join('\n');
+  }
+  function refreshSources(available) {
+    items = available.filter(item => !item.deleted && item.status === 'todo');
+    source.replaceChildren(new Option(t('scheduleNewTask'), ''), ...items.map(item => new Option(item.text, item.id)));
+    source.value = id || ''; sourceRow.hidden = !!id; choose.refresh();
+  }
   const colors = SCHEDULE_COLORS.map(value => {
     const button = document.createElement('button');
     button.type = 'button'; button.className = `schedule-swatch schedule-color-${value}`;
@@ -43,7 +58,7 @@ export function createScheduleEditor({ root, onSave, onRemove, onClose }) {
     const draft = scheduleDraft(item, day);
     const [startDate, startTime] = draft.start.split('T'), [endDate, endTime] = draft.end.split('T');
     for (const [name, value] of Object.entries({ text: draft.text, startDate, startTime, endDate, endTime })) fields[name].value = value;
-    color = draft.color; refreshColors(); remove.hidden = !item?.schedule;
+    color = draft.color; initial = { ...values(), color }; refreshColors(); remove.hidden = !item?.schedule;
     error.hidden = true; errorKey = '';
   }
   function refresh() {
@@ -73,11 +88,10 @@ export function createScheduleEditor({ root, onSave, onRemove, onClose }) {
   root.hidden = true;
   return {
     open(item, available, selectedDay) {
-      id = item?.id || null; items = available.filter(item => !item.deleted && item.status === 'todo'); day = selectedDay;
-      source.replaceChildren(new Option(t('scheduleNewTask'), ''), ...items.map(item => new Option(item.text, item.id)));
-      source.value = id || ''; sourceRow.hidden = !!item;
+      id = item?.id || null; day = selectedDay;
+      refreshSources(available);
       fill(item); root.hidden = false; refresh(); fields.text.focus();
     },
-    close() { root.hidden = true; }, refresh, isOpen: () => !root.hidden,
+    close() { root.hidden = true; }, refresh, draftText, refreshSources, isOpen: () => !root.hidden,
   };
 }

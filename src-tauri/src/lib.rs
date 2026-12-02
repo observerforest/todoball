@@ -1,6 +1,7 @@
 mod shell;
 mod minimize;
 mod storage;
+mod task_schema;
 mod protocol;
 mod protocol_lock;
 mod language;

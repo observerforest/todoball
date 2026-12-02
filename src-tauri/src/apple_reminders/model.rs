@@ -62,6 +62,7 @@ struct TaskFile {
 /// Reject a malformed snapshot in its entirety. A missing/corrupt list must
 /// never be interpreted as an intentional empty list or deletion request.
 pub fn parse_tasks(text: &str) -> Result<Vec<MirrorItem>, String> {
+    crate::task_schema::check_version(text)?;
     let data: TaskFile = serde_json::from_str(text).map_err(|_| "invalid_tasks")?;
     if data.version != 1 || data.items.len() > 100_000 {
         return Err("invalid_tasks".into());
@@ -114,6 +115,11 @@ mod tests {
     fn item() -> serde_json::Value {
         json!({"id":"test-id", "text":"Synthetic reminder", "status":"todo", "deleted":false,
             "remindAt":1800000000000_i64, "createdAt":1, "updatedAt":1, "notified":false})
+    }
+
+    #[test]
+    fn newer_store_never_produces_mirror_entries() {
+        assert_eq!(parse_tasks(r#"{"version":2,"renamedItems":[]}"#).unwrap_err(), "task_schema_newer");
     }
 
     #[test]
