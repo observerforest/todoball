@@ -1,3 +1,5 @@
+import { bindQuitWindow } from './quit/window.js';
+import { waitForUpdateSave } from './quit/update-save.js';
 import { getLanguage, onLanguageChange, t, translatePage } from './i18n/index.js';
 import { createSettings } from './settings/controller.js';
 import { createShortcuts } from './shortcut/controller.js';
@@ -77,7 +79,12 @@ let data = emptyData();
 let dataLoaded = false;
 let newerTaskLibrary = false;
 let settings = Object.assign({ pinned: false, ghostOpacity: 35, hoverExpand: false, alwaysOnTop: false, theme: 'system', autoCheckUpdates: true, mcpReconnectNoticeInstallId: null }, loadLocal(SETTINGS, {}));
-let updateLocked = false;
+let storageLocked = false, installingUpdate = false;
+let quitting = false;
+function refreshStorageLock() {
+  storageLocked = quitting || installingUpdate;
+  $('shell').inert = storageLocked;
+}
 let tab = "todo";
 let reminderDraft = null;
 let storageInfo = null;
@@ -96,9 +103,9 @@ const theme = createTheme({
 
 // ---- File sync ----
 function persist() { return repository.save(); }
-function reload() { if (!updateLocked) return taskLifecycle.reload(); }
+function reload() { if (!storageLocked) return taskLifecycle.reload(); }
 
-function importInbox() { return dataLoaded && !updateLocked ? inboxImporter.request() : Promise.resolve(false); }
+function importInbox() { return dataLoaded && !storageLocked ? inboxImporter.request() : Promise.resolve(false); }
 
 // ---- Elements ----
 const $ = (id) => document.getElementById(id);
@@ -111,7 +118,7 @@ const windowLayer = createWindowLayer({
   save(enabled) { settings.alwaysOnTop = enabled; saveSettings(); },
 });
 let expandingTimerMode = null;
-const shell = createShell({ isPinned: () => settings.pinned, isHoverEnabled: () => settings.hoverExpand === true, isInteractionLocked: () => updateLocked, matchesShortcut: event => shortcuts.matches(event),
+const shell = createShell({ isPinned: () => settings.pinned, isHoverEnabled: () => settings.hoverExpand === true, isInteractionLocked: () => storageLocked, matchesShortcut: event => shortcuts.matches(event),
   matchesCaptureShortcut: event => shortcuts.capture.matches(event), onCapture: () => quickCapture.focus(), capturePending: () => quickCapture.pending(),
   onStopPointExtend: () => timers.extendStop(), onStopPointEnd: () => timers.reset('stopwatch'),
   onTimerOpen: kind => { expandingTimerMode = kind; }, onExpanded: () => {
@@ -124,7 +131,8 @@ const detachedCapture = createDetachedCaptureState({ onSaved: () => {
 listen('capture-request', ({ payload }) => {
   if (!detachedCapture.receive(payload)) return;
   if (payload.phase === 'open') {
-    void invoke('finish_capture', { activate: !updateLocked, restore: false, generation: payload.generation }).catch(console.error);
+    const recoveringSubmission = quitting && !installingUpdate && Number.isSafeInteger(payload.quitAttempt) && payload.quitAttempt > 0;
+    void invoke('finish_capture', { activate: !storageLocked || recoveringSubmission, restore: false, generation: payload.generation }).catch(console.error);
   }
 });
 const timers = createTimers({
@@ -151,10 +159,13 @@ const updater = createUpdater({
   },
   blocker: updateStorageBlocker,
   activeTimers: () => hasActiveTimers(timers.snapshot()),
-  lock(locked) { updateLocked = locked; $('shell').inert = locked; if (!locked) { void reload(); } },
-  prepare: () => prepareUpdateStorage({
-    blocker: updateStorageBlocker, flush: () => repository.drainForUpdate(),
-    hasPending: () => repository.hasPending(), persistTimers: () => timers.persistForUpdate(),
+  lock(locked) { installingUpdate = locked; refreshStorageLock(); if (!storageLocked) void reload(); },
+  prepare: () => waitForUpdateSave({
+    prepare: () => prepareUpdateStorage({
+      blocker: updateStorageBlocker, flush: () => repository.drainForUpdate(),
+      hasPending: () => repository.hasPending(), persistTimers: () => timers.persistForUpdate(),
+    }),
+    chooseRetry: () => invoke('update_quit_timeout'),
   }),
 });
 function updateStorageBlocker() {
@@ -192,7 +203,7 @@ const schedule = createSchedule({
   },
   onDayChange: () => queueMicrotask(renderDate),
   onSave(id, value) {
-    if (!dataLoaded) return false;
+    if (!dataLoaded || storageLocked) return false;
     if (id) {
       const item = find(id);
       if (!item || item.deleted || !['todo', 'done'].includes(item.status)) return false;
@@ -213,7 +224,7 @@ function openTimer(kind) { focusNavigation.open(kind); }
 $('focus-collapse').addEventListener('click', () => shell.collapse());
 function appendImportedTasks(items) {
   // An already-running inbox read can finish after the task library changed.
-  if (!dataLoaded) throw Error('data_not_ready');
+  if (!dataLoaded || quitting) throw Error('data_not_ready');
   data.items.push(...items);
 }
 const captures = createCaptureImporter({
@@ -225,12 +236,12 @@ const inboxImporter = createLegacyImporter({
   invoke, items: () => data.items, append: appendImportedTasks, persist,
   changed: () => render(false),
 });
-listen('phone-captures-changed', () => { if (dataLoaded && !updateLocked) void captures.request(); });
+listen('phone-captures-changed', () => { if (dataLoaded && !storageLocked) void captures.request(); });
 function editSchedule(id) { if (dataLoaded) { workspace.show('schedule'); schedule.edit(id); } }
 
 const repository = createTaskRepository({
   invoke, getData: () => data, setData: value => { data = value; },
-  onSaved() { render(false); if (dataLoaded && !updateLocked) void phoneSync.sync(); },
+  onSaved() { render(false); if (dataLoaded && !storageLocked) void phoneSync.sync(); },
   onUnavailable: error => taskLifecycle.unavailable(error),
 });
 const taskLifecycle = createTaskLifecycle({
@@ -258,16 +269,16 @@ const taskLifecycle = createTaskLifecycle({
     if (newerTaskLibrary) schedule.refreshDraftSources(data.items);
     newerTaskLibrary = false;
     dataLoaded = true; phoneSync.setDataReady(true); refreshStorageStatus(); render(false);
-    if (!updateLocked) { void importInbox(); void captures.request(); void phoneSync.sync(); }
+    if (!storageLocked) { void importInbox(); void captures.request(); void phoneSync.sync(); }
   },
 });
-const quickCapture = createQuickCapture({ root: $('quick-capture'), save: item => repository.add(item), ready: () => dataLoaded && !updateLocked,
+const quickCapture = createQuickCapture({ root: $('quick-capture'), save: item => repository.add(item), ready: () => dataLoaded && !storageLocked,
   newer: () => newerTaskLibrary, close: options => shell.closeCapture(options) });
 const dataSync = createDataSync({
   reload, importInbox, importCaptures: () => captures.request(),
   captureIssue: () => phoneSync.snapshot().captureIssue,
   importedCount: () => inboxImporter.importedCount() + captures.importedCount(),
-  canSync: () => !updateLocked && !!storageInfo,
+  canSync: () => !storageLocked && !!storageInfo,
 });
 const syncButton = createSyncButton({
   button: $('data-sync'), status: $('data-sync-status'), sync: dataSync,
@@ -285,7 +296,7 @@ function refreshStorageStatus() {
     ready: dataLoaded, newer: newerTaskLibrary, pending: repository.hasPending(), translate: t });
 }
 listen('file-changed', event => {
-  if (updateLocked) return;
+  if (storageLocked) return;
   if (event.payload === 'protocol.json') void protocol.reload();
   else if (event.payload === 'inbox.txt') void importInbox();
   else void reload();
@@ -309,7 +320,7 @@ function renderDate() {
 // ---- Adding ----
 $("add").addEventListener("submit", (e) => {
   e.preventDefault();
-  if (!dataLoaded) return;
+  if (!dataLoaded || storageLocked) return;
   const parsed = parseGroupInput(input);
   if (!parsed.text) return;
   data.items.push(newItem(parsed));
@@ -350,7 +361,7 @@ function setStatus(id, status) {
 }
 const remove = id => reversibleChange(id, { deleted: true }, 'undoDeleted');
 function taskAction(id, action) {
-  if (!dataLoaded || completing.has(id)) return;
+  if (!dataLoaded || storageLocked || completing.has(id)) return;
   if (action === 'schedule') editSchedule(id);
   else if (action === 'editReminder' || action === 'remind') { editing = id; reminderDraft = null; render(false); }
   else if (action === 'clearReminder') setReminder(id, null);
@@ -359,7 +370,7 @@ function taskAction(id, action) {
   else setStatus(id, action);
 }
 async function planAllToday() {
-  if (!dataLoaded) return 0;
+  if (!dataLoaded || storageLocked) return 0;
   return repository.transact(items => planOverdueToday(items).map(patch => ({ id: patch.id, changes: { schedule: patch.schedule } })));
 }
 const reminderPopover = createReminderPopover({ host: $('workspace-base'), onClose() { editing = null; reminderDraft = null; render(false); } });
@@ -497,7 +508,7 @@ function applyOpacity() {
 }
 
 document.addEventListener("keydown", (e) => {
-  if (updateLocked) return;
+  if (storageLocked) return;
   if (e.defaultPrevented || e.key !== "Escape") return;
   if (statusMenu.close(true)) { e.preventDefault(); return; }
   if (workspace.dismiss()) { e.preventDefault(); return; }
@@ -506,15 +517,15 @@ document.addEventListener("keydown", (e) => {
   else if (!settings.pinned) shell.collapse();
 });
 
-window.addEventListener("focus", () => { if (updateLocked) return; renderDate(); render(false); if (shell.captureActive()) quickCapture.focus(); else workspace.focus(); });
+window.addEventListener("focus", () => { if (storageLocked) return; renderDate(); render(false); if (shell.captureActive()) quickCapture.focus(); else workspace.focus(); });
 setInterval(() => render(false), 60e3); // refresh "due" highlighting
 setInterval(() => {
-  if (!dataLoaded || updateLocked) return;
+  if (!dataLoaded || storageLocked) return;
   void phoneSync.sync();
 }, 30e3);
 // The directory watcher handles arrivals; retry a missed or failed capture import here.
 setInterval(() => {
-  if (!dataLoaded || updateLocked) return;
+  if (!dataLoaded || storageLocked) return;
   void captures.request();
 }, 5 * 60e3);
 
@@ -587,6 +598,15 @@ async function start() {
 
   await taskLifecycle.start();
 }
+if (T) bindQuitWindow(window, {
+  lock(locked) { quitting = locked; refreshStorageLock(); },
+  drain() {
+    completion.flushPending();
+    return Promise.all([quickCapture.drainForQuit(), repository.drainForQuit(), protocol.drainForQuit()]);
+  },
+  acknowledge: (attempt, saved) => invoke('finish_quit', { attempt, saved }),
+});
+
 start().catch(error => {
   console.error('Startup initialization failed', error);
   void taskLifecycle.start();

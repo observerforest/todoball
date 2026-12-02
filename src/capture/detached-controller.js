@@ -6,7 +6,7 @@ import { createQuickCapture } from './controller.js';
 /**
  * Own one reusable input-only window, using the existing atomic task repository.
  * @param {{root:HTMLElement,invoke:Function,beforeOpen?:Function,beforeClose?:Function}} options Existing commands, session-only state messages and optional presentation callbacks.
- * @returns {{open:(generation:number)=>void,blur:()=>void,dismiss:()=>void,snapshot:()=>object,refreshLibrary:()=>Promise<void>}} Repeated requests retain drafts; a stale close never dismisses a newer request.
+ * @returns {{open:(generation:number)=>void,blur:()=>void,dismiss:()=>void,snapshot:()=>object,refreshLibrary:()=>Promise<void>,drainForQuit:()=>Promise<void>}} Repeated requests retain drafts; a stale close never dismisses a newer request.
  */
 export function createDetachedCapture({ root, invoke, beforeOpen = () => {}, beforeClose = async () => {} }) {
   let generation = null, active = false, closing = false, savedClose = false, data = emptyData(), reports = Promise.resolve();
@@ -28,10 +28,12 @@ export function createDetachedCapture({ root, invoke, beforeOpen = () => {}, bef
       if (check === readGeneration) setNewer(false);
     } catch { /* Repository reports a version mismatch; transient reads retry on save. */ }
   }
+  // A hidden draft may be reopened for quit only after the user actually submitted it.
+  const submission = () => capture.hasSubmitted() ? { hasSubmitted: true } : {};
   function publish(extra = {}) {
     if (generation === null) return Promise.resolve();
     const state = capture.snapshot();
-    const report = { active, hasDraft: !!state.draft.trim(), pending: state.pending, saved: false, ...extra };
+    const report = { active, hasDraft: !!state.draft.trim(), pending: state.pending, saved: false, ...submission(), ...extra };
     const current = generation;
     reports = reports.catch(() => {}).then(() => invoke('finish_capture', { generation: current, report }));
     return reports;
@@ -47,7 +49,7 @@ export function createDetachedCapture({ root, invoke, beforeOpen = () => {}, bef
       if (generation !== current) return;
       const state = capture.snapshot();
       const completedSave = (saved || savedClose) && !state.draft.trim();
-      await invoke('finish_capture', { restore, generation: current, report: { active: false, hasDraft: !!state.draft.trim(), pending: false, saved: completedSave } });
+      await invoke('finish_capture', { restore, generation: current, report: { active: false, hasDraft: !!state.draft.trim(), pending: false, saved: completedSave, ...submission() } });
       if (generation !== current) return;
       active = false; closing = false; savedClose = false;
     } catch (error) {
@@ -76,5 +78,8 @@ export function createDetachedCapture({ root, invoke, beforeOpen = () => {}, bef
     blur() { void close({ restore: false }); },
     dismiss() { void close(); },
     snapshot: capture.snapshot, refreshLibrary,
+    async drainForQuit() {
+      await Promise.all([capture.drainForQuit(), repository.drainForQuit()]);
+    },
   };
 }

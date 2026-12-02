@@ -1,3 +1,4 @@
+import { bindQuitWindow } from '../quit/window.js';
 import { refreshLanguage } from '../i18n/index.js';
 import { createTheme } from '../theme/controller.js';
 import { createDetachedCapture } from './detached-controller.js';
@@ -20,6 +21,11 @@ const capture = createDetachedCapture({
     root.dataset.closing = 'true';
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) await new Promise(resolve => setTimeout(resolve, 110));
   },
+});
+bindQuitWindow(window, {
+  lock: locked => { root.inert = locked; },
+  drain: () => capture.drainForQuit(),
+  acknowledge: (attempt, saved) => native.core.invoke('finish_quit', { attempt, saved }),
 });
 window.addEventListener('file-changed', () => { void capture.refreshLibrary(); });
 window.addEventListener('capture-request', event => capture.open(event.detail));

@@ -1,3 +1,4 @@
+mod quit;
 mod shell;
 mod minimize;
 mod storage;
@@ -28,6 +29,7 @@ use tauri::{
 
 pub fn run() {
     tauri::Builder::default()
+        .manage(quit::Quit::default())
         .manage(shell::ShellState::default())
         .manage(minimize::MinimizeState::default())
         .manage(reminders::Reminders::default())
@@ -49,6 +51,8 @@ pub fn run() {
                 .build(),
         )
         .invoke_handler(capture::access::guard(tauri::generate_handler![
+            quit::finish_quit,
+            quit::update_quit_timeout,
             feedback::feedback_environment,
             feedback::submit_feedback,
             updater::updater_check,
@@ -105,6 +109,7 @@ pub fn run() {
             let toggle_ball = MenuItem::with_id(app, "ball", "TodoBall", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "TodoBall", true, None::<&str>)?;
             app.manage(language::LanguageState::new(toggle_ball, quit));
+            quit::install(app.handle())?;
             let icon = Image::from_bytes(include_bytes!("../icons/tray.png"))?;
 
             TrayIconBuilder::with_id("main-tray")
@@ -114,7 +119,7 @@ pub fn run() {
                 .show_menu_on_left_click(false) // left click opens the panel, right click shows the menu
                 .on_menu_event(|app, event| {
                     match event.id().as_ref() {
-                        "quit" => app.exit(0),
+                        "quit" => quit::request(app),
                         "ball" => shell::toggle_visible(app),
                         _ => {}
                     }
@@ -148,6 +153,11 @@ pub fn run() {
                 return;
             }
             if window.label() != "main" { return; }
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close(); // Keep the WebView alive to finish its queued writes.
+                quit::request(window.app_handle());
+                return;
+            }
             if matches!(event, WindowEvent::Moved(_) | WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }) {
                 shell::geometry_changed(window.app_handle());
             }
@@ -157,6 +167,7 @@ pub fn run() {
                 if capture::acknowledged_generation(window.app_handle()).is_none() { shell::blur(window.app_handle()); }
             }
         })
-        .run(tauri::generate_context!())
-        .expect("error while running TodoBall");
+        .build(tauri::generate_context!())
+        .expect("error while building TodoBall")
+        .run(quit::run_event);
 }

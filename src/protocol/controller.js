@@ -111,7 +111,7 @@ export function createProtocol({ root, invoke, preview }) {
     } finally { copying = false; refresh(); }
   });
   return {
-    snapshot: editor.snapshot,
+    snapshot: editor.snapshot, drainForQuit: editor.drainForQuit,
     focus() { copy.focus({ preventScroll: true }); root.scrollTop = 0; feedback.clear(); void editor.load(); void connection.load(); },
     async reload() { const results = await Promise.all([editor.load(), connection.load()]); return results.every(Boolean); },
     refreshLanguage: refresh,

@@ -366,6 +366,29 @@ Function PageLeaveReinstall
   ${EndIf}
 
   reinst_uninstall:
+    ; An older uninstaller may itself force-close the old app. Verify its actual
+    ; installation before handing over (the new target directory may differ).
+    ${If} $WixMode = 1
+      ReadRegStr $4 HKLM "$R6" "InstallLocation"
+      StrCpy $5 "${MAINBINARYNAME}.exe"
+    ${Else}
+      ReadRegStr $4 SHCTX "${MANUPRODUCTKEY}" ""
+      ReadRegStr $5 SHCTX "${UNINSTKEY}" "MainBinaryName"
+      ${IfThen} $5 == "" ${|} StrCpy $5 "${MAINBINARYNAME}.exe" ${|}
+    ${EndIf}
+    StrCmp $4 "" reinst_unknown_app
+    IfFileExists "$4\$5" reinst_check_app
+    reinst_unknown_app:
+      DetailPrint "$(unableToUninstall)"
+      IfSilent reinst_stop
+      ${If} $PassiveMode != 1
+        MessageBox MB_OK|MB_ICONEXCLAMATION "Exit TodoBall and uninstall the previous version manually. / 请先退出 TodoBall，再手动卸载旧版本。"
+      ${EndIf}
+    reinst_stop:
+      SetErrorLevel 2
+      Quit
+    reinst_check_app:
+    !insertmacro TODOBALL_WAIT_FOR_APP_EXIT "$4\$5"
     HideWindow
     ClearErrors
 
@@ -373,7 +396,6 @@ Function PageLeaveReinstall
       ReadRegStr $R1 HKLM "$R6" "UninstallString"
       ExecWait '$R1' $0
     ${Else}
-      ReadRegStr $4 SHCTX "${MANUPRODUCTKEY}" ""
       ReadRegStr $R1 SHCTX "${UNINSTKEY}" "UninstallString"
       ${IfThen} $UpdateMode = 1 ${|} StrCpy $R1 "$R1 /UPDATE" ${|} ; append /UPDATE
       ${IfThen} $PassiveMode = 1 ${|} StrCpy $R1 "$R1 /P" ${|} ; append /P
@@ -688,7 +710,7 @@ SectionEnd
 Section Install
   SetOutPath $INSTDIR
 
-  !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+  !insertmacro TODOBALL_WAIT_FOR_APP_EXIT "$INSTDIR\${MAINBINARYNAME}.exe"
 
   !ifmacrodef NSIS_HOOK_PREINSTALL
     !insertmacro NSIS_HOOK_PREINSTALL
@@ -829,11 +851,11 @@ FunctionEnd
 
 Section Uninstall
 
+  !insertmacro TODOBALL_WAIT_FOR_APP_EXIT "$INSTDIR\${MAINBINARYNAME}.exe"
+
   !ifmacrodef NSIS_HOOK_PREUNINSTALL
     !insertmacro NSIS_HOOK_PREUNINSTALL
   !endif
-
-  !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
 
   ; Delete the app directory and its content from disk
   ; Copy main executable

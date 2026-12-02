@@ -2,6 +2,7 @@
 
 pub struct Session<T> {
     active: bool,
+    writes: usize,
     target: Option<T>,
     generation: u32,
     approved: bool,
@@ -10,10 +11,11 @@ pub struct Session<T> {
     offered: bool,
     installing: bool,
     has_draft: bool,
+    has_submitted: bool,
 }
 
 impl<T> Default for Session<T> {
-    fn default() -> Self { Self { active: false, target: None, generation: 0, approved: false, acknowledged: false, writable: false, offered: false, installing: false, has_draft: false } }
+    fn default() -> Self { Self { writes: 0, active: false, target: None, generation: 0, approved: false, acknowledged: false, writable: false, offered: false, installing: false, has_draft: false, has_submitted: false } }
 }
 
 impl<T> Session<T> {
@@ -49,8 +51,25 @@ impl<T> Session<T> {
         true
     }
     pub fn remember_draft(&mut self, has_draft: bool) { self.has_draft = has_draft; }
+    pub fn remember_submission(&mut self, submitted: bool) {
+        // An unapproved webview cannot manufacture a previous authorized submission.
+        self.has_submitted = submitted && self.has_draft && (self.can_write() || self.has_submitted);
+    }
+
+    pub fn needs_quit_reopen(&self) -> bool {
+        self.has_submitted && !self.can_write() && !self.installing
+    }
+
+    pub fn begin_write(&mut self) -> Result<(), String> {
+        if !self.can_write() { return Err("capture_not_active".into()); }
+        self.writes += 1;
+        Ok(())
+    }
+
+    pub fn finish_write(&mut self) { self.writes -= 1; }
+
     pub fn reserve_install(&mut self) -> Result<(), String> {
-        if self.active || self.has_draft || self.installing { return Err("capture_update_blocked".into()); }
+        if self.writes != 0 || self.active || self.has_draft || self.installing { return Err("capture_update_blocked".into()); }
         self.installing = true;
         Ok(())
     }
@@ -99,6 +118,50 @@ impl<T> Session<T> {
 #[cfg(test)]
 mod tests {
     use super::Session;
+
+    #[test]
+    fn only_an_already_submitted_hidden_capture_reopens_and_still_needs_approval_to_write() {
+        let mut session = Session::default();
+        let first = session.request(|| Ok(Some(1))).unwrap();
+        session.remember_draft(true);
+        session.remember_submission(true);
+        assert!(!session.needs_quit_reopen(), "never accepted a submission from this page");
+        session.approve(Some(first));
+        session.acknowledge(Some(first));
+        session.remember_submission(false);
+        session.finish_if_current(Some(first));
+        assert!(!session.needs_quit_reopen(), "unsent text stays a draft");
+        let second = session.request(|| Ok(Some(1))).unwrap();
+        session.approve(Some(second)); session.acknowledge(Some(second));
+        session.remember_submission(true);
+        session.finish_if_current(Some(second));
+        assert!(session.needs_quit_reopen());
+        assert!(session.begin_write().is_err());
+        let retry = session.request(|| Ok(Some(1))).unwrap();
+        assert!(session.begin_write().is_err());
+        session.approve(Some(retry));
+        assert!(session.begin_write().is_err());
+        session.acknowledge(Some(retry));
+        session.begin_write().unwrap();
+        session.finish_write();
+        session.remember_draft(false); session.remember_submission(false);
+        session.finish_if_current(Some(retry));
+        assert!(!session.needs_quit_reopen());
+    }
+
+    #[test]
+    fn closing_a_capture_during_its_disk_write_preserves_the_installer_barrier() {
+        let mut session = Session::default();
+        let generation = session.request(|| Ok(Some(1))).unwrap();
+        assert!(session.approve(Some(generation)));
+        assert!(session.acknowledge(Some(generation)));
+        session.begin_write().unwrap();
+        session.finish_if_current(Some(generation));
+        assert!(session.reserve_install().is_err());
+        assert!(session.begin_write().is_err());
+        session.finish_write();
+        session.reserve_install().unwrap();
+    }
 
     #[test]
     fn a_visible_session_keeps_write_permission_while_a_repeated_request_waits_for_ack() {

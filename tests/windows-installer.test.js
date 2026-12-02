@@ -30,9 +30,9 @@ test('Windows installers quiesce their own MCP before copying any application fi
   assert.equal(config.bundle.windows?.nsis?.installerHooks, 'windows/hooks.nsh');
   const template = read('src-tauri/' + config.bundle.windows.nsis.template);
   const section = template.split('Section Install\n')[1].split('SectionEnd')[0];
-  assert.ok(section.indexOf('CheckIfAppIsRunning') < section.indexOf('NSIS_HOOK_PREINSTALL'));
+  assert.ok(section.indexOf('TODOBALL_WAIT_FOR_APP_EXIT') < section.indexOf('NSIS_HOOK_PREINSTALL'));
   assert.ok(section.indexOf('NSIS_HOOK_PREINSTALL') < section.indexOf('File "${MAINBINARYSRCPATH}"'));
-  assert.equal((section.match(/CheckIfAppIsRunning/g) ?? []).length, 1);
+  assert.equal((section.match(/TODOBALL_WAIT_FOR_APP_EXIT/g) ?? []).length, 1);
   assert.ok(section.indexOf('StrCpy $TodoBallCopyStarted 1') > section.indexOf('NSIS_HOOK_PREINSTALL'));
 });
 test('upgrades skip the destructive old-uninstaller path and installation holds a cross-session guard', () => {
@@ -80,4 +80,37 @@ test('installer cannot ignore failed copies or delete the old MCP backup after a
   assert.match(post, /IfFileExists "\$INSTDIR\\\$\{MAINBINARYNAME\}\.exe"/);
   assert.match(post, /IfFileExists "\$TodoBallMcpTarget"/);
   assert.match(post, /Delete "\$TodoBallMcpBackup"\s+IfErrors todoball_backup_retained/);
+});
+
+test('install and uninstall check the exact app file before any application change; neither stops a process', () => {
+  const template = read('src-tauri/windows/installer.nsi');
+  const hooks = read('src-tauri/windows/hooks.nsh');
+  const guard = hooks.split('!macro TODOBALL_WAIT_FOR_APP_EXIT executablePath\n')[1]?.split('!macroend')[0];
+  assert.ok(guard, 'the installer needs a query-only alternative to forced Restart Manager shutdown');
+  assert.doesNotMatch(template, /!insertmacro CheckIfAppIsRunning/);
+  for (const [name, firstChange] of [['Install', 'NSIS_HOOK_PREINSTALL'], ['Uninstall', 'NSIS_HOOK_PREUNINSTALL']]) {
+    const section = template.split('Section ' + name + '\n')[1].split('SectionEnd')[0];
+    const check = section.indexOf('!insertmacro TODOBALL_WAIT_FOR_APP_EXIT');
+    assert.ok(check >= 0 && check < section.indexOf(firstChange), name);
+  }
+  assert.match(guard, /RestartManager_RegisterFile \$R0 "\$\{executablePath\}"/);
+  assert.equal(template.split('!insertmacro TODOBALL_WAIT_FOR_APP_EXIT "$INSTDIR\\${MAINBINARYNAME}.exe"').length - 1, 2);
+  assert.match(guard, /RmGetList/);
+  assert.match(guard, /RestartManager_EndSession/);
+  assert.doesNotMatch(guard, /RmShutdown|RestartManager_Shutdown|RmForceShutdown|taskkill|TerminateProcess|ExecWait|FindProcess/i);
+  assert.match(guard, /IfSilent todoball_exit_abort/);
+  assert.match(guard, /\$PassiveMode == 1/);
+  assert.match(guard, /\$UpdateMode == 1[\s\S]*?\$R1 < 5[\s\S]*?Sleep 1000/);
+  assert.match(guard, /MB_RETRYCANCEL.*IDRETRY todoball_exit_check/);
+  assert.match(guard, /SetErrorLevel [1-9]\d*\s+Quit/);
+});
+
+test('hand-off to a previously installed NSIS or WiX uninstaller verifies its own main executable first', () => {
+  const page = read('src-tauri/windows/installer.nsi').split('Function PageLeaveReinstall\n')[1].split('FunctionEnd')[0];
+  const handoff = page.split('reinst_uninstall:')[1];
+  const guard = handoff.indexOf('!insertmacro TODOBALL_WAIT_FOR_APP_EXIT');
+  assert.ok(guard >= 0 && guard < handoff.indexOf('ExecWait'));
+  assert.match(handoff.slice(0, guard), /ReadRegStr \$4 HKLM "\$R6" "InstallLocation"/);
+  assert.match(handoff.slice(0, guard), /ReadRegStr \$5 SHCTX "\$\{UNINSTKEY\}" "MainBinaryName"/);
+  assert.match(handoff.slice(0, guard), /SetErrorLevel 2\s+Quit/);
 });

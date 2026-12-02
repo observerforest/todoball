@@ -42,30 +42,44 @@ pub fn request(app: &AppHandle) {
     let app = app.clone();
     let handle = app.clone();
     if let Err(error) = handle.run_on_main_thread(move || {
-        let window = match surface::window(&app) {
-            Ok(window) => window,
-            Err(error) => { eprintln!("Quick capture window unavailable: {error}"); return; }
-        };
-        let generation = if let Ok(mut session) = app.state::<CaptureState>().session.lock() {
-            match session.request(|| {
-                let target = platform::acquire();
-                match presentation::Presentation::begin(&window) {
-                    Ok(presentation) => Ok(Some(ActiveCapture { target, presentation, report: Report::default(), companion: None, closing: false })),
-                    Err(error) => {
-                        if let Some(target) = target { platform::finish(target, false); }
-                        Err(error)
-                    }
-                }
-            }) {
-                Ok(generation) => generation,
-                Err(error) => { eprintln!("Quick capture could not be presented: {error}"); return; }
-            }
-        } else { return; };
-        // The main window confirms its update lock before this input can be shown.
-        if app.emit_to("main", "capture-request", serde_json::json!({"surface":"detached", "phase":"open", "generation":generation})).is_err() {
-            let _ = finish_on_main(&app, false, Some(generation));
-        }
+        if !crate::quit::active(&app) { request_on_main(&app, None); }
     }) { eprintln!("Quick capture could not be scheduled: {error}"); }
+}
+
+/// Retry an explicit, failed submission through the normal visible session handshake.
+/// Hidden and never-approved pages still cannot write through the task command.
+pub(crate) fn reopen_submitted(app: &AppHandle, attempt: u32) -> bool {
+    if !app.state::<CaptureState>().session.lock().is_ok_and(|s| s.needs_quit_reopen()) { return false; }
+    request_on_main(app, Some(attempt));
+    true
+}
+
+fn request_on_main(app: &AppHandle, quit_attempt: Option<u32>) {
+    let window = match surface::window(app) {
+        Ok(window) => window,
+        Err(error) => { eprintln!("Quick capture window unavailable: {error}"); return; }
+    };
+    let generation = if let Ok(mut session) = app.state::<CaptureState>().session.lock() {
+        match session.request(|| {
+            let target = platform::acquire();
+            match presentation::Presentation::begin(&window) {
+                Ok(presentation) => Ok(Some(ActiveCapture { target, presentation, report: Report::default(), companion: None, closing: false })),
+                Err(error) => {
+                    if let Some(target) = target { platform::finish(target, false); }
+                    Err(error)
+                }
+            }
+        }) {
+            Ok(generation) => generation,
+            Err(error) => { eprintln!("Quick capture could not be presented: {error}"); return; }
+        }
+    } else { return; };
+    // The main window confirms its update lock before this input can be shown.
+    let mut offer = serde_json::json!({"surface":"detached", "phase":"open", "generation":generation});
+    if let Some(attempt) = quit_attempt { offer["quitAttempt"] = attempt.into(); }
+    if app.emit_to("main", "capture-request", offer).is_err() {
+        let _ = finish_on_main(app, false, Some(generation));
+    }
 }
 
 fn finish_on_main(app: &AppHandle, restore: bool, generation: Option<u32>) -> Result<bool, String> {
@@ -176,6 +190,7 @@ fn present_acknowledged(app: &AppHandle, generation: u32) -> Result<bool, String
     let result = app.get_webview_window(surface::LABEL).ok_or_else(|| "Capture window unavailable".to_owned())
         .and_then(|window| surface::present(&window, generation).map(|()| true));
     if result.is_err() { let _ = finish_on_main(app, false, Some(generation)); }
+    else { crate::quit::capture_presented(app); }
     result
 }
 
@@ -209,8 +224,15 @@ pub fn release_install(app: &AppHandle) {
 pub fn with_task_write<T>(app: &AppHandle, caller: &str, write: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     if caller == "main" { return write(); }
     let state = app.state::<CaptureState>();
-    let session = state.session.lock().map_err(|_| "Capture state unavailable")?;
-    if caller != surface::LABEL || !session.can_write() { return Err("capture_not_active".into()); }
+    if caller != surface::LABEL { return Err("capture_not_active".into()); }
+    state.session.lock().map_err(|_| "Capture state unavailable")?.begin_write()?;
+    // The installer must wait for an admitted write, but focus/quit events on
+    // the UI thread must never wait for the disk operation under this mutex.
+    struct Pending<'a>(&'a CaptureState);
+    impl Drop for Pending<'_> {
+        fn drop(&mut self) { self.0.session.lock().unwrap_or_else(|e| e.into_inner()).finish_write(); }
+    }
+    let _pending = Pending(&state);
     write()
 }
 
@@ -246,6 +268,7 @@ pub async fn finish_capture(app: AppHandle, window: tauri::WebviewWindow, restor
                 if activate.is_some() || !report::can_report(&caller, generation, session.ready_generation(), report) { return false; }
                 if let Some(active) = session.target_mut(generation) { active.report = report; }
                 session.remember_draft(report.has_draft);
+                session.remember_submission(report.has_submitted);
                 if report.active { first_acknowledgement = session.acknowledge(generation); }
                 true
             }).unwrap_or(false);

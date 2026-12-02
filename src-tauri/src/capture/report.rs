@@ -7,12 +7,14 @@ pub struct Report {
     pub active: bool,
     pub pending: bool,
     pub has_draft: bool,
+    #[serde(default)]
+    pub has_submitted: bool,
     pub saved: bool,
 }
 
 impl Report {
     pub fn valid(self) -> bool {
-        !(self.saved && (self.active || self.pending || self.has_draft) || !self.active && self.pending)
+        !(self.has_submitted && !self.has_draft || self.saved && (self.active || self.pending || self.has_draft) || !self.active && self.pending)
     }
 }
 
@@ -34,7 +36,7 @@ mod tests {
         assert!(!can_report("quick-capture", Some(2), Some(2), Report { pending: true, ..saved }));
         assert!(!can_report("quick-capture", Some(2), Some(2), Report { has_draft: true, ..saved }));
         assert!(!can_report("quick-capture", Some(2), Some(2), Report { active: true, ..saved }));
-        assert!(can_report("quick-capture", Some(2), Some(2), Report { active: true, pending: true, has_draft: true, saved: false }));
+        assert!(can_report("quick-capture", Some(2), Some(2), Report { active: true, pending: true, has_draft: true, saved: false, ..Report::default() }));
         assert!(can_report("quick-capture", Some(2), Some(2), Report { has_draft: true, ..Report::default() }));
     }
     #[test]

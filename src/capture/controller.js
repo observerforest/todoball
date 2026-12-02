@@ -5,7 +5,7 @@ import { captureMessages } from './messages.js';
 /**
  * Render the compact input surface without disturbing the full card's page or draft.
  * @param {{root: HTMLElement, save: Function, ready: () => boolean, newer?: () => boolean, close: (options?: {saved: boolean}) => void, changed?:()=>void}} options Capture host, acknowledged task insertion, shell callback and optional in-memory state observer; only successful writes flag saved feedback.
- * @returns {{focus: () => void, pending: () => boolean, snapshot: () => {draft:string,pending:boolean,error:string}, refresh: () => void}} Input focus and transition guard. Closing preserves an unsaved draft for this app session.
+ * @returns {{focus: () => void, pending: () => boolean, drainForQuit: () => Promise<void>, snapshot: () => {draft:string,pending:boolean,error:string}, refresh: () => void}} Input focus and transition guard. Closing preserves an unsaved draft for this app session.
  */
 export function createQuickCapture({ root, save, ready, newer = () => false, close, changed = () => {} }) {
   root.innerHTML = '<form class="capture-form" autocomplete="off"><div class="capture-input-row"><input class="capture-input" type="text" spellcheck="false"/><button class="capture-save" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5v8a2 2 0 0 1-2 2H5m5-5-5 5 5 5"/></svg></button><button class="capture-discard" type="button" hidden></button></div><div class="capture-footer"><span class="capture-status" role="status" aria-live="polite"></span><button class="capture-close" type="button"></button></div></form>';
@@ -63,7 +63,7 @@ export function createQuickCapture({ root, save, ready, newer = () => false, clo
     }
   });
   onLanguageChange(refresh); refresh();
-  return { pending: () => session.snapshot().pending, snapshot: session.snapshot, refresh,
+  return { hasSubmitted: session.hasSubmitted, pending: () => session.snapshot().pending, snapshot: session.snapshot, refresh, drainForQuit: session.drainForQuit,
     focus() {
       refresh();
       if (newer() && !session.snapshot().draft) { dismiss.focus(); return; }

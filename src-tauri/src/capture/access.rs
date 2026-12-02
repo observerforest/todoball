@@ -2,7 +2,7 @@
 pub fn command_allowed(label: &str, command: &str) -> bool {
     match label {
         "main" => true,
-        "quick-capture" => matches!(command, "read_text" | "write_data_if_unchanged" | "finish_capture"),
+        "quick-capture" => matches!(command, "read_text" | "write_data_if_unchanged" | "finish_capture" | "finish_quit"),
         _ => false,
     }
 }
@@ -28,11 +28,11 @@ pub fn guard(handler: impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'stati
 mod tests {
     use super::*;
     #[test]
-    fn independent_capture_can_only_read_save_and_report_its_session() {
-        for command in ["read_text", "write_data_if_unchanged", "finish_capture"] {
+    fn independent_capture_can_only_read_save_and_report_its_own_state() {
+        for command in ["read_text", "write_data_if_unchanged", "finish_capture", "finish_quit"] {
             assert!(command_allowed("quick-capture", command));
         }
-        for command in ["updater_install", "write_protocol", "set_reminders", "request_desktop_notification_permission", "submit_feedback", "apple_reminders_connect", "plugin:process|restart", "plugin:event|emit_to", "plugin:window|set_focus", "unknown"] {
+        for command in ["updater_install", "write_protocol", "set_reminders", "request_desktop_notification_permission", "submit_feedback", "apple_reminders_connect", "update_quit_timeout", "plugin:process|restart", "plugin:event|emit_to", "plugin:window|set_focus", "unknown"] {
             assert!(!command_allowed("quick-capture", command));
         }
         assert!(command_allowed("main", "updater_install"));

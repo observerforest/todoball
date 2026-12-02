@@ -119,8 +119,45 @@ async function fixtureClient(executable, home, data) {
   return control;
 }
 
+// Compile only the main-app guard (no install, uninstall, registry or file-copy commands).
+// Substitute the localization plugin in this standalone probe, retaining every control-flow instruction.
+async function checkMainExit() {
+  const root = path.join(temporary, '退出检查', 'own install');
+  const sibling = path.join(temporary, '退出检查', 'other install');
+  const translated = '    nsis_tauri_utils::StrReplace "$(appRunning)" "{{product_name}}" "${PRODUCTNAME}"';
+  assert.ok(hooksText.includes(translated));
+  const fixtureHooks = path.join(temporary, 'quit-hooks.nsh');
+  await fs.writeFile(fixtureHooks, hooksText.replace(translated, '    Push "Close the fixture then retry."'));
+  const probes = [];
+  for (const [index, directory] of [root, sibling].entries()) {
+    const source = path.join(temporary, `quit-${index}.nsi`), output = path.join(temporary, `quit-${index}.exe`);
+    await fs.writeFile(source, '\uFEFF' + [
+      'Unicode true', 'RequestExecutionLevel user', 'SilentInstall silent', 'Name "Query-only fixture"',
+      '!include "LogicLib.nsh"', '!include "StrFunc.nsh"', '!include "Win\\RestartManager.nsh"',
+      '!define ERROR_MORE_DATA 234', '!define MAINBINARYNAME "todoball"', 'Var PassiveMode', 'Var UpdateMode',
+      `!include ${quote(fixtureHooks)}`, `OutFile ${quote(output)}`, 'Section',
+      `  StrCpy $INSTDIR ${quote(directory)}`, '  !insertmacro TODOBALL_WAIT_FOR_APP_EXIT "$INSTDIR\\${MAINBINARYNAME}.exe"', '  SetErrorLevel 0', 'SectionEnd',
+    ].join('\n'));
+    const compiled = await command(compiler, [process.platform === 'win32' ? '/V2' : '-V2', source], 60_000);
+    assert.equal(compiled.code, 0, compiled.output);
+    probes.push(output);
+    if (!compileOnly) {
+      await fs.mkdir(directory, { recursive: true });
+      await fs.copyFile(helper, path.join(directory, 'todoball.exe'));
+    }
+  }
+  if (compileOnly) return;
+  const main = await fixtureClient(path.join(root, 'todoball.exe'), path.join(root, 'home'), path.join(root, 'data'));
+  assert.equal((await command(probes[0], ['/S'], 15_000)).code, 2, 'busy app must prevent setup');
+  assert.equal(main.closed, false, 'a busy app must stay alive');
+  assert.equal((await command(probes[1], ['/S'], 15_000)).code, 0, 'a same-named executable elsewhere must not block setup');
+  await main.close(); // EOF lets the fixture finish its own work and exit.
+  assert.equal((await command(probes[0], ['/S'], 15_000)).code, 0, 'setup may proceed after a normal exit');
+}
+
 let success = false;
 try {
+  await checkMainExit();
   const fakeMain = path.join(temporary, 'new-main.txt'); await fs.writeFile(fakeMain, newMain);
   for (const scenario of cases) {
     const root = path.join(temporary, scenario.name, '安装目录'), bin = path.join(root, 'mcp', 'bin', 'win-x64');
@@ -180,7 +217,7 @@ try {
     console.log('NSIS hook fixture passed: concurrent installer rejected before preinstall');
   }
   success = true;
-  console.log(compileOnly ? `${cases.length + 2} hook fixtures compiled; no installer or MCP process executed.` : `NSIS hooks accepted in ${cases.length} installation fixtures plus the two-process mutex case; warning/refusal/unknown exits use explicit result fault injection.`);
+  console.log(compileOnly ? `${cases.length + 4} hook fixtures compiled; no installer or MCP process executed.` : `NSIS hooks accepted in ${cases.length} installation fixtures plus the app-exit and two-process mutex cases; warning/refusal/unknown exits use explicit result fault injection.`);
 } finally {
   const shutdown = await Promise.allSettled(clients.map(client => client.close()));
   if (success && shutdown.every(result => result.status === 'fulfilled') && clients.every(client => client.closed)) await fs.rm(temporary, { recursive: true });

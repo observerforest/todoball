@@ -1,5 +1,7 @@
 fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        println!("cargo:rerun-if-changed=src/quit/macos.m");
+        cc::Build::new().file("src/quit/macos.m").flag("-fobjc-arc").flag("-fblocks").compile("todoball_quit");
         cc::Build::new()
             .files(["src/capture/native.m", "src/capture/presentation.m"])
             .flag("-fobjc-arc")
@@ -41,6 +43,11 @@ fn main() {
         println!("cargo:rerun-if-changed=src/desktop_notifications/native.h");
         println!("cargo:rerun-if-changed=src/desktop_notifications/service.h");
         println!("cargo:rerun-if-changed=src/desktop_notifications/delegate.h");
+    }
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        println!("cargo:rerun-if-changed=src/quit/windows.c");
+        cc::Build::new().file("src/quit/windows.c").flag_if_supported("/utf-8").compile("todoball_quit");
+        println!("cargo:rustc-link-lib=comctl32");
     }
     tauri_build::build()
 }

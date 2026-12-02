@@ -23,6 +23,52 @@ Var TodoBallCopyStarted
   ${EndIf}
 !macroend
 
+; Query by the full executable path so another installation is never asked to exit.
+; The running app owns saving and quitting. This installer only observes its file.
+!macro TODOBALL_WAIT_FOR_APP_EXIT executablePath
+  StrCpy $R1 0
+  todoball_exit_check:
+    IfFileExists "${executablePath}" 0 todoball_exit_ready
+    !insertmacro RestartManager_StartSession $R0
+    StrCmp $R0 "" todoball_exit_unknown
+    !insertmacro RestartManager_RegisterFile $R0 "${executablePath}"
+    ${If} $0 == 0
+      System::Call 'RSTRTMGR::RmGetList(i R0, *i .r1, *i 0, p 0, *i .r3) i .r0'
+    ${EndIf}
+    !insertmacro RestartManager_EndSession $R0
+    ${If} $0 == 0
+    ${AndIf} $1 == 0
+    ${AndIf} $3 == 0
+      Goto todoball_exit_ready
+    ${EndIf}
+    ${If} $0 != ${ERROR_MORE_DATA}
+      Goto todoball_exit_unknown
+    ${EndIf}
+    ; The app updater launches NSIS before its already-saved process exits.
+    ${If} $UpdateMode == 1
+    ${AndIf} $R1 < 5
+      IntOp $R1 $R1 + 1
+      Sleep 1000
+      Goto todoball_exit_check
+    ${EndIf}
+    nsis_tauri_utils::StrReplace "$(appRunning)" "{{product_name}}" "${PRODUCTNAME}"
+    Pop $R0
+    Goto todoball_exit_prompt
+  todoball_exit_unknown:
+    StrCpy $R0 "Could not check whether TodoBall has exited. / 无法确认 TodoBall 是否已退出。"
+  todoball_exit_prompt:
+    DetailPrint "$R0"
+    IfSilent todoball_exit_abort
+    ${If} $PassiveMode == 1
+      Goto todoball_exit_abort
+    ${EndIf}
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$R0" IDRETRY todoball_exit_check
+  todoball_exit_abort:
+    SetErrorLevel 2
+    Quit
+  todoball_exit_ready:
+!macroend
+
 !macro TODOBALL_INSTALL_FUNCTIONS
 Function TodoBallRecoverMcp
   ${If} $TodoBallMcpBackup == ""

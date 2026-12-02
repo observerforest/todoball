@@ -13,7 +13,7 @@ function startClock(t) {
   t.mock.timers.enable({ apis: ['setInterval'] });
   const calls = { phoneSync: 0, captures: 0, inbox: 0 };
   const app = {
-    setInterval, render() {}, dataLoaded: true, updateLocked: false,
+    setInterval, render() {}, dataLoaded: true, storageLocked: false,
     phoneSync: { sync() { calls.phoneSync++; } },
     captures: { request() { calls.captures++; } },
     importInbox() { calls.inbox++; },
@@ -37,7 +37,7 @@ test('neither poll runs before data is ready or while an update is locked', t =>
   app.dataLoaded = false;
   t.mock.timers.tick(300_000);
   app.dataLoaded = true;
-  app.updateLocked = true;
+  app.storageLocked = true;
   t.mock.timers.tick(300_000);
   assert.deepEqual(calls, { phoneSync: 0, captures: 0, inbox: 0 });
 });

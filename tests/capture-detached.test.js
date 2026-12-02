@@ -10,7 +10,7 @@ const message = (generation, phase, extra = {}) => ({ surface: 'detached', gener
 
 test('native capture uses its own window and never presents the ordinary main window across Spaces', () => {
   const source = readFileSync(new URL('../src-tauri/src/capture/mod.rs', import.meta.url), 'utf8');
-  assert.match(source, /surface::window\(&app\)/);
+  assert.match(source, /surface::window\(&?app\)/);
   assert.doesNotMatch(source, /get_webview_window\("main"\)/);
   assert.doesNotMatch(source, /shell::set_ghost/);
 });
@@ -278,4 +278,29 @@ test('detached quick capture blocks a newer library on open and on a concurrent 
   assert.equal(discard.hidden, true);
   assert.equal(f.root.querySelector('.capture-save').disabled, true);
   assert.equal(f.messages.some(report => report.saved), false);
+});
+
+test('failed detached submissions can be reopened for quit without submitting ordinary hidden drafts', async context => {
+  let fail;
+  let blocked = true;
+  const f = setup(context, { write: () => blocked ? new Promise((_, reject) => { fail = reject; }) : Promise.resolve() });
+  f.capture.open(1);
+  const input = f.root.querySelector('input');
+  input.value = 'Detached fixture'; input.dispatchEvent({ type: 'input' });
+  await f.capture.drainForQuit();
+  assert.deepEqual(f.raw().items, []);
+  f.root.querySelector('.capture-save').click();
+  const quitting = f.capture.drainForQuit();
+  await settle();
+  assert.equal(f.capture.snapshot().pending, true);
+  fail(Error('offline'));
+  await assert.rejects(quitting);
+  f.capture.blur(); await settle();
+  assert.equal(f.calls.filter(call => call.command === 'finish_capture' && call.args.report?.active === false).at(-1).args.report.hasSubmitted, true);
+  blocked = false;
+  f.capture.open(2); await settle(); // Native has approved the new visible session.
+  await f.capture.drainForQuit(); await settle();
+  assert.deepEqual(f.raw().items.map(item => item.text), ['Detached fixture']);
+  const writes = f.calls.filter(call => call.command === 'write_data_if_unchanged');
+  assert.equal(JSON.parse(writes[0].args.json).items[0].id, JSON.parse(writes[1].args.json).items[0].id);
 });

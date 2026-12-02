@@ -150,19 +150,30 @@ pub fn storage_info(app: AppHandle, storage: tauri::State<Storage>) -> StorageIn
     StorageInfo { dir: storage.dir.to_string_lossy().into_owned(), icloud: storage.icloud, mcp_reconnect_notice }
 }
 
+/// Disk operations can block on a placeholder, locked file or unavailable volume.
+/// Keep the native UI thread available for the save deadline and quit choices.
+pub(crate) async fn on_worker<T: Send + 'static>(
+    app: AppHandle, operation: impl FnOnce(&AppHandle, &Storage) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(move || operation(&app, &app.state::<Storage>()))
+        .await.map_err(|err| err.to_string())?
+}
+
 /// Returns None if the file doesn't exist (yet).
 #[tauri::command]
-pub fn read_text(window: tauri::WebviewWindow, storage: tauri::State<Storage>, name: String) -> Result<Option<String>, String> {
+pub async fn read_text(window: tauri::WebviewWindow, name: String) -> Result<Option<String>, String> {
     if !crate::capture::access::read_allowed(window.label(), &name) { return Err("capture_file_not_allowed".into()); }
-    let path = storage.path(&name)?;
-    let content = read_file(&path, |_target| {
-        #[cfg(target_os = "macos")]
-        storage.downloads.request(_target, Path::new("/usr/bin/brctl"));
-    })?;
-    if name == DATA_FILE {
-        if let Some(raw) = &content { crate::task_schema::check_version(raw)?; }
-    }
-    Ok(content)
+    on_worker(window.app_handle().clone(), move |_, storage| {
+        let path = storage.path(&name)?;
+        let content = read_file(&path, |_target| {
+            #[cfg(target_os = "macos")]
+            storage.downloads.request(_target, Path::new("/usr/bin/brctl"));
+        })?;
+        if name == DATA_FILE {
+            if let Some(raw) = &content { crate::task_schema::check_version(raw)?; }
+        }
+        Ok(content)
+    }).await
 }
 
 fn read_file(path: &Path, request_download: impl FnOnce(&Path)) -> Result<Option<String>, String> {
@@ -185,39 +196,38 @@ fn read_file(path: &Path, request_download: impl FnOnce(&Path)) -> Result<Option
 
 /// Save todos.json and the phone-readable list together.
 #[tauri::command]
-pub fn write_data(app: AppHandle, storage: tauri::State<Storage>, json: String, view: String) -> Result<(), String> {
-    let home = app.path().home_dir().map_err(|error| error.to_string())?;
-    let modified = save_tasks(&home, &storage.dir, &json, &view, None)?;
-    storage.mark_seen_at(DATA_FILE, modified);
-    Ok(())
+pub async fn write_data(app: AppHandle, json: String, view: String) -> Result<(), String> {
+    on_worker(app, move |app, storage| {
+        let home = app.path().home_dir().map_err(|error| error.to_string())?;
+        let modified = save_tasks(&home, &storage.dir, &json, &view, None)?;
+        storage.mark_seen_at(DATA_FILE, modified);
+        Ok(())
+    }).await
 }
 
 /// Reject a stale UI snapshot instead of overwriting changes made by another writer.
 #[tauri::command]
-pub fn write_data_if_unchanged(
-    app: AppHandle,
-    window: tauri::WebviewWindow,
-    storage: tauri::State<Storage>,
-    json: String,
-    view: String,
-    expected: Option<String>,
-) -> Result<(), String> {
-    crate::capture::with_task_write(&app, window.label(), || {
-        let home = app.path().home_dir().map_err(|error| error.to_string())?;
-        let modified = save_tasks(&home, &storage.dir, &json, &view, Some(expected.as_deref()))?;
-        storage.mark_seen_at(DATA_FILE, modified);
-        Ok(())
-    })
+pub async fn write_data_if_unchanged(window: tauri::WebviewWindow, json: String, view: String, expected: Option<String>) -> Result<(), String> {
+    let caller = window.label().to_owned();
+    on_worker(window.app_handle().clone(), move |app, storage| {
+        crate::capture::with_task_write(app, &caller, || {
+            let home = app.path().home_dir().map_err(|error| error.to_string())?;
+            let modified = save_tasks(&home, &storage.dir, &json, &view, Some(expected.as_deref()))?;
+            storage.mark_seen_at(DATA_FILE, modified);
+            Ok(())
+        })
+    }).await
 }
 
-/// Remove the lines that were just imported from inbox.txt, keeping anything the
-/// phone appended in the meantime.
+/// Remove only the lines just imported, retaining concurrent phone additions.
 #[tauri::command]
-pub fn consume_inbox(app: AppHandle, storage: tauri::State<Storage>, processed: String) -> Result<(), String> {
-    let home = app.path().home_dir().map_err(|err| err.to_string())?;
-    consume_saved_lines(&home, &storage.dir, &processed)?;
-    storage.mark_seen(INBOX_FILE);
-    Ok(())
+pub async fn consume_inbox(app: AppHandle, processed: String) -> Result<(), String> {
+    on_worker(app, move |app, storage| {
+        let home = app.path().home_dir().map_err(|err| err.to_string())?;
+        consume_saved_lines(&home, &storage.dir, &processed)?;
+        storage.mark_seen(INBOX_FILE);
+        Ok(())
+    }).await
 }
 
 fn consume_saved_lines(home: &Path, directory: &Path, processed: &str) -> Result<(), String> {
