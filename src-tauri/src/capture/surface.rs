@@ -46,7 +46,13 @@ fn position(window: &WebviewWindow) {
 pub fn offer(app: &AppHandle, generation: u32) -> Result<(), String> {
     if super::ready_generation(app) != Some(generation) || !app.state::<super::CaptureState>().ready.load(SeqCst) { return Ok(()); }
     if let Some(window) = app.get_webview_window(LABEL) {
-        window.eval(format!("window.dispatchEvent(new CustomEvent('capture-request', {{detail: {generation}}}))"))
+        // The input must already be read-only when the window is first presented.
+        let detail = match crate::storage::Storage::required(app) {
+            Err(reason) if reason == "data_directory_unavailable" =>
+                format!("{{generation: {generation}, directoryUnavailable: true}}"),
+            _ => generation.to_string(),
+        };
+        window.eval(format!("window.dispatchEvent(new CustomEvent('capture-request', {{detail: {detail}}}))"))
             .map_err(|error| error.to_string())?;
     }
     Ok(())

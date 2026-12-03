@@ -213,7 +213,7 @@ mod mac {
     pub fn run(app: AppHandle, operation: String, argument: Option<String>) -> Result<Value, String> {
         let state = app.state::<AppleRemindersState>();
         let _guard = state.gate.lock().map_err(|_| "sync_busy")?;
-        let directory = fs::canonicalize(&app.state::<crate::storage::Storage>().dir).map_err(|_| "tasks_unavailable")?;
+        let directory = fs::canonicalize(&crate::storage::Storage::required(&app)?.dir).map_err(|_| "tasks_unavailable")?;
         let (settings_path, identity) = path(&app, &directory)?;
         let _process_guard = process_lock(&settings_path)?;
         let mut config = load(&settings_path, &identity)?;

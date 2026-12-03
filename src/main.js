@@ -39,10 +39,9 @@ import { createReminderBridge } from './reminders/bridge.js';
 import { isReminderReceipt, taskForReminderReceipt } from './reminders/receipt.js';
 import { createCaptureImporter } from './phone/importer.js';
 import { renderBlockedDrafts } from './storage/blocked-drafts.js';
-import { isNewerTaskSchema } from './storage/task-document.js';
 import { createTaskRepository } from './storage/task-repository.js';
 import { createTaskLifecycle } from './storage/task-lifecycle.js';
-import { renderStorageStatus } from './storage/status.js';
+import { renderStorageStatus, storageBlockMessage } from './storage/status.js';
 import { createDataSync } from './storage/sync.js';
 import { createSyncButton } from './storage/sync-button.js';
 import { writePreviewTasks } from './storage/preview-files.js';
@@ -78,7 +77,7 @@ const SETTINGS = "todoball.settings.v1"; // per-computer settings stay local
 
 let data = emptyData();
 let dataLoaded = false;
-let newerTaskLibrary = false;
+let blockedTaskMessage = '';
 let settings = Object.assign({ pinned: false, ghostOpacity: 35, hoverExpand: false, alwaysOnTop: false, theme: 'system', autoCheckUpdates: true, mcpReconnectNoticeInstallId: null }, loadLocal(SETTINGS, {}));
 let storageLocked = false, installingUpdate = false;
 let quitting = false;
@@ -174,7 +173,7 @@ function updateStorageBlocker() {
   return updateBlocker({
     capture: { draft: localCapture.draft || separateCapture.draft, pending: localCapture.pending || separateCapture.pending }, protocol: protocol.snapshot(), inputText: parseGroupInput(input).text,
     editorOpen: !!editing || schedule.editing(),
-    importing: (!dataLoaded && !newerTaskLibrary) || inboxImporter.pending() || captures.pending() || dataSync.snapshot().phase === 'syncing' || phoneSync.snapshot().busy || completion.active.size > 0,
+    importing: (!dataLoaded && blockedTaskMessage !== 'storageSchemaNewer') || inboxImporter.pending() || captures.pending() || dataSync.snapshot().phase === 'syncing' || phoneSync.snapshot().busy || completion.active.size > 0,
   });
 }
 const preferences = createSettings({
@@ -253,8 +252,9 @@ const taskLifecycle = createTaskLifecycle({
   onWaiting(error) {
     dataLoaded = false;
     phoneSync.setDataReady(false);
-    if (isNewerTaskSchema(error) && !newerTaskLibrary) {
-      newerTaskLibrary = true;
+    const message = storageBlockMessage(error);
+    if (message && message !== blockedTaskMessage) {
+      blockedTaskMessage = message;
       data = emptyData();
       if (!reminderDraft) editing = null;
       lastTaskReminders = [];
@@ -267,14 +267,14 @@ const taskLifecycle = createTaskLifecycle({
     refreshStorageStatus();
   },
   onReady() {
-    if (newerTaskLibrary) schedule.refreshDraftSources(data.items);
-    newerTaskLibrary = false;
+    if (blockedTaskMessage) schedule.refreshDraftSources(data.items);
+    blockedTaskMessage = '';
     dataLoaded = true; phoneSync.setDataReady(true); refreshStorageStatus(); render(false);
     if (!storageLocked) { void importInbox(); void captures.request(); void phoneSync.sync(); }
   },
 });
 const quickCapture = createQuickCapture({ root: $('quick-capture'), save: item => repository.add(item), ready: () => dataLoaded && !storageLocked,
-  newer: () => newerTaskLibrary, close: options => shell.closeCapture(options) });
+  blockedMessage: () => blockedTaskMessage, close: options => shell.closeCapture(options) });
 const dataSync = createDataSync({
   reload, importInbox, importCaptures: () => captures.request(),
   captureIssue: () => phoneSync.snapshot().captureIssue,
@@ -286,15 +286,15 @@ const syncButton = createSyncButton({
   context: () => !T ? 'preview' : storageInfo ? storageInfo.icloud ? 'cloud' : 'local' : null,
 });
 function refreshStorageStatus() {
-  $('workspace-base').classList.toggle('newer-task-library', newerTaskLibrary);
+  $('workspace-base').classList.toggle('blocked-task-library', !!blockedTaskMessage);
   quickCapture.refresh();
-  renderBlockedDrafts($('storage-drafts'), newerTaskLibrary ? [
+  renderBlockedDrafts($('storage-drafts'), blockedTaskMessage ? [
     { text: parseGroupInput(input).text ? input.value : '', clear() { input.value = ''; refreshStorageStatus(); } },
     { text: schedule.draftText(), clear() { schedule.resetEditor(); refreshStorageStatus(); } },
     { text: reminderDraft, clear() { reminderDraft = null; editing = null; refreshStorageStatus(); } },
   ] : []);
   renderStorageStatus({ root: $('storage-status'), pages: [$('todo-page'), $('schedule-page')], input,
-    ready: dataLoaded, newer: newerTaskLibrary, pending: repository.hasPending(), translate: t });
+    ready: dataLoaded, blockedMessage: blockedTaskMessage, pending: repository.hasPending(), translate: t });
 }
 listen('file-changed', event => {
   if (storageLocked) return;
@@ -459,7 +459,7 @@ function render(save = true) {
 
   const shown = items.filter((x) => x.status === tab);
   list.innerHTML = "";
-  if (newerTaskLibrary) return;
+  if (blockedTaskMessage) return;
   if (!shown.length) {
     const empty = document.createElement("div");
     empty.className = "empty";
@@ -513,8 +513,8 @@ document.addEventListener("keydown", (e) => {
   if (e.defaultPrevented || e.key !== "Escape") return;
   if (statusMenu.close(true)) { e.preventDefault(); return; }
   if (workspace.dismiss()) { e.preventDefault(); return; }
-  if (!newerTaskLibrary && schedule.dismiss()) return;
-  if (!newerTaskLibrary && editing) { editing = null; render(false); }
+  if (!blockedTaskMessage && schedule.dismiss()) return;
+  if (!blockedTaskMessage && editing) { editing = null; render(false); }
   else if (!settings.pinned) shell.collapse();
 });
 
@@ -564,7 +564,10 @@ async function initializeStorageInfo() {
   let info;
   for (let i = 0; i < 30 && !info; i++) {
     try { info = await invoke("storage_info"); }
-    catch { await new Promise((r) => setTimeout(r, 100)); }
+    catch (error) {
+      if (storageBlockMessage(error) === 'storageDirectoryUnavailable') { taskLifecycle.unavailable(error); return; }
+      await new Promise((r) => setTimeout(r, 100));
+    }
   }
   if (info) {
     storageInfo = info;

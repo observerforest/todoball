@@ -1,4 +1,4 @@
-import { isNewerTaskSchema } from './task-document.js';
+import { storageBlockMessage } from './status.js';
 import { merge } from '../core.js';
 
 /**
@@ -14,7 +14,7 @@ export function createTaskLifecycle({ repository, getData, setData, readLegacy, 
   function unavailable(error) {
     if (disposed) return;
     onWaiting(error);
-    if (isNewerTaskSchema(error)) { schemaGeneration++; clearRetry(); return; }
+    if (storageBlockMessage(error)) { schemaGeneration++; clearRetry(); return; }
     if (retry === null) retry = schedule(() => { retry = null; void reload(); });
   }
   async function recover() {

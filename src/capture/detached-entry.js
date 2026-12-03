@@ -28,7 +28,7 @@ bindQuitWindow(window, {
   acknowledge: (attempt, saved) => native.core.invoke('finish_quit', { attempt, saved }),
 });
 window.addEventListener('file-changed', () => { void capture.refreshLibrary(); });
-window.addEventListener('capture-request', event => capture.open(event.detail));
+window.addEventListener('capture-request', event => capture.open(event.detail.generation ?? event.detail, event.detail.directoryUnavailable === true));
 window.addEventListener('capture-blur', () => capture.blur());
 window.addEventListener('capture-close', () => capture.dismiss());
 window.addEventListener('storage', event => {

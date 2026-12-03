@@ -18,6 +18,8 @@ use tauri::{AppHandle, Emitter, Manager};
 #[cfg(target_os = "macos")]
 #[path = "storage_download.rs"]
 mod storage_download;
+#[path = "storage_root.rs"]
+mod storage_root;
 #[path = "legacy_inbox.rs"]
 mod legacy_inbox;
 #[path = "task_write.rs"]
@@ -65,48 +67,25 @@ pub struct StorageInfo {
     mcp_reconnect_notice: Option<crate::reconnect_notice::Notice>,
 }
 
-fn icloud_candidates(home: &Path) -> Vec<PathBuf> {
-    if cfg!(target_os = "macos") {
-        vec![home.join("Library/Mobile Documents/iCloud~is~workflow~my~workflows/Documents")]
-    } else if cfg!(target_os = "windows") {
-        // iCloud for Windows; folder naming varies between versions.
-        vec![
-            home.join("iCloudDrive/iCloud~is~workflow~my~workflows"),
-            home.join("iCloudDrive/Shortcuts"),
-        ]
-    } else {
-        vec![]
-    }
-}
-
 impl Storage {
-    pub fn init(app: &AppHandle) -> Self {
-        let (dir, icloud) = if let Ok(custom) = std::env::var("TODOBALL_DIR") {
-            (PathBuf::from(custom), false)
-        } else {
-            let found = app
-                .path()
-                .home_dir()
-                .ok()
-                .and_then(|h| icloud_candidates(&h).into_iter().find(|p| p.is_dir()));
-            match found {
-                Some(base) => (base.join("TodoBall"), true),
-                None => (
-                    app.path()
-                        .app_data_dir()
-                        .unwrap_or_else(|_| std::env::temp_dir())
-                        .join("TodoBall"),
-                    false,
-                ),
-            }
-        };
-        let _ = fs::create_dir_all(&dir);
+    pub fn init(app: &AppHandle) -> Option<Self> {
+        let (dir, icloud) = storage_root::locate(
+            std::env::var("TODOBALL_DIR").ok().map(PathBuf::from),
+            || app.path().home_dir().ok(),
+            || app.path().app_data_dir().ok(),
+        )?;
         let seen = WATCHED.iter().map(|n| (*n, mtime(&dir.join(n)))).collect();
-        Storage {
+        Some(Storage {
             dir, icloud, seen: Mutex::new(seen),
             #[cfg(target_os = "macos")]
             downloads: storage_download::Downloads::default(),
-        }
+        })
+    }
+
+    pub(crate) fn required(app: &AppHandle) -> Result<&Self, String> {
+        // Webviews can call before setup has published the directory lookup result.
+        let result = app.try_state::<Option<Self>>().ok_or("storage_not_ready")?;
+        result.inner().as_ref().ok_or_else(|| "data_directory_unavailable".to_owned())
     }
 
     fn path(&self, name: &str) -> Result<PathBuf, String> {
@@ -129,13 +108,14 @@ fn mtime(p: &Path) -> Option<SystemTime> {
 }
 
 #[tauri::command]
-pub fn storage_info(app: AppHandle, storage: tauri::State<Storage>) -> StorageInfo {
+pub fn storage_info(app: AppHandle) -> Result<StorageInfo, String> {
+    let storage = Storage::required(&app)?;
     #[cfg(target_os = "windows")]
     let mcp_reconnect_notice = app.path().resource_dir().ok()
         .and_then(|root| crate::reconnect_notice::read_notice(&root, &app.package_info().version.to_string()));
     #[cfg(not(target_os = "windows"))]
     let mcp_reconnect_notice = { let _ = app; None };
-    StorageInfo { dir: storage.dir.to_string_lossy().into_owned(), icloud: storage.icloud, mcp_reconnect_notice }
+    Ok(StorageInfo { dir: storage.dir.to_string_lossy().into_owned(), icloud: storage.icloud, mcp_reconnect_notice })
 }
 
 /// Disk operations can block on a placeholder, locked file or unavailable volume.
@@ -143,7 +123,10 @@ pub fn storage_info(app: AppHandle, storage: tauri::State<Storage>) -> StorageIn
 pub(crate) async fn on_worker<T: Send + 'static>(
     app: AppHandle, operation: impl FnOnce(&AppHandle, &Storage) -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
-    tauri::async_runtime::spawn_blocking(move || operation(&app, &app.state::<Storage>()))
+    tauri::async_runtime::spawn_blocking(move || {
+        let storage = Storage::required(&app)?;
+        operation(&app, storage)
+    })
         .await.map_err(|err| err.to_string())?
 }
 
@@ -234,7 +217,7 @@ fn consume_saved_lines(home: &Path, directory: &Path, expected: &str, processed:
 pub fn start_watcher(app: AppHandle) {
     std::thread::spawn(move || loop {
         std::thread::sleep(Duration::from_secs(2));
-        let storage = app.state::<Storage>();
+        let Ok(storage) = Storage::required(&app) else { break; };
         for name in WATCHED {
             let now = mtime(&storage.dir.join(name));
             let changed = match storage.seen.lock() {

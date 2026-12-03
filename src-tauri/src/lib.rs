@@ -98,9 +98,13 @@ pub fn run() {
             if let Err(error) = desktop_notifications::initialize(app.handle()) {
                 eprintln!("Desktop notifications unavailable: {error}");
             }
-            app.manage(storage::Storage::init(app.handle()));
-            storage::start_watcher(app.handle().clone());
-            phone_captures::start_watcher(app.handle().clone());
+            let storage = storage::Storage::init(app.handle());
+            let ready = storage.is_some();
+            app.manage(storage);
+            if ready {
+                storage::start_watcher(app.handle().clone());
+                phone_captures::start_watcher(app.handle().clone());
+            }
 
             // Mac: no Dock icon, live only in the menu bar.
             #[cfg(target_os = "macos")]

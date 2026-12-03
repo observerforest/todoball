@@ -218,4 +218,4 @@ body.ghost .ghost-hint {
 #storage-drafts > div { display: flex; align-items: center; gap: 8px; padding: 4px 16px; }
 #storage-drafts textarea { flex: 1; min-width: 0; resize: vertical; color: var(--ink); background: var(--soft); }
 #storage-drafts button { flex: none; }
-.newer-task-library :is(#todo-page, #schedule-page, #workspace-context, footer) { display: none; }
+.blocked-task-library :is(#todo-page, #schedule-page, #workspace-context, footer) { display: none; }

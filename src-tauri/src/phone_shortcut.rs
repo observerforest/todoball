@@ -36,7 +36,7 @@ async fn prepare(directory: Option<PathBuf>, language: String, icloud: bool) -> 
 #[tauri::command]
 pub async fn prepare_phone_shortcut(app: AppHandle, language: String) -> Result<PreparedShortcut, String> {
     let directory = {
-        let storage = app.state::<crate::storage::Storage>();
+        let storage = crate::storage::Storage::required(&app)?;
         storage.icloud.then(|| storage.dir.clone())
     };
     prepare(directory, language, true).await

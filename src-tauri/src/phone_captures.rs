@@ -297,8 +297,8 @@ fn acknowledge_with_hook<F: FnOnce()>(root: &Path, name: &str, content: &str, be
 }
 
 #[tauri::command]
-pub async fn read_phone_captures(storage: tauri::State<'_, crate::storage::Storage>) -> Result<Vec<CaptureFile>, String> {
-    let directory = storage.dir.clone();
+pub async fn read_phone_captures(app: AppHandle) -> Result<Vec<CaptureFile>, String> {
+    let directory = crate::storage::Storage::required(&app)?.dir.clone();
     // Even directory enumeration can wait on a cloud provider or a privacy
     // prompt. Never perform capture I/O on the native UI/event-loop thread.
     tauri::async_runtime::spawn_blocking(move || {
@@ -318,8 +318,8 @@ fn ack_saved_capture(home: &Path, directory: &Path, name: &str, content: &str) -
 }
 
 #[tauri::command]
-pub async fn ack_phone_capture(app: AppHandle, storage: tauri::State<'_, crate::storage::Storage>, name: String, content: String) -> Result<bool, String> {
-    let directory = storage.dir.clone();
+pub async fn ack_phone_capture(app: AppHandle, name: String, content: String) -> Result<bool, String> {
+    let directory = crate::storage::Storage::required(&app)?.dir.clone();
     let home = app.path().home_dir().map_err(|err| err.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
         ack_saved_capture(&home, &directory, &name, &content)
@@ -384,7 +384,8 @@ impl Downloads {
 }
 
 pub fn start_watcher(app: AppHandle) {
-    let directory = app.state::<crate::storage::Storage>().dir.clone();
+    let Ok(storage) = crate::storage::Storage::required(&app) else { return; };
+    let directory = storage.dir.clone();
     std::thread::spawn(move || {
         let Ok(root) = ensure_capture_dir(&directory) else { return; };
         let mut previous = snapshot(&root).unwrap_or_default();

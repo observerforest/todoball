@@ -94,10 +94,8 @@ fn inspect_bundle(root: &Path, data_directory: String, os: &str, arch: &str) -> 
 /// Return checked absolute paths for the bundled native executable and desktop data.
 /// This is read-only: it never starts a service, searches PATH or modifies MCP clients.
 #[tauri::command]
-pub fn mcp_connection_info(
-    app: tauri::AppHandle,
-    storage: tauri::State<Storage>,
-) -> Result<McpConnectionInfo, String> {
+pub fn mcp_connection_info(app: tauri::AppHandle) -> Result<McpConnectionInfo, String> {
+    let storage = Storage::required(&app)?;
     let data_directory = absolute_string(&storage.dir)?;
     let os = std::env::consts::OS;
     let arch = std::env::consts::ARCH;

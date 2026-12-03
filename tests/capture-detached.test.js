@@ -304,3 +304,18 @@ test('failed detached submissions can be reopened for quit without submitting or
   const writes = f.calls.filter(call => call.command === 'write_data_if_unchanged');
   assert.equal(JSON.parse(writes[0].args.json).items[0].id, JSON.parse(writes[1].args.json).items[0].id);
 });
+
+test('a missing directory makes detached capture read-only before its first presentation', async context => {
+  const f = setup(context);
+  f.capture.open(1, true);
+  const input = f.root.querySelector('input'), save = f.root.querySelector('.capture-save');
+  assert.equal(input.readOnly, true);
+  assert.equal(save.disabled, true);
+  assert.match(f.root.querySelector('.capture-status').textContent, /找不到 TodoBall 的数据文件夹|TodoBall’s data folder could not be found/);
+  input.value = 'should never be saved';
+  input.dispatchEvent({ type: 'input' });
+  save.click();
+  await settle();
+  assert.equal(f.capture.snapshot().draft, '');
+  assert.equal(f.calls.some(call => ['read_text', 'write_data_if_unchanged'].includes(call.command)), false);
+});

@@ -1,32 +1,38 @@
 import { emptyData } from '../core.js';
 import { createTaskRepository } from '../storage/task-repository.js';
-import { isNewerTaskSchema } from '../storage/task-document.js';
+import { storageBlockMessage } from '../storage/status.js';
 import { createQuickCapture } from './controller.js';
 
 /**
  * Own one reusable input-only window, using the existing atomic task repository.
  * @param {{root:HTMLElement,invoke:Function,beforeOpen?:Function,beforeClose?:Function}} options Existing commands, session-only state messages and optional presentation callbacks.
- * @returns {{open:(generation:number)=>void,blur:()=>void,dismiss:()=>void,snapshot:()=>object,refreshLibrary:()=>Promise<void>,drainForQuit:()=>Promise<void>}} Repeated requests retain drafts; a stale close never dismisses a newer request.
+ * @returns {{open:(generation:number,directoryUnavailable?:boolean)=>void,blur:()=>void,dismiss:()=>void,snapshot:()=>object,refreshLibrary:()=>Promise<void>,drainForQuit:()=>Promise<void>}} Repeated requests retain drafts; a stale close never dismisses a newer request.
  */
 export function createDetachedCapture({ root, invoke, beforeOpen = () => {}, beforeClose = async () => {} }) {
   let generation = null, active = false, closing = false, savedClose = false, data = emptyData(), reports = Promise.resolve();
-  let newer = false, readGeneration = 0;
-  function setNewer(value) {
-    if (newer === value) return;
-    newer = value;
-    if (newer) data = emptyData();
+  let blockedMessage = '', readGeneration = 0;
+  function setBlocked(value) {
+    if (blockedMessage === value) return;
+    blockedMessage = value;
+    if (blockedMessage) data = emptyData();
     capture.refresh();
   }
   const repository = createTaskRepository({ invoke, getData: () => data, setData: value => { data = value; },
-    onUnavailable(error) { if (isNewerTaskSchema(error)) { readGeneration++; setNewer(true); } },
+    onUnavailable(error) {
+      const message = storageBlockMessage(error);
+      if (message) { readGeneration++; setBlocked(message); }
+    },
   });
   async function refreshLibrary() {
     if (!active) return;
     const check = ++readGeneration;
     try {
       await repository.read();
-      if (check === readGeneration) setNewer(false);
-    } catch { /* Repository reports a version mismatch; transient reads retry on save. */ }
+      if (check === readGeneration) setBlocked('');
+    } catch (error) {
+      const message = storageBlockMessage(error);
+      if (check === readGeneration && message) setBlocked(message);
+    }
   }
   // A hidden draft may be reopened for quit only after the user actually submitted it.
   const submission = () => capture.hasSubmitted() ? { hasSubmitted: true } : {};
@@ -58,17 +64,18 @@ export function createDetachedCapture({ root, invoke, beforeOpen = () => {}, bef
     }
   }
   const capture = createQuickCapture({
-    root, save: item => repository.add(item), ready: () => active && !closing && !newer, newer: () => newer,
+    root, save: item => repository.add(item), ready: () => active && !closing && !blockedMessage, blockedMessage: () => blockedMessage,
     close: options => { void close(options); },
     changed: () => { void publish().catch(error => console.error('Could not report capture state', error)); },
   });
   return {
-    open(next) {
+    open(next, directoryUnavailable = false) {
       if (!Number.isInteger(next) || next <= 0 || generation !== null && next < generation) return;
       if (next === generation && (!active || closing)) return;
       generation = next; active = true; closing = false;
+      if (directoryUnavailable) setBlocked('storageDirectoryUnavailable');
       beforeOpen(); capture.focus();
-      void refreshLibrary();
+      if (!directoryUnavailable) void refreshLibrary();
       // A save may have finished while this newer native offer was in flight.
       // Transfer only its close, never repeat the CAS or discard a newer draft.
       if (savedClose && !capture.snapshot().draft.trim()) { void close({ saved: true }); return; }
