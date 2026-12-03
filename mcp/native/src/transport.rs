@@ -20,7 +20,10 @@ impl ServerHandler for Server {
     fn get_tool(&self, name: &str) -> Option<Tool> { crate::tools::definitions().into_iter().find(|tool| tool.name == name) }
 
     async fn call_tool(&self, request: CallToolRequestParams, _: RequestContext<RoleServer>) -> Result<CallToolResponse, ErrorData> {
-        if self.get_tool(&request.name).is_none() { return Err(ErrorData::invalid_params(format!("Unknown tool: {}", request.name), None)); }
+        if self.get_tool(&request.name).is_none() {
+            let name = crate::display_home::DisplayHome::new(&self.home).text(&request.name);
+            return Err(ErrorData::invalid_params(format!("Unknown tool: {name}"), None));
+        }
         // Synchronous file transactions do not yield; each call completes before the next write on this current-thread runtime.
         Ok(crate::tools::execute(&request.name, &request.arguments.unwrap_or_default(), &self.store, &self.home).into())
     }

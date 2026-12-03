@@ -22,7 +22,7 @@ async function fixture(t) {
   assert.ok(executable && path.isAbsolute(executable), 'TODOBALL_MCP_BINARY must be an absolute native executable path');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'float native contract '));
   const home = path.join(root, 'test home');
-  const directory = path.join(root, 'shared task data');
+  const directory = path.join(home, 'shared task data');
   fs.mkdirSync(home);
   const rpc = createStdioClient(executable, [], {
     cwd: root,
@@ -104,7 +104,8 @@ test('native MCP preserves the desktop and legacy JavaScript contract', {
     assert.equal(read.structuredContent.builtin_protocol, protocolText('zh'));
     assert.equal(read.structuredContent.full_protocol, fullProtocolText('zh', ''));
     const listed = await succeeds(f.call('list_todos'));
-    assert.ok(listed.content[0].text.includes(f.file('todos.json')));
+    assert.ok(listed.content[0].text.split('\n').includes('数据文件：' + path.join('~', 'shared task data', 'todos.json')));
+    assert.ok(!listed.content[0].text.includes(f.home));
     assert.match(listed.content[0].text, /现在是 \d{4}-\d\d-\d\d \d\d:\d\d/);
     assert.equal(fs.existsSync(f.directory), false, 'Read-only connection must not create user data files');
     assert.deepEqual(fs.readdirSync(f.home), [], 'Read-only connection must not create a lock');

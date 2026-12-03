@@ -24,6 +24,7 @@ test('desktop handoff refuses incomplete paths and copies only the complete inst
     assert.equal(entry.env.TODOBALL_DIR, sample.dataDirectory);
     assert.match(text, /read_protocol/);
     assert.match(text, /list_todos/);
+    assert.match(text, language === 'zh' ? /~ 代表当前用户的主目录/ : /~ in the result stands for the current user’s home directory/);
     assert.match(text, language === 'zh' ? /完成配置后重启 WorkBuddy/ : /restart it after configuration/);
     assert.doesNotMatch(text, /https?:\/\/|npm ci|npm install|git clone/);
     assert.match(text, language === 'zh' ? /不要克隆仓库/ : /Do not clone repositories/);

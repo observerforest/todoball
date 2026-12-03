@@ -43,8 +43,10 @@ pub fn write(directory: &Path, home: &Path, notes: &str, expected_revision: Opti
     Ok(value)
 }
 
-pub fn read_result(directory: &Path, language: &str, known_version: Option<&str>) -> Result<Value, String> {
-    crate::protocol_response::read_result(read(directory)?, language, known_version)
+pub fn read_result(directory: &Path, home: &Path, language: &str, known_version: Option<&str>) -> Result<Value, String> {
+    let mut protocol = read(directory)?;
+    protocol.notes = crate::display_home::DisplayHome::new(home).text(&protocol.notes);
+    crate::protocol_response::read_result(protocol, language, known_version)
 }
 
 pub fn write_result(directory: &Path, home: &Path, notes: &str, expected: Option<&str>) -> Result<Value, String> {

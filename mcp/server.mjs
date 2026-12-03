@@ -8,7 +8,7 @@ import path from "node:path";
 import { randomUUID } from 'node:crypto';
 import { acquireTaskLock } from './protocol-lock.mjs';
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { homePathDisplay, ToolDisplayTransport } from './tool-display.mjs';
 import { z } from "zod";
 import { registerProtocolTools } from './protocol-tools.mjs';
 import { protocolInstructions } from './startup-instructions.mjs';
@@ -118,7 +118,8 @@ function findItem(data, id) {
 const server = new McpServer({ name: "todoball", version: "0.6.0-7" }, {
   instructions: protocolInstructions(),
 });
-registerProtocolTools(server, DIR, checkProtocolAccess);
+const displayPath = homePathDisplay(os.homedir());
+registerProtocolTools(server, DIR, checkProtocolAccess, displayPath);
 
 server.registerTool(
   "list_todos",
@@ -203,4 +204,4 @@ server.registerTool(
   },
 );
 
-await server.connect(new StdioServerTransport());
+await server.connect(new ToolDisplayTransport(displayPath));

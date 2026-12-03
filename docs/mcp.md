@@ -30,12 +30,12 @@ MCP 由目标客户端启动，随客户端断开而退出，不注册系统服�
 应用标识为 `com.threavity.todoball`。未使用 iCloud 或自定义目录时，桌面与 MCP 都使用：
 
 - macOS：`~/Library/Application Support/com.threavity.todoball/TodoBall`
-- Windows：`%APPDATA%\com.threavity.todoball\TodoBall`
+- Windows 默认目录：`~\AppData\Roaming\com.threavity.todoball\TodoBall`。若重定向了 `%APPDATA%`，以实际目录为准。
 - Linux MCP：`$XDG_DATA_HOME/com.threavity.todoball/TodoBall`；未设置时从 `~/.local/share` 开始。
 
 iCloud 的 `TodoBall` 文件夹与 `TODOBALL_DIR` 指定的目录不受应用标识变化影响。此前使用本机目录的用户，请先退出旧版并备份数据，再将数据文件复制到新目录；新版不会自动迁移或删除旧目录。
 
-更换应用标识后，请在新版“协议”页重新复制接入说明并重载客户端连接，尤其要更新配置中的 `TODOBALL_DIR`。用 `list_todos` 返回的数据文件路径核对；连接成功但路径不同，仍是在操作另一份清单。
+更换应用标识后，请在新版“协议”页重新复制接入说明并重载客户端连接，尤其要更新配置中的 `TODOBALL_DIR`。即使清单是空的，`list_todos` 也会显示当前的 `todos.json` 路径。工具结果和错误用 `~` 表示当前用户的主目录。例如，Mac 的 iCloud 清单显示为 `~/Library/Mobile Documents/iCloud~is~workflow~my~workflows/Documents/TodoBall/todos.json`。核对时把 `~` 对应到本机主目录，再与配置比较。主目录外的自选位置显示实际路径。
 
 ### 提醒时间
 
@@ -58,9 +58,9 @@ iCloud 的 `TodoBall` 文件夹与 `TODOBALL_DIR` 指定的目录不受应用标
 - 仍记得完整内容：将那次返回的 `content_version` 原样作为 `known_content_version` 传入。匹配时返回 `unchanged: true`、当前内容版本和最新的 `revision` / `updated_at`，省略正文；这不表示个人约定被清空。
 - 版本不匹配：同一次调用直接返回最新全文、新内容版本及 `unchanged: false`，无需再调用一次获取全文。
 
-内容版本根据内置说明、个人约定原文、自动收集规则及语言自动计算，不写入数据文件。它与应用版本、固定的数据格式版本 `protocol_version`、保存约定使用的 `revision` 不同。仅保存时间或 `revision` 改变、内容没变时，仍可省略全文。旧客户端不传新参数时，继续返回完整内容，无需修改连接配置。
+内容版本根据工具返回的内置说明、个人约定、自动收集规则及语言计算，不写入数据文件。它与应用版本、固定的数据格式版本 `protocol_version`、保存约定使用的 `revision` 不同。仅保存时间或 `revision` 改变、内容没变时，仍可省略全文。旧客户端不传新参数时，继续返回完整内容，无需修改连接配置。
 
-Before each task read or write, call `read_protocol`. Pass `known_content_version` only when you still remember the corresponding complete contents. A match returns `unchanged: true` and current version/write metadata without the body; a mismatch returns the full protocol immediately with `unchanged: false`. On first use or after forgetting the contents, omit the parameter. Content versions cover bundled rules, original personal notes, the automatic-collection rule and language; they are computed on read and are separate from write revisions. Existing clients that omit the parameter still receive the full protocol.
+Before each task read or write, call `read_protocol`. Pass `known_content_version` only when you still remember the corresponding complete contents. A match returns `unchanged: true` and current version/write metadata without the body; a mismatch returns the full protocol immediately with `unchanged: false`. On first use or after forgetting the contents, omit the parameter. Content versions cover the displayed rules and personal notes, the automatic-collection rule and language; they are computed on read and are separate from write revisions. Existing clients that omit the parameter still receive the full protocol.
 
 首次没有保存过约定时，读取返回 `revision: null`。之后每次成功写入会生成新保存版本。修改约定前，不传 `known_content_version` 完整重读，再把返回的 `revision`（不是 `content_version`）原样传给写入工具的 `expected_revision`：
 

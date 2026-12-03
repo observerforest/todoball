@@ -98,7 +98,7 @@ fn run(name: &str, args: &Map<String, Value>, store: &crate::store::Store, home:
             if !["zh", "en"].contains(&language) { return Err("invalid_arguments: language must be zh or en".into()); }
             let known = optional_string(args, "known_content_version", false)?;
             store.check_protocol_access()?;
-            crate::protocol::read_result(&store.directory, language, known).map_err(|error| crate::protocol::error_message(&error).into())
+            crate::protocol::read_result(&store.directory, home, language, known).map_err(|error| crate::protocol::error_message(&error).into())
         }
         "write_protocol" => {
             let notes = required_string(args, "personal_notes", false)?;
@@ -116,16 +116,33 @@ fn run(name: &str, args: &Map<String, Value>, store: &crate::store::Store, home:
 }
 
 pub fn execute(name: &str, args: &Map<String, Value>, store: &crate::store::Store, home: &Path) -> rmcp::model::CallToolResult {
-    let value = match run(name, args, store, home) {
+    let mut value = match run(name, args, store, home) {
         Ok(value) => value,
         Err(error) => json!({"isError":true,"content":[{"type":"text","text":error}]}),
     };
+    crate::display_home::DisplayHome::new(home).apply(&mut value);
     serde_json::from_value(value).expect("valid tool content")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn list_and_errors_display_the_store_relative_to_the_current_home() {
+        let home = std::env::temp_dir().join(format!("todoball-profile-{}", uuid::Uuid::new_v4()));
+        let store = crate::store::Store { directory: home.join("Example Tasks") };
+        let list = execute("list_todos", &Map::new(), &store, &home);
+        let list = serde_json::to_value(list).unwrap();
+        let expected_path = Path::new("~").join("Example Tasks").join("todos.json");
+        assert!(list["content"][0]["text"].as_str().unwrap().contains(&*expected_path.to_string_lossy()));
+
+        let args = Map::from_iter([(store.directory.to_string_lossy().into_owned(), Value::Null)]);
+        let failure = serde_json::to_value(execute("list_todos", &args, &store, &home)).unwrap();
+        assert_eq!(failure["isError"], true);
+        assert!(!failure["content"][0]["text"].as_str().unwrap().contains(&*home.to_string_lossy()));
+        assert!(!home.exists());
+    }
 
     #[test]
     fn unsupported_fields_fail_before_creating_a_store_or_lock() {

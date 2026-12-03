@@ -1,3 +1,4 @@
+mod display_home;
 mod domain;
 mod install;
 mod paths;

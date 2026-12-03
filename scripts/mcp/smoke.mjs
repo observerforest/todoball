@@ -43,14 +43,13 @@ assert.ok(binary, `Missing ${key} native executable`);
 // Ship only the native executable, without Node, source files or project dependencies.
 const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'TodoBall native MCP '));
 const executable = path.join(temporary, target.executable);
-const data = path.join(temporary, 'Desktop Data');
-const fixtureHome = path.join(temporary, 'Test Home');
+const fixtureHome = path.join(temporary, 'Smoke Account MCP 418');
+const data = path.join(fixtureHome, 'Desktop Data');
 let client;
 try {
   await fs.copyFile(path.join(resources, binary.path), executable);
   if (!key.startsWith('win-')) await fs.chmod(executable, 0o755);
-  await fs.mkdir(data);
-  await fs.mkdir(fixtureHome);
+  await fs.mkdir(data, { recursive: true });
   const isolatedEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) =>
     !['PATH', 'NODE_PATH', 'NODE_OPTIONS', 'HOME', 'USERPROFILE'].includes(name.toUpperCase())));
   client = createStdioClient(executable, [], {
@@ -66,13 +65,14 @@ try {
   assert.deepEqual(tools.map(tool => tool.name).sort(), ['add_todo', 'delete_todo', 'list_todos', 'read_protocol', 'update_todo', 'write_protocol']);
   const call = async (name, arguments_ = {}) => {
     const result = await client.request('tools/call', { name, arguments: arguments_ });
+    assert.ok(!JSON.stringify(result).includes(path.basename(fixtureHome)), name + ' exposed the account');
     assert.ok(!result.isError, JSON.stringify(result));
     return result;
   };
   const initial = await call('read_protocol');
   assert.equal(initial.structuredContent.revision, null);
   const listed = await call('list_todos');
-  assert.ok(listed.content[0].text.includes(path.join(data, 'todos.json')));
+  assert.ok(listed.content[0].text.split('\n').includes('数据文件：' + path.join('~', 'Desktop Data', 'todos.json')));
   assert.deepEqual(await fs.readdir(data), []);
   await call('add_todo', { text: 'Native MCP acceptance', tag: 'test' });
   let tasks = JSON.parse(await fs.readFile(path.join(data, 'todos.json'), 'utf8'));

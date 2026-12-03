@@ -8,9 +8,10 @@ import { createProtocolStore } from './protocol-store.mjs';
  * @param {import('@modelcontextprotocol/sdk/server/mcp.js').McpServer} server MCP host.
  * @param {string} directory Shared task data directory.
  * @param {() => void} checkAccess Rejects tools when the shared task file requires a newer app.
+ * @param {(text:string) => string} displayPath Apply the same home abbreviation used in tool output before hashing the visible notes.
  * @returns {void} Adds read_protocol and write_protocol; built-in instructions remain read-only.
  */
-export function registerProtocolTools(server, directory, checkAccess) {
+export function registerProtocolTools(server, directory, checkAccess, displayPath) {
   const store = createProtocolStore(directory);
   const fail = error => ({ isError: true, content: [{ type: 'text', text:
     String(error).includes('protocol_conflict') ? 'protocol_conflict: 约定已更新。请先 read_protocol，合并用户要改的部分后再提交新 revision；不要盲目覆盖。'
@@ -30,7 +31,7 @@ export function registerProtocolTools(server, directory, checkAccess) {
     checkAccess();
     try {
       const value = store.read();
-      return protocolReadResult(value, language, known_content_version);
+      return protocolReadResult({ ...value, notes: displayPath(value.notes) }, language, known_content_version);
     } catch (error) { return fail(error); }
   });
   server.registerTool('write_protocol', {
