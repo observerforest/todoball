@@ -109,3 +109,44 @@ fn an_inbox_writer_can_finish_without_blocking_normal_task_edits() {
         assert_eq!(fs::read(&path).unwrap(), b"done\nlater\n");
     });
 }
+
+#[cfg(windows)]
+#[test]
+fn windows_ack_replaces_the_path_while_the_original_snapshot_stays_open() {
+    use std::{io::Seek, os::windows::fs::MetadataExt};
+
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("inbox.txt");
+    let expected = "done\nlater\r\n";
+    fs::write(&path, expected).unwrap();
+    with_source(&path, |source| {
+        assert!(OpenOptions::new().write(true).open(&path).is_err());
+        let modified = acknowledge(&path, source, expected, "done")?;
+        assert_eq!(fs::read(&path).unwrap(), b"later\r\n");
+        source.rewind().unwrap();
+        let mut old = String::new();
+        source.read_to_string(&mut old).unwrap();
+        assert_eq!(old, expected);
+        const FILE_ATTRIBUTE_TEMPORARY: u32 = 0x100;
+        assert_eq!(fs::metadata(&path).unwrap().file_attributes() & FILE_ATTRIBUTE_TEMPORARY, 0);
+        Ok(modified)
+    }).unwrap();
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_read_only_inbox_keeps_its_bytes_and_leaves_no_staging_file() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("inbox.txt");
+    let expected = "done\nlater\n";
+    fs::write(&path, expected).unwrap();
+    let original = fs::metadata(&path).unwrap().permissions();
+    let mut read_only = original.clone();
+    read_only.set_readonly(true);
+    fs::set_permissions(&path, read_only).unwrap();
+    let result = confirm(&path, expected, "done");
+    fs::set_permissions(&path, original).unwrap();
+    assert!(result.is_err());
+    assert_eq!(fs::read(&path).unwrap(), expected.as_bytes());
+    assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 1);
+}

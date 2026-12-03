@@ -72,10 +72,14 @@ pub(super) fn acknowledge(path: &Path, file: &mut File, expected: &str, processe
         return Err(CHANGED.into());
     }
 
+    let original_mode = file.metadata().map_err(io_error)?.permissions();
+    #[cfg(windows)]
+    if original_mode.readonly() {
+        return Err(io_error(std::io::ErrorKind::PermissionDenied.into()));
+    }
     let directory = path.parent().ok_or("inbox_unavailable")?;
     let mut output = tempfile::NamedTempFile::new_in(directory).map_err(io_error)?;
     output.write_all(rest.as_bytes()).map_err(io_error)?;
-    let original_mode = file.metadata().map_err(io_error)?.permissions();
     output.as_file().set_permissions(original_mode).map_err(io_error)?;
     let modified = output.as_file().metadata().ok().and_then(|meta| meta.modified().ok());
     // Recheck the live pathname immediately before replacing it. This also
@@ -83,6 +87,14 @@ pub(super) fn acknowledge(path: &Path, file: &mut File, expected: &str, processe
     if fs::read(path).map_err(io_error)? != expected.as_bytes() {
         return Err(CHANGED.into());
     }
+    #[cfg(windows)]
+    {
+        // std supports replacing a target whose snapshot is still open for reading.
+        // set_permissions above has already copied the inbox's file attributes.
+        fs::rename(output.path(), path).map_err(io_error)?;
+        output.disable_cleanup(true);
+    }
+    #[cfg(not(windows))]
     output.persist(path).map_err(|error| error.error.to_string())?;
     Ok(modified)
 }
