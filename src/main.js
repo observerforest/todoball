@@ -64,7 +64,8 @@ const fakeFiles = {
     if (parseProtocol(json).notes.length > MAX_NOTES_LENGTH) throw new Error('invalid_protocol');
     localStorage.setItem('file:protocol.json', json);
   },
-  consume_inbox: ({ processed }) => localStorage.setItem('file:inbox.txt', remainingInbox(localStorage.getItem('file:inbox.txt') || '', processed)),
+  consume_inbox: ({ expected, processed }) => localStorage.setItem('file:inbox.txt',
+    remainingInbox(localStorage.getItem('file:inbox.txt'), processed, expected)),
   read_phone_captures: () => [],
 };
 const invoke = async (cmd, args) =>

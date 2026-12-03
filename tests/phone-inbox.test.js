@@ -32,7 +32,7 @@ test('partial, malformed, future and unzoned records are retained while valid re
   assert.equal(batch.items.length, 1); assert.equal(batch.items[0].remindAt, null);
   assert.equal(batch.items[0].text, 'Unscheduled @明天9点');
   assert.equal(batch.processed, valid);
-  assert.equal(remainingInbox(content, batch.processed), [...bad, partial].join('\n'));
+  assert.equal(remainingInbox(content, batch.processed, content), [...bad, partial].join('\n'));
 });
 
 test('legacy Shortcut text remains compatible and acknowledgement preserves later phone appends', () => {
@@ -40,5 +40,18 @@ test('legacy Shortcut text remains compatible and acknowledgement preserves late
   const batch = prepareInbox(original, []);
   assert.equal(batch.items[0].remindAt, Date.parse('2026-11-08T10:20:00+08:00'));
   const later = JSON.stringify(capture());
-  assert.equal(remainingInbox(original + '\n' + later, batch.processed), later);
+  assert.throws(() => remainingInbox(original + '\n' + later, batch.processed, original), /inbox_changed/);
+});
+
+test('legacy acknowledgement rejects a changed or unavailable snapshot before preview storage writes', () => {
+  const saved = 'first';
+  for (const current of ['first\r\nsecond\r\n', 'first revision', null, '']) {
+    assert.throws(() => remainingInbox(current, saved, saved), /inbox/);
+  }
+});
+
+test('acknowledgement removes exact line occurrences and leaves the other bytes intact', () => {
+  const source = 'same\r\n{partial\r\n\r\nsame\nlast';
+  assert.equal(remainingInbox(source, 'same', source), '{partial\r\n\r\nsame\nlast');
+  assert.throws(() => remainingInbox(source, 'absent', source), /inbox/);
 });

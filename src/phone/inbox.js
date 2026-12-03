@@ -52,11 +52,12 @@ export function phoneCapture(value) {
  * @param {string} content Current inbox contents; each capture occupies one JSON line.
  * @param {object[]} existing Existing tasks, including deletion tombstones.
  * @param {number} now Clock used for legacy text lines without an explicit timestamp.
- * @returns {{items: object[], processed: string, invalid: number}} New tasks and only the lines safe to acknowledge after a successful save.
+ * @param {Map<string, object[]>} previousPlain Occurrences from this run's unacknowledged batch.
+ * @returns {{items: object[], processed: string, invalid: number, plain: Map<string, object[]>}} New tasks, lines to acknowledge after saving, and in-memory identities for anonymous text.
  */
-export function prepareInbox(content, existing, now = Date.now()) {
+export function prepareInbox(content, existing, now = Date.now(), previousPlain = new Map()) {
   const known = new Set(existing.map(item => item.id));
-  const items = [], processed = [];
+  const items = [], processed = [], plain = new Map();
   let invalid = 0;
   for (const line of content.split(/\r?\n/)) {
     const trimmed = line.trim();
@@ -66,24 +67,42 @@ export function prepareInbox(content, existing, now = Date.now()) {
       try { incoming = phoneCapture(JSON.parse(trimmed)); } catch { incoming = null; }
       if (!incoming) { invalid++; continue; }
     } else {
-      const entry = parseInbox(line, now)[0];
-      if (entry) incoming = newItem(entry, entry.createdAt);
+      const occurrences = plain.get(line) ?? [];
+      let record = previousPlain.get(line)?.[occurrences.length];
+      if (!record) {
+        const entry = parseInbox(line, now)[0];
+        if (entry) record = { item: newItem(entry, entry.createdAt), saved: false };
+      }
+      if (record) {
+        occurrences.push(record);
+        plain.set(line, occurrences);
+        if (!record.saved) incoming = record.item;
+      }
     }
     processed.push(line);
     if (!incoming || known.has(incoming.id)) continue;
     known.add(incoming.id);
     items.push(incoming);
   }
-  return { items, processed: processed.join('\n'), invalid };
+  return { items, processed: processed.join('\n'), invalid, plain };
 }
 
 /**
- * Remove acknowledged whole lines while preserving partial or newly appended captures.
- * @param {string} current Current inbox, potentially newer than the imported snapshot.
- * @param {string} processed Validated lines that have already been saved.
- * @returns {string} Remaining inbox content.
+ * Remove the acknowledged occurrences from an exact preview snapshot, keeping other bytes intact.
+ * @param {string|null} current Inbox contents at acknowledgement time.
+ * @param {string} processed Complete, previously saved lines joined with LF.
+ * @param {string} expected Entire inbox as read when preparing those tasks.
+ * @returns {string} Remaining text. A missing or different snapshot throws before writing.
  */
-export function remainingInbox(current, processed) {
-  const done = new Set(processed.split(/\r?\n/));
-  return current.split(/\r?\n/).filter(line => !done.has(line)).join('\n');
+export function remainingInbox(current, processed, expected) {
+  if (!processed || typeof expected !== 'string' || current !== expected) throw Error('inbox_changed');
+  const lines = processed.split('\n');
+  const kept = [];
+  let next = 0;
+  for (const raw of current.match(/[^\n]*\n|[^\n]+$/g) ?? []) {
+    if (raw.replace(/\r?\n$/, '') === lines[next]) next++;
+    else kept.push(raw);
+  }
+  if (next !== lines.length) throw Error('inbox_changed');
+  return kept.join('');
 }

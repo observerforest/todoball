@@ -1,5 +1,7 @@
 fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        println!("cargo:rerun-if-changed=src/legacy_inbox.m");
+        cc::Build::new().file("src/legacy_inbox.m").flag("-fobjc-arc").flag("-fblocks").compile("todoball_inbox");
         println!("cargo:rerun-if-changed=src/quit/macos.m");
         cc::Build::new().file("src/quit/macos.m").flag("-fobjc-arc").flag("-fblocks").compile("todoball_quit");
         cc::Build::new()

@@ -18,6 +18,8 @@ use tauri::{AppHandle, Emitter, Manager};
 #[cfg(target_os = "macos")]
 #[path = "storage_download.rs"]
 mod storage_download;
+#[path = "legacy_inbox.rs"]
+mod legacy_inbox;
 #[path = "task_write.rs"]
 mod task_write;
 fn save_tasks(home: &Path, directory: &Path, json: &str, view: &str, expected: Option<Option<&str>>) -> Result<Option<SystemTime>, String> {
@@ -115,10 +117,6 @@ impl Storage {
         }
     }
 
-    fn mark_seen(&self, name: &'static str) {
-        self.mark_seen_at(name, mtime(&self.dir.join(name)));
-    }
-
     fn mark_seen_at(&self, name: &'static str, modified: Option<SystemTime>) {
         if let Ok(mut s) = self.seen.lock() {
             s.insert(name, modified);
@@ -128,16 +126,6 @@ impl Storage {
 
 fn mtime(p: &Path) -> Option<SystemTime> {
     fs::metadata(p).and_then(|m| m.modified()).ok()
-}
-
-/// Write to a temp file first, then rename, so readers never see a half-written file.
-fn write_atomic(path: &Path, content: &str) -> std::io::Result<()> {
-    let tmp = path.with_file_name(format!(
-        ".{}.tmp",
-        path.file_name().and_then(|n| n.to_str()).unwrap_or("file")
-    ));
-    fs::write(&tmp, content)?;
-    fs::rename(&tmp, path)
 }
 
 #[tauri::command]
@@ -219,39 +207,26 @@ pub async fn write_data_if_unchanged(window: tauri::WebviewWindow, json: String,
     }).await
 }
 
-/// Remove only the lines just imported, retaining concurrent phone additions.
+/// Acknowledge the saved batch only while the whole inbox still matches the import read.
 #[tauri::command]
-pub async fn consume_inbox(app: AppHandle, processed: String) -> Result<(), String> {
+pub async fn consume_inbox(app: AppHandle, expected: String, processed: String) -> Result<(), String> {
     on_worker(app, move |app, storage| {
         let home = app.path().home_dir().map_err(|err| err.to_string())?;
-        consume_saved_lines(&home, &storage.dir, &processed)?;
-        storage.mark_seen(INBOX_FILE);
+        let modified = consume_saved_lines(&home, &storage.dir, &expected, &processed)?;
+        // Mark only our replacement. An append after it still needs a watcher event.
+        storage.mark_seen_at(INBOX_FILE, modified);
         Ok(())
     }).await
 }
 
-fn consume_saved_lines(home: &Path, directory: &Path, processed: &str) -> Result<(), String> {
-    with_supported_tasks(home, directory, |snapshot| {
-        snapshot.ok_or("tasks_unavailable")?;
-        consume_lines(&directory.join(INBOX_FILE), processed)
+fn consume_saved_lines(home: &Path, directory: &Path, expected: &str, processed: &str) -> Result<Option<SystemTime>, String> {
+    let path = directory.join(INBOX_FILE);
+    legacy_inbox::with_source(&path, |source| {
+        with_supported_tasks(home, directory, |snapshot| {
+            snapshot.ok_or("tasks_unavailable")?;
+            legacy_inbox::acknowledge(&path, source, expected, processed)
+        })
     })
-}
-
-fn consume_lines(path: &Path, processed: &str) -> Result<(), String> {
-    let current = fs::read_to_string(path).map_err(|error| error.to_string())?;
-    let rest = match current.strip_prefix(processed) {
-        Some(r) => r.to_string(),
-        // The file was rewritten in between; drop only the lines we imported.
-        None => {
-            let done: Vec<&str> = processed.lines().collect();
-            current
-                .lines()
-                .filter(|l| !done.contains(l))
-                .collect::<Vec<_>>()
-                .join("\n")
-        }
-    };
-    write_atomic(path, rest.trim_start_matches(['\n', '\r'])).map_err(|e| e.to_string())
 }
 
 /// Every 2 seconds, tell the panel if todos.json (MCP / other computer) or
@@ -305,7 +280,7 @@ mod schema_tests {
         fs::write(data.join(INBOX_FILE), inbox).unwrap();
         let future = br#"{"version":2,"rows":null}"#;
         fs::write(data.join(DATA_FILE), future).unwrap();
-        assert_eq!(consume_saved_lines(&home.0, &data, "saved"), Err("task_schema_newer".into()));
+        assert_eq!(consume_saved_lines(&home.0, &data, "saved", "saved"), Err("task_schema_newer".into()));
         assert_eq!(fs::read(data.join(DATA_FILE)).unwrap(), future);
         assert_eq!(fs::read(data.join(INBOX_FILE)).unwrap(), inbox);
     }

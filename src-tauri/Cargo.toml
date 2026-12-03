@@ -13,6 +13,7 @@ tauri-build = { version = "2", features = [] }
 cc = "1"
 
 [dependencies]
+tempfile = "3"
 tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-api"] }
 tauri-plugin-positioner = { version = "2", features = ["tray-icon"] }
 tauri-plugin-global-shortcut = "2"
