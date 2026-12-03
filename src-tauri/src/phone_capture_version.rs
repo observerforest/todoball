@@ -31,7 +31,7 @@ pub(super) fn deferred(name: &str, prefix: &[u8], oversized: bool) -> bool {
     let mut reader = serde_json::Deserializer::from_slice(prefix);
     let mut current_version = None;
     let result = reader.deserialize_map(Version(&mut current_version));
-    // The discriminator is sufficient even if the remaining object exceeds the prefix.
-    if let Some(current) = current_version { return name.contains(".reminder.") || !current; }
+    // A recognized v1 body beyond the read limit also waits for a later importer.
+    if let Some(current) = current_version { return oversized || !current || name.contains(".reminder."); }
     oversized && result.is_err_and(|error| error.is_eof())
 }

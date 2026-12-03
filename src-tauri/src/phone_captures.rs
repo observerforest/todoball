@@ -646,6 +646,23 @@ mod tests {
     }
 
     #[test]
+    fn oversized_v1_capture_with_version_before_text_is_retained_without_an_issue() {
+        let dir = TestDirectory::new();
+        let root = dir.captures();
+        let body = "文".repeat(23_000);
+        // Capture and Reminder share this generated body. remindAt is appended after JSON conversion.
+        let content = format!(r#"{{"kind": "todoball.capture", "version": 1, "id": "{ID}", "text": "{body}", "createdAt": "2026-12-01T09:00:00+08:00", "appleReminder": false,"remindAt":null}}"#);
+        assert!(content.len() > LIMIT as usize);
+        let file = root.join(NAME);
+        fs::write(&file, &content).unwrap();
+        for _ in 0..2 {
+            assert!(read_batch(&root, &mut 0).unwrap().is_empty(), "oversized v1 reached the importer");
+            assert!(!acknowledge(&root, NAME, &content).unwrap());
+            assert_eq!(fs::read(&file).unwrap(), content.as_bytes());
+        }
+    }
+
+    #[test]
     fn oversize_content_is_not_sent_or_acknowledged() {
         let temp = TestDirectory::new(); let root = temp.captures();
         fs::write(root.join(NAME), vec![b'a'; LIMIT as usize + 1]).unwrap();
