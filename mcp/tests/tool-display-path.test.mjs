@@ -63,7 +63,9 @@ for (const [label, command, args] of servers) {
   test(label + ' MCP abbreviates the home in all six tools and their errors', { skip }, async t => {
     const { call, home, directory, display } = await fixture(t, command, args);
     const empty = await call('list_todos');
-    assert.ok(empty.content[0].text.includes('数据文件：' + display));
+    const fileLine = empty.content[0].text.split('\n').find(line => line.startsWith('数据文件：'));
+    // Win32 accepts both separators, including within the same path.
+    assert.equal(process.platform === 'win32' ? fileLine?.replaceAll('/', '\\') : fileLine, '数据文件：' + display);
     assert.equal(fs.existsSync(directory), false);
     const context = path.join(home, 'Documents', 'fixture.txt');
     const shown = path.join('~', 'Documents', 'fixture.txt');
