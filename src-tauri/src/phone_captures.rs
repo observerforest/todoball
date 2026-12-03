@@ -17,6 +17,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager};
 
 const LIMIT: u64 = 64 * 1024;
+const MAX_TEXT_UNITS: usize = 8_000;
 const BATCH: usize = 200;
 const PROCESSING: &str = ".processing";
 static CLAIM_SEQUENCE: AtomicU64 = AtomicU64::new(0);
@@ -192,6 +193,10 @@ fn read_batch(root: &Path, cursor: &mut usize) -> io::Result<Vec<CaptureFile>> {
             }
             Err(_) => String::new(),
         };
+        // The JSON needs at least one byte per UTF-16 unit. Small files cannot exceed the text limit.
+        if content.len() > MAX_TEXT_UNITS && record_status(&candidate.name, &content) == RecordStatus::LongText {
+            continue;
+        }
         result.push(CaptureFile { name: candidate.name.clone(), content });
     }
     // Round-robin avoids a batch of malformed captures starving later records.
@@ -228,20 +233,31 @@ fn zoned_time(value: &str) -> bool {
     hours.is_some_and(|hours| hours <= 23) && minutes.is_some_and(|minutes| minutes <= 59)
 }
 
-fn valid_record(name: &str, content: &str) -> bool {
-    if !valid_name(name) || content.len() as u64 > LIMIT { return false; }
-    let Ok(value) = serde_json::from_str::<serde_json::Value>(content) else { return false; };
-    if value["id"] != &name[..36] { return false; }
+#[derive(PartialEq)]
+enum RecordStatus { Ready, LongText, Invalid }
+
+fn record_status(name: &str, content: &str) -> RecordStatus {
+    use RecordStatus::{Invalid, LongText, Ready};
+    if !valid_name(name) || content.len() as u64 > LIMIT { return Invalid; }
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(content) else { return Invalid; };
+    if value["id"] != &name[..36] { return Invalid; }
     if name[36..].starts_with(".reminder.") {
-        return value.as_object().is_some_and(|fields| fields.len() == 2)
-            && value["remindAt"].as_str().is_some_and(zoned_time);
+        return if value.as_object().is_some_and(|fields| fields.len() == 2)
+            && value["remindAt"].as_str().is_some_and(zoned_time) { Ready } else { Invalid };
     }
-    value["kind"] == "todoball.capture" && value["version"] == 1
-        && value["text"].as_str().is_some_and(|text| !text.trim().is_empty() && text.encode_utf16().count() <= 8000)
-        && value["createdAt"].as_str().is_some_and(zoned_time)
-        && value.get("remindAt").is_some_and(|time| time.is_null() || time.as_str().is_some_and(zoned_time))
-        && (value.get("appleReminder").is_none() || value["appleReminder"].is_boolean())
-        && !(value["appleReminder"] == true && value["remindAt"].is_null())
+    let Some(text) = value["text"].as_str() else { return Invalid; };
+    if value["kind"] != "todoball.capture" || value["version"] != 1 || text.trim().is_empty()
+        || !value["createdAt"].as_str().is_some_and(zoned_time)
+        || !value.get("remindAt").is_some_and(|time| time.is_null() || time.as_str().is_some_and(zoned_time))
+        || value.get("appleReminder").is_some_and(|value| !value.is_boolean())
+        || (value["appleReminder"] == true && value["remindAt"].is_null()) {
+        return Invalid;
+    }
+    if text.encode_utf16().count() > MAX_TEXT_UNITS { LongText } else { Ready }
+}
+
+fn valid_record(name: &str, content: &str) -> bool {
+    record_status(name, content) == RecordStatus::Ready
 }
 
 fn claim_directory(root: &Path) -> io::Result<PathBuf> {
@@ -587,6 +603,45 @@ mod tests {
             fs::write(root.join(&name), &content).unwrap();
             assert!(read_batch(&root, &mut 0).unwrap().is_empty());
             assert_eq!(fs::read(root.join(name)).unwrap(), content.as_bytes());
+        }
+    }
+
+    #[test]
+    fn otherwise_valid_long_v1_captures_wait_silently_after_repeated_scans() {
+        let dir = TestDirectory::new();
+        let root = dir.captures();
+        for (suffix, body) in [("json", "文".repeat(8_001)), ("txt", "文".repeat(21_000)),
+                               ("txt", format!("{}a", "🍎".repeat(4_000)))] {
+            let name = format!("{ID}.{suffix}");
+            let content = record(ID, &body);
+            assert!(content.len() < LIMIT as usize);
+            fs::write(root.join(&name), &content).unwrap();
+            for _ in 0..2 {
+                assert!(read_batch(&root, &mut 0).unwrap().is_empty(), "long v1 was returned for import");
+                assert!(!acknowledge(&root, &name, &content).unwrap());
+                assert_eq!(fs::read(root.join(&name)).unwrap(), content.as_bytes());
+            }
+            fs::remove_file(root.join(name)).unwrap();
+        }
+    }
+
+    #[test]
+    fn deferring_long_text_preserves_the_boundary_and_exposes_malformed_files() {
+        let dir = TestDirectory::new();
+        let root = dir.captures();
+        let long = "文".repeat(8_001);
+        let wrong_id = record("22222222-2222-4222-8222-222222222222", &long);
+        for (name, content) in [
+            (NAME.to_owned(), record(ID, &"🍎".repeat(4_000))),
+            (NAME.to_owned(), wrong_id),
+            (NAME.to_owned(), record(ID, &long).replace("12:00:00+08:00", "99:00:00+08:00")),
+            (format!("{ID}.reminder.json"), json!({"id":ID,"remindAt":"2026-12-02T10:00:00Z","text":long}).to_string()),
+        ] {
+            fs::write(root.join(&name), &content).unwrap();
+            let batch = read_batch(&root, &mut 0).unwrap();
+            assert_eq!(batch.len(), 1);
+            assert_eq!(batch[0].content, content);
+            fs::remove_file(root.join(name)).unwrap();
         }
     }
 
