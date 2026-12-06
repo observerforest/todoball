@@ -11,7 +11,7 @@ function verifyExisting(release, assets) {
 
 /**
  * Create a draft after preflight, or safely finish an identical partial draft.
- * @param {{metadata:object, assets:Array<{name:string,data:Buffer,sha256:string}>}} plan Validated two-platform upload plan.
+ * @param {{metadata:object, assets:Array<{name:string,data:Buffer,sha256:string}>}} plan Validated upload plan for the selected platforms.
  * @param {(method:string,path:string,body?:object)=>Promise<any>} api Authenticated, bounded GitHub transport; injected for isolated tests.
  * @returns {Promise<void>} Uploads only missing identical-plan assets, never overwrites or publishes a release.
  */

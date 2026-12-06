@@ -67,19 +67,19 @@ npm run build -- --config scripts/release/unsigned.json
 
 构建产物位于 `src-tauri/target/release/bundle/`；指定目标架构时，位于 `src-tauri/target/<target>/release/bundle/`。
 
-仓库的 [build 工作流](../.github/workflows/build.yml) 只通过手动触发或正式发布流程调用；推送代码不会自动构建。手动触发时可选 `platforms: both`（默认）、`windows` 或 `macos`，未选择的平台不会启动构建机器。最终测试包或同时修改两平台代码时选 `both`；正式发布始终构建双平台。完成后从该次运行的 Artifacts 下载。普通构建和上面的本地命令会显式关闭更新制品，不需要更新签名私钥；正式发布才生成签名更新包。更新签名用于验证应用更新，不等同于 Apple Developer 签名、公证或 Windows Authenticode 签名。
+仓库的 [build 工作流](../.github/workflows/build.yml) 只通过手动触发或正式发布流程调用；推送代码不会自动构建。手动触发时可选 `platforms: both`（默认）、`windows` 或 `macos`，未选择的平台不会启动构建机器。需要两个测试包时选 `both`。正式发布的平台由版本标签指定。完成后从该次运行的 Artifacts 下载。普通构建和上面的本地命令会显式关闭更新制品，不需要更新签名私钥；正式发布才生成签名更新包。更新签名用于验证应用更新，不等同于 Apple Developer 签名、公证或 Windows Authenticode 签名。
 
 ## 发布正式版本
 
 1. 同时更新 `package.json`、`src-tauri/tauri.conf.json` 和 `src-tauri/Cargo.toml` 的应用版本；同步相应锁文件中的版本并完成检查，提交版本变更。
-2. 建立 `vX.Y.Z` 格式的 **annotated tag**，把面向用户的版本说明写进 tag 注释，随后推送该 tag。轻量 tag、预发布格式或版本不一致会在构建前失败。示例：`git tag -a v0.6.0`（在编辑器中写说明），再执行 `git push origin v0.6.0`。
-3. 等待 [release 工作流](../.github/workflows/release.yml)。它复用普通 build 的 macOS 通用包和 Windows NSIS 矩阵，保留全部前后验收。两端全部成功后才创建 **draft GitHub Release**，说明来自 tag 注释，不自动发布。
-4. 在 draft 下载 Windows 安装包进行真实设备验收；同时检查 Mac 包和更新路径。自动检查不会替代系统授权、通知、焦点、安装与升级体验验收。
-5. 验收通过后，维护者手动发布 draft。首次启用更新的旧版本需要手动安装一次；已有更新功能的版本才能检查、下载并验证后续更新。
+2. 建立 `vX.Y.Z` 格式的 **annotated tag**，把面向用户的版本说明写进 tag 注释。单平台发布时在末尾单独写一行 `Platforms: macos` 或 `Platforms: windows`。省略该行或写 `Platforms: both` 都会发布双平台。随后推送该 tag。轻量 tag、预发布格式或版本不一致会在构建前失败。示例：`git tag -a v0.6.0`（在编辑器中写说明），再执行 `git push origin v0.6.0`。
+3. 等待 [release 工作流](../.github/workflows/release.yml)。它对选中的平台运行完整的构建和验收。选中的平台全部成功后才创建 **draft GitHub Release**，发布说明取自标签正文，平台字段会被剥离。
+4. 从 draft 下载本次所选平台的安装包，逐平台完成真实设备验收。自动检查不会替代系统授权、通知、焦点、安装与升级体验验收。
+5. 验收通过后，维护者手动将 draft 发布为最新正式版，再从旧版验证所选平台的更新路径。首次启用更新的旧版本需要手动安装一次；已有更新功能的版本才能检查、下载并验证后续更新。
 
 发布需要 GitHub Actions secrets `TAURI_SIGNING_PRIVATE_KEY` 与 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`（无密码时可为空）。密钥只提供给正式打包步骤；不应打印、下载或放入 Git。应用内仅保存公钥。更换更新密钥会影响已有客户端的验证，不能直接替换后继续沿用旧更新链路。
 
-draft 保留原始安装包文件名，并提供固定下载名 `TodoBall-mac.dmg`、`TodoBall-windows.exe`。更新文件包括 Mac `.app.tar.gz` 与对应 `.sig`、Windows NSIS `.exe` 与对应 `.sig`，以及 `latest.json`。Mac 的 Apple 芯片与 Intel 清单入口指向同一份通用包，Windows 入口指向 NSIS 包。更新清单使用原始文件名，以免安装包别名与签名混淆。
+单 Mac 草稿有四份附件：`TodoBall-mac.dmg`、通用 `.app.tar.gz`、对应的 `.sig` 和 `latest.json`。单 Windows 草稿包含 `TodoBall-windows.exe`、原名 NSIS 安装包、对应的 `.sig` 和 `latest.json`。双平台草稿沿用两份原名安装包和两份固定下载名。更新清单只列本次发布的平台，Mac 的 Apple 芯片与 Intel 入口指向同一份通用更新包，Windows 入口指向原名 NSIS 包。
 
 工作流用同一 tag 的并发锁避免重叠发布，校验 tag 对象、提交、版本、构建轮次和文件哈希。每轮 CI 制品名称都带运行轮次，不覆盖上一轮产物；重跑应选择全部 jobs（制品必须来自同一轮次），可以补齐内容一致的未完成 draft；遇到已经发布的版本、移动过的 tag、指向其他提交的 draft 或内容不同的同名附件会停止，不覆盖、不自动删除。若打包重跑产生不同的二进制，请先人工检查并清理未发布的 draft，或者使用新的版本号；不要移动已发布 tag。发布过程中不要手动发布 draft，待工作流完成后再操作。
 

@@ -1,4 +1,4 @@
-# An annotated version tag builds both platforms; only a human publishes the draft.
+# The annotated version tag selects the platforms; a human publishes the draft.
 name: release
 
 on:
@@ -16,6 +16,8 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      platforms: ${{ steps.tag.outputs.platforms }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -24,13 +26,15 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 22
-      - run: node scripts/release/cli.mjs validate
+      - id: tag
+        run: node scripts/release/cli.mjs validate
 
   build:
     needs: validate
     uses: ./.github/workflows/build.yml
     with:
       signedRelease: true
+      platforms: ${{ needs.validate.outputs.platforms }}
     secrets:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
@@ -50,14 +54,16 @@ jobs:
         with:
           node-version: 22
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: needs.validate.outputs.platforms == 'macos' || needs.validate.outputs.platforms == 'both'
         with:
           name: release-macos-${{ github.run_attempt }}
           path: ${{ runner.temp }}/release-artifacts/macos
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: needs.validate.outputs.platforms == 'windows' || needs.validate.outputs.platforms == 'both'
         with:
           name: release-windows-${{ github.run_attempt }}
           path: ${{ runner.temp }}/release-artifacts/windows
-      - name: Verify both platforms and upload a draft release
+      - name: Verify selected platforms and upload a draft release
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/release/cli.mjs publish "${{ runner.temp }}/release-artifacts"

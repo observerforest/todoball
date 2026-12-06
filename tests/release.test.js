@@ -3,12 +3,15 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { releaseMetadata } from '../scripts/release/metadata.mjs';
 import { collectArtifacts, prepareRelease } from '../scripts/release/artifacts.mjs';
 import { publishDraft } from '../scripts/release/publish.mjs';
 
-function fixture(t) {
+const releaseNotes = 'Changes\n\n$(touch NEVER_EXECUTE) `echo unsafe` "quotes"\n';
+
+function fixture(t, annotation = releaseNotes) {
   const root = mkdtempSync(join(tmpdir(), 'todoball-release-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
@@ -20,17 +23,17 @@ function fixture(t) {
   writeFileSync(join(root, 'src-tauri/tauri.conf.json'), JSON.stringify({ version: '0.6.0' }));
   writeFileSync(join(root, 'src-tauri/Cargo.toml'), '[package]\nname = "fixture"\nversion = "0.6.0"\n');
   git('add', '.'); git('commit', '-qm', 'fixture');
-  const notes = 'Changes\n\n$(touch NEVER_EXECUTE) `echo unsafe` "quotes"\n';
-  git('tag', '-a', 'v0.6.0', '-m', notes);
+  git('tag', '-a', 'v0.6.0', '-m', annotation);
   const env = { GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/tags/v0.6.0', GITHUB_SHA: git('rev-parse', 'HEAD'), GITHUB_REPOSITORY: 'observerforest/todoball', GITHUB_RUN_ID: '123', GITHUB_RUN_ATTEMPT: '1', GITHUB_WORKFLOW_REF: 'observerforest/todoball/.github/workflows/release.yml@refs/tags/v0.6.0' };
-  return { root, git, env, notes };
+  return { root, git, env, notes: releaseNotes };
 }
 
-function platforms(t) {
-  const f = fixture(t);
+function platforms(t, selection) {
+  const f = fixture(t, selection ? `${releaseNotes}\nPlatforms: ${selection}\n` : releaseNotes);
   const metadata = releaseMetadata(f.root, f.env);
   const assetsRoot = join(f.root, 'artifacts');
   for (const [platform, names] of Object.entries({ macos: ['TodoBall_0.6.0_universal.dmg', 'TodoBall.app.tar.gz', 'TodoBall.app.tar.gz.sig'], windows: ['TodoBall_0.6.0_x64-setup.exe', 'TodoBall_0.6.0_x64-setup.exe.sig'] })) {
+    if (selection && selection !== 'both' && selection !== platform) continue;
     const source = join(f.root, platform); mkdirSync(source);
     for (const name of names) writeFileSync(join(source, name), name.endsWith('.sig') ? Buffer.from(`signature:${name}`).toString('base64') : `binary fixture ${name}`);
     collectArtifacts({ metadata, platform, source, destination: join(assetsRoot, platform) });
@@ -42,6 +45,7 @@ test('release requires annotated tag, matching versions, exact commit, repositor
   const f = fixture(t);
   const metadata = releaseMetadata(f.root, f.env);
   assert.equal(metadata.version, '0.6.0'); assert.equal(metadata.notes, f.notes);
+  assert.equal(metadata.platforms, 'both');
   for (const patch of [{ GITHUB_EVENT_NAME: 'workflow_dispatch' }, { GITHUB_REPOSITORY: 'someone/fork' }, { GITHUB_SHA: 'a'.repeat(40) }]) {
     assert.throws(() => releaseMetadata(f.root, { ...f.env, ...patch }));
   }
@@ -50,6 +54,110 @@ test('release requires annotated tag, matching versions, exact commit, repositor
   writeFileSync(join(f.root, 'package.json'), JSON.stringify({ version: '0.6.0' }));
   f.git('tag', '-d', 'v0.6.0'); f.git('tag', 'v0.6.0');
   assert.throws(() => releaseMetadata(f.root, f.env), /annotated/i);
+});
+
+test('a tag may explicitly select both platforms without exposing its trailer in update notes', t => {
+  const f = platforms(t, 'both');
+  assert.equal(f.metadata.platforms, 'both');
+  const plan = prepareRelease(f.metadata, f.assetsRoot);
+  const manifest = JSON.parse(plan.assets.find(item => item.name === 'latest.json').data);
+  assert.equal(manifest.notes, releaseNotes);
+  assert.deepEqual(Object.keys(manifest.platforms).sort(), ['darwin-aarch64', 'darwin-x86_64', 'windows-x86_64']);
+});
+
+test('Git signature armor is separate from the annotated platform field and release notes', t => {
+  // The fixture exercises Git's message parsing and contains no signing key.
+  const armor = '-----BEGIN PGP SIGNATURE-----\n\ndGVzdA==\n-----END PGP SIGNATURE-----\n';
+  const f = fixture(t, `${releaseNotes}\nPlatforms: macos\n${armor}`);
+  assert.equal(f.git('for-each-ref', '--format=%(contents:signature)', 'refs/tags/v0.6.0'), armor.trimEnd());
+  const metadata = releaseMetadata(f.root, f.env);
+  assert.equal(metadata.platforms, 'macos');
+  assert.equal(metadata.notes, releaseNotes);
+});
+
+test('an ambiguous or invalid platform declaration cannot fall back to publishing both platforms', t => {
+  const f = fixture(t);
+  for (const annotation of [
+    'Changes\n\nPlatforms:',
+    'Changes\n\nPlatforms: linux',
+    'Changes\n\nPlatforms: macos,windows',
+    'Changes\n\nplatforms: macos',
+    'Changes\n\nPlatforms：macos',
+    'Changes\n\nPlatforms: macos\nPlatforms: macos',
+    'Changes\n\nPlatforms: macos\nMore notes',
+    'Platforms: macos',
+  ]) {
+    f.git('tag', '-f', '-a', 'v0.6.0', '-m', annotation);
+    assert.throws(() => releaseMetadata(f.root, f.env), undefined, annotation);
+  }
+});
+
+test('release validation exports only the selection and checks the runner before signing', t => {
+  const f = fixture(t, `${releaseNotes}\nPlatforms: macos`);
+  const output = join(f.root, 'job-output');
+  const cli = fileURLToPath(new URL('../scripts/release/cli.mjs', import.meta.url));
+  const env = { ...process.env, ...f.env, GITHUB_OUTPUT: output };
+  const run = (args, extraEnv = {}) => spawnSync(process.execPath, [cli, ...args], {
+    cwd: f.root, env: { ...env, ...extraEnv }, encoding: 'utf8',
+  });
+  const validate = run(['validate']);
+  assert.equal(validate.status, 0, validate.stderr);
+  assert.equal(readFileSync(output, 'utf8').trimEnd(), 'platforms=macos');
+  const mac = run(['validate-platform', 'macos'], { platforms: 'macos' });
+  assert.equal(mac.status, 0, mac.stderr);
+  for (const [selected, runner] of [['macos', 'windows'], ['both', 'macos'], ['', 'macos']]) {
+    const rejected = run(['validate-platform', runner], { platforms: selected });
+    assert.notEqual(rejected.status, 0);
+  }
+});
+
+for (const [platform, expectedTargets, installer, updater, alias] of [
+  ['macos', ['darwin-aarch64', 'darwin-x86_64'], 'TodoBall_0.6.0_universal.dmg', 'TodoBall.app.tar.gz', 'TodoBall-mac.dmg'],
+  ['windows', ['windows-x86_64'], 'TodoBall_0.6.0_x64-setup.exe', 'TodoBall_0.6.0_x64-setup.exe', 'TodoBall-windows.exe'],
+]) {
+  test(`a ${platform}-only tag produces exactly its installer, signed updater and manifest`, async t => {
+    const f = platforms(t, platform);
+    const plan = prepareRelease(f.metadata, f.assetsRoot);
+    const manifest = JSON.parse(plan.assets.find(item => item.name === 'latest.json').data);
+    assert.equal(f.metadata.platforms, platform);
+    assert.equal(manifest.notes, releaseNotes);
+    assert.deepEqual(Object.keys(manifest.platforms).sort(), expectedTargets);
+    assert.deepEqual(plan.assets.map(item => item.name).sort(), [alias, updater, `${updater}.sig`, 'latest.json'].sort());
+    assert.deepEqual(plan.assets.find(item => item.name === alias).data, readFileSync(join(f.assetsRoot, platform, installer)));
+    for (const target of Object.values(manifest.platforms)) {
+      assert.equal(target.url, `https://github.com/observerforest/todoball/releases/download/v0.6.0/${updater}`);
+      assert.equal(target.signature, readFileSync(join(f.assetsRoot, platform, `${updater}.sig`), 'utf8'));
+    }
+    const fake = fakeApi(f.metadata);
+    await publishDraft(plan, fake.api);
+    assert.equal(fake.calls.find(call => call.method === 'POST').body.body, releaseNotes);
+    assert.equal(fake.calls.filter(call => call.method === 'UPLOAD').length, 4);
+  });
+}
+
+test('a selected Mac build still requires its own run, attempt, digest and signature file', t => {
+  const f = platforms(t, 'macos');
+  for (const patch of [{ runId: '999' }, { runAttempt: '2' }]) {
+    assert.throws(() => prepareRelease({ ...f.metadata, ...patch }, f.assetsRoot), /workflow run/);
+  }
+  const installerPath = join(f.assetsRoot, 'macos/TodoBall_0.6.0_universal.dmg');
+  const original = readFileSync(installerPath);
+  writeFileSync(installerPath, 'altered installer');
+  assert.throws(() => prepareRelease(f.metadata, f.assetsRoot), /integrity/);
+  writeFileSync(installerPath, original);
+  rmSync(join(f.assetsRoot, 'macos/TodoBall.app.tar.gz.sig'));
+  assert.throws(() => prepareRelease(f.metadata, f.assetsRoot));
+});
+
+test('a Mac-only tag cannot stage or draft a Windows artifact', t => {
+  const f = platforms(t, 'macos');
+  const windows = join(f.root, 'windows');
+  mkdirSync(windows);
+  writeFileSync(join(windows, 'test.exe'), 'fixture installer');
+  writeFileSync(join(windows, 'test.exe.sig'), 'dGVzdA==');
+  assert.throws(() => collectArtifacts({ metadata: f.metadata, platform: 'windows', source: windows, destination: join(f.root, 'unexpected') }));
+  mkdirSync(join(f.assetsRoot, 'windows'));
+  assert.throws(() => prepareRelease(f.metadata, f.assetsRoot));
 });
 
 test('release manifest preserves filenames, fixed aliases, universal architectures and matching signatures', t => {

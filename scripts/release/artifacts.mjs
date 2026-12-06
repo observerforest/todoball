@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { selectedPlatforms } from './platforms.mjs';
 
 const patterns = { macos: [/\.dmg$/, /\.app\.tar\.gz$/, /\.app\.tar\.gz\.sig$/], windows: [/\.exe$/, /\.exe\.sig$/] };
 const hash = data => createHash('sha256').update(data).digest('hex');
@@ -29,6 +30,7 @@ function asset(name, data) {
  * @returns {void} Writes curated files and an integrity manifest; does not run any artifact.
  */
 export function collectArtifacts({ metadata, platform, source, destination }) {
+  if (!selectedPlatforms(metadata.platforms).includes(platform)) throw new Error('Platform not selected by release tag');
   const files = select(platform, filesBelow(source, true));
   const assets = files.map(file => asset(basename(file), readFileSync(file)));
   mkdirSync(destination, { recursive: true });
@@ -37,39 +39,59 @@ export function collectArtifacts({ metadata, platform, source, destination }) {
   writeFileSync(join(destination, 'build-metadata.json'), JSON.stringify({ ...metadata, platform, files: assets.map(({ name, sha256 }) => ({ name, sha256 })) }, null, 2));
 }
 
+function verifiedFiles(metadata, directory, platform) {
+  const path = join(directory, platform);
+  const metadataPath = join(path, 'build-metadata.json');
+  const files = filesBelow(path).filter(file => file !== metadataPath);
+  const build = JSON.parse(readFileSync(metadataPath, 'utf8'));
+  if (build.platform !== platform || Object.keys(metadata).some(key => metadata[key] !== build[key])) throw new Error('Build does not belong to this release workflow run');
+  const selected = select(platform, files);
+  if (files.length !== selected.length || build.files.length !== selected.length) throw new Error('Unexpected release artifact files');
+  return selected.map(file => {
+    const item = asset(basename(file), readFileSync(file));
+    if (!item.data.length || build.files.find(f => f.name === item.name)?.sha256 !== item.sha256) throw new Error('Release artifact integrity check failed');
+    return item;
+  });
+}
+
+function updaterTarget(metadata, binary, signature) {
+  if (signature.name !== `${binary.name}.sig`) throw new Error('Updater signatures must match the original artifact names');
+  const encoded = signature.data.toString('utf8').trim();
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) throw new Error('Updater signature is not base64 encoded');
+  return { url: `https://github.com/${metadata.repository}/releases/download/${metadata.tag}/${encodeURIComponent(binary.name)}`, signature: encoded };
+}
+
 /**
- * Validate both platform outputs before producing installers, aliases and updater manifest.
- * @param {object} metadata Current validated tag/run identity.
- * @param {string} directory Downloaded current-run artifacts, with macos and windows subdirectories.
- * @returns {{metadata:object, assets:Array<{name:string,data:Buffer,sha256:string}>}} In-memory upload plan; never executes packaged code.
+ * Verify exactly the selected outputs and prepare their installers and updater manifest.
+ * @param {object} metadata Current validated tag, platform selection and run identity.
+ * @param {string} directory Current-run downloads, one subdirectory per selected platform.
+ * @returns {{metadata:object, assets:Array<{name:string,data:Buffer,sha256:string}>}} In-memory upload plan.
  */
 export function prepareRelease(metadata, directory) {
-  const assets = [];
-  const platformAssets = {};
-  for (const platform of Object.keys(patterns)) {
-    const path = join(directory, platform);
-    const build = JSON.parse(readFileSync(join(path, 'build-metadata.json'), 'utf8'));
-    if (build.platform !== platform || Object.keys(metadata).some(key => metadata[key] !== build[key])) throw new Error('Build does not belong to this release workflow run');
-    const files = filesBelow(path).filter(file => basename(file) !== 'build-metadata.json');
-    const selected = select(platform, files);
-    if (files.length !== selected.length || build.files.length !== selected.length) throw new Error('Unexpected release artifact files');
-    platformAssets[platform] = selected.map(file => {
-      const item = asset(basename(file), readFileSync(file));
-      if (!item.data.length || build.files.find(f => f.name === item.name)?.sha256 !== item.sha256) throw new Error('Release artifact integrity check failed');
-      assets.push(item); return item;
-    });
+  const selected = selectedPlatforms(metadata.platforms);
+  const entries = readdirSync(directory, { withFileTypes: true });
+  if (entries.length !== selected.length || entries.some(entry => !entry.isDirectory() || !selected.includes(entry.name))) {
+    throw new Error('Downloaded platforms do not match the annotated release tag');
   }
-  const [macInstaller, macUpdater, macSignature] = platformAssets.macos;
-  const [windowsInstaller, windowsSignature] = platformAssets.windows;
-  if (macSignature.name !== `${macUpdater.name}.sig` || windowsSignature.name !== `${windowsInstaller.name}.sig`) throw new Error('Updater signatures must match the original artifact names');
-  const target = (binary, signature) => {
-    const encoded = signature.data.toString('utf8').trim();
-    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) throw new Error('Updater signature is not base64 encoded');
-    return { url: `https://github.com/${metadata.repository}/releases/download/${metadata.tag}/${encodeURIComponent(binary.name)}`, signature: encoded };
-  };
-  const mac = target(macUpdater, macSignature);
-  const manifest = { version: metadata.version, notes: metadata.notes, pub_date: metadata.date, platforms: { 'darwin-aarch64': mac, 'darwin-x86_64': mac, 'windows-x86_64': target(windowsInstaller, windowsSignature) } };
-  assets.push(asset('TodoBall-mac.dmg', macInstaller.data), asset('TodoBall-windows.exe', windowsInstaller.data), asset('latest.json', Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`)));
+  const assets = [];
+  const platforms = {};
+  for (const platform of selected) {
+    const files = verifiedFiles(metadata, directory, platform);
+    if (platform === 'macos') {
+      const [installer, updater, signature] = files;
+      const target = updaterTarget(metadata, updater, signature);
+      platforms['darwin-aarch64'] = target;
+      platforms['darwin-x86_64'] = target;
+      if (metadata.platforms === 'both') assets.push(installer);
+      assets.push(asset('TodoBall-mac.dmg', installer.data), updater, signature);
+    } else {
+      const [installer, signature] = files;
+      platforms['windows-x86_64'] = updaterTarget(metadata, installer, signature);
+      assets.push(installer, signature, asset('TodoBall-windows.exe', installer.data));
+    }
+  }
+  const manifest = { version: metadata.version, notes: metadata.notes, pub_date: metadata.date, platforms };
+  assets.push(asset('latest.json', Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`)));
   if (new Set(assets.map(item => item.name)).size !== assets.length) throw new Error('Release asset names collide');
   return { metadata, assets };
 }

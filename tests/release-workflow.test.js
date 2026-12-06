@@ -52,7 +52,7 @@ test('release artifacts use attempt-specific upload and download names without o
 });
 
 
-test('manual platform selection cannot reduce reusable release builds', () => {
+test('manual tests and reusable builds use the selected platform matrix', () => {
   const source = read('.github/workflows/build.yml').replaceAll('\r\n', '\n');
   const dispatch = source.split('  workflow_dispatch:')[1].split('  workflow_call:')[0];
   assert.match(dispatch, /platforms:/);
@@ -60,10 +60,30 @@ test('manual platform selection cannot reduce reusable release builds', () => {
   assert.match(dispatch, /default: both/);
   for (const choice of ['both', 'windows', 'macos']) assert.match(dispatch, new RegExp(`- ${choice}\\b`));
   const call = source.split('  workflow_call:')[1].split('\npermissions:')[0];
-  assert.doesNotMatch(call, /platforms:/, 'reusable callers cannot choose a partial release');
+  assert.match(call, /platforms:/);
   assert.match(source, /matrix: \$\{\{ fromJSON\(needs\.select-platforms\.outputs\.matrix\) \}\}/);
-  assert.match(source, /node scripts\/ci\/build-matrix\.mjs.*inputs\.signedRelease/);
+  assert.match(source, /platforms: \$\{\{ inputs\.platforms \}\}/);
+  assert.match(source, /node scripts\/ci\/build-matrix\.mjs "\$platforms"/);
+});
+
+test('the validated tag controls signed builds and both draft download conditions', () => {
   const release = read('.github/workflows/release.yml');
-  assert.doesNotMatch(release, /platforms:/);
+  assert.match(release, /platforms: \$\{\{ steps\.[\w-]+\.outputs\.platforms \}\}/);
+  assert.match(release, /platforms: \$\{\{ needs\.validate\.outputs\.platforms \}\}/);
   assert.match(release, /signedRelease: true/);
+  const downloads = release.split(/\n      - /).filter(step => step.includes('uses: actions/download-artifact@'));
+  assert.equal(downloads.length, 2);
+  for (const platform of ['macos', 'windows']) {
+    const step = downloads.find(step => step.includes(`name: release-${platform}-`));
+    const condition = step?.split('\n').find(line => line.includes('if:'));
+    assert.ok(condition, `download ${platform} only when selected`);
+    for (const value of [platform, 'both']) assert.ok(condition.includes(`needs.validate.outputs.platforms == '${value}'`));
+    assert.ok(condition.includes('||'));
+  }
+  const build = read('.github/workflows/build.yml');
+  const gate = build.split(/\n      - /).find(step => step.includes('node scripts/release/cli.mjs validate-platform'));
+  assert.ok(gate?.includes('matrix.releasePlatform'));
+  assert.ok(gate.includes('inputs.platforms'));
+  assert.ok(gate.includes('inputs.signedRelease'));
+  assert.ok(build.indexOf(gate) < build.indexOf('Build signed updater artifacts'));
 });

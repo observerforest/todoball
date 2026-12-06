@@ -15,6 +15,10 @@ on:
           - macos
   workflow_call:
     inputs:
+      platforms:
+        description: Platforms selected by the annotated release tag
+        type: string
+        default: both
       signedRelease:
         description: Build updater artifacts for a validated annotated release tag
         type: boolean
@@ -42,8 +46,9 @@ jobs:
         with:
           node-version: 22
       - id: select
-        # Only fixed enum literals enter the shell; reusable releases always select both.
-        run: node scripts/ci/build-matrix.mjs '${{ inputs.platforms == 'windows' && 'windows' || inputs.platforms == 'macos' && 'macos' || 'both' }}' '${{ inputs.signedRelease || false }}'
+        env:
+          platforms: ${{ inputs.platforms }}
+        run: node scripts/ci/build-matrix.mjs "$platforms"
 
   build:
     needs: select-platforms
@@ -60,9 +65,11 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 22
-      - name: Validate signed release event, annotated tag and versions
+      - name: Validate signed release event, annotated tag, versions and platform
         if: inputs.signedRelease == true
-        run: node scripts/release/cli.mjs validate
+        env:
+          platforms: ${{ inputs.platforms }}
+        run: node scripts/release/cli.mjs validate-platform ${{ matrix.releasePlatform }}
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.12'
