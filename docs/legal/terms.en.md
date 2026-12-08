@@ -1,8 +1,6 @@
 # Use and open source
 
-Draft prepared: 2026-11-10
-
-Pre-release draft: the website is live; in-app feedback intake is not open. Website logs and email-provider retention settings remain unverified. This is not an effective global compliance statement.
+Effective date: December 8, 2026
 
 TodoBall is free to use. Project code is licensed under Apache License 2.0.
 

@@ -1,8 +1,6 @@
 # Privacy notice
 
-Draft prepared: 2026-11-10
-
-Pre-release draft: the website is live; in-app feedback intake is not open. Website logs and email-provider retention settings remain unverified. This is not an effective global compliance statement.
+Effective date: December 8, 2026
 
 How the desktop app handles data, distinguishing the developer from sync services and the Agent you choose.
 
@@ -50,7 +48,7 @@ The intake service uses short-lived references and delivery states to prevent du
 
 As of 2026-11-11, the intake service is deployed and tested with synthetic data, but user intake remains disabled; browser previews only simulate submission. The D1 database has been verified as located in Western North America, with recovery copies retained for 7 days on the current free plan. Restoring a database may restore deleted records; cleanup must run before reopening intake. This location does not describe all Cloudflare processing, GitHub or email providers.
 
-The application does not log feedback message content, and application logs and tracing for the intake Worker are disabled. Cloudflare and email providers still process network and delivery metadata. Email content previews, email-provider logs, backups and actual retention settings are not yet verified; we do not promise that the inbox is the only place where content persists. These settings and deletion behavior must be verified before launch and this draft updated. Email remains available while intake is disabled or unavailable.
+The application does not log feedback message content, and application logs and tracing for the intake Worker are disabled. Cloudflare and email providers still process network and delivery metadata. Email content previews, email-provider logs, backups and actual retention settings are not yet verified; we do not promise that the inbox is the only place where content persists. These settings and deletion behavior must be verified before launch and this notice updated. Email remains available while intake is disabled or unavailable.
 
 The website is live on Cloudflare Pages, with feedback currently offered through an email link rather than a web form. Its response headers include Network Error Reporting (NEL) configuration; supporting browsers may report connection failures and request information to Cloudflare. Absence of an analytics plug-in does not mean absence of network reports or access logs. Website logs, processing regions and retention settings remain unverified; confirmed services and mechanisms are listed in Third-party services. The desktop app has no usage analytics or automatic crash reporting integration.
 
@@ -66,8 +64,10 @@ There is currently no single action that erases all local and cloud data. See �
 
 You can manage local data, disable system notifications, stop reminder integration, remove the MCP connection in your Agent client, and contact the developer to request access, copies, correction, deletion or an explanation. Availability of particular rights depends on the processing basis and applicable law.
 
-Release requirements depend on the operator, actual service configuration and users’ locations, including lawful processing, international transfers and arrangements for minors. This draft does not claim that free or open-source software is exempt. Minors should review feedback and external cloud services with a parent or guardian.
+Release requirements depend on the operator, actual service configuration and users’ locations, including lawful processing, international transfers and arrangements for minors. This notice does not claim that free or open-source software is exempt. Minors should review feedback and external cloud services with a parent or guardian.
 
 ## Changes to this notice
 
-On publication, the notice will have an effective date and accessible previous versions. Changes affecting data purposes, categories, recipients or user choices will be explained prominently before the relevant processing starts. Where renewed consent is legally required, updating a web page or application version alone will not replace it.
+Effective date: December 8, 2026. Previous versions are available in the GitHub commit history for docs/legal: https://github.com/observerforest/todoball/commits/main/docs/legal
+
+Changes affecting data purposes, categories, recipients or user choices will be explained prominently before the relevant processing starts. Where renewed consent is legally required, updating a web page or application version alone will not replace it.

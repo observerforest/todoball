@@ -1,7 +1,7 @@
 import { getLanguage } from '../i18n/index.js';
 import { copyProtocol as copyText } from '../protocol/clipboard.js';
 import { getDocument, documentText } from './catalog.js';
-import { policyDraft } from './profile.js';
+import { effectiveDateLine } from './profile.js';
 import { aboutMessages } from './messages.js';
 import { licenseText } from './generated.js';
 import { createTransientMessage } from '../ui/transient-message.js';
@@ -34,8 +34,7 @@ export function createNoticeReader({ host, settings }) {
     } else {
       const document = getDocument(active, getLanguage());
       heading.textContent = document.title;
-      append('p', `${words().draft} · ${policyDraft.date}`).className = 'about-draft-label';
-      append('p', policyDraft.notice[getLanguage()]).className = 'about-draft-notice';
+      append('p', effectiveDateLine[getLanguage()]).className = 'about-effective-date';
       append('p', document.summary);
       for (const section of document.sections) {
         append('h3', section.title);

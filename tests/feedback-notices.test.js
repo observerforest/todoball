@@ -4,7 +4,7 @@ import { privacy } from '../src/about/documents/privacy.js';
 import { services } from '../src/about/documents/services.js';
 import { rights } from '../src/about/documents/rights.js';
 import { feedbackMessages } from '../src/feedback/messages.js';
-import { policyDraft } from '../src/about/profile.js';
+import { documentText } from '../src/about/catalog.js';
 
 test('feedback disclosures include default opt-out, raw-message boundary and capped retention', () => {
   const zh = JSON.stringify(privacy.zh), en = JSON.stringify(privacy.en);
@@ -45,6 +45,6 @@ test('service disclosures distinguish the live website and network error reporti
     for (const pattern of patterns) assert.match(text, pattern);
     assert.doesNotMatch(text, /官网计划|官网仍在搭建|website is planned|still being built/i);
     assert.match(text, locale === 'zh' ? /用户入口保持关闭/ : /user intake remains disabled/i);
-    assert.doesNotMatch(JSON.stringify(privacy[locale]) + policyDraft.notice[locale], /官网计划|官网仍在搭建|Cloudflare is planned|still being built/i);
+    assert.doesNotMatch(documentText(privacy[locale], locale), /官网计划|官网仍在搭建|Cloudflare is planned|still being built/i);
   }
 });

@@ -5,7 +5,7 @@ import { documents, documentText } from '../src/about/catalog.js';
 import { privacy } from '../src/about/documents/privacy.js';
 import { rights } from '../src/about/documents/rights.js';
 import { services } from '../src/about/documents/services.js';
-import { publisher, policyDraft } from '../src/about/profile.js';
+import { publisher } from '../src/about/profile.js';
 import { prepareLegal } from '../scripts/legal/prepare.mjs';
 
 const email = 'lyra.opensource@tideprobe.com';
@@ -60,7 +60,6 @@ test('confirmed mail provider and feedback retention are no longer pending launc
   const readme = await readFile(new URL('../docs/legal/README.md', import.meta.url), 'utf8');
   assert.doesNotMatch(readme, /确认反馈邮箱的实际服务商和反馈保存期限/);
   for (const locale of ['zh', 'en']) {
-    assert.doesNotMatch(policyDraft.notice[locale], /反馈保存期限|feedback retention/i);
     const text = documentText(privacy[locale], locale);
     assert.doesNotMatch(text, /处理地区及反馈保留期限，需要.*确认|feedback retention must be confirmed/i);
   }

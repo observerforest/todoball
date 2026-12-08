@@ -1,8 +1,6 @@
 # Data and your rights
 
-Draft prepared: 2026-11-10
-
-Pre-release draft: the website is live; in-app feedback intake is not open. Website logs and email-provider retention settings remain unverified. This is not an effective global compliance statement.
+Effective date: December 8, 2026
 
 Find your storage location, keep your own copies and understand disconnecting or deleting data.
 

@@ -27,8 +27,7 @@
 .about-reader-body ul { padding-left: 18px; }
 .about-reader-body li { margin-top: 8px; }
 .about-reader-body pre { white-space: pre-wrap; font-family: inherit; font-size: 11px; margin-top: 16px; }
-.about-reader-body .about-draft-label { color: var(--preference-blue); font-weight: 600; }
-.about-draft-notice { padding: 10px 12px; border-radius: 10px; background: var(--soft); color: var(--muted); }
+.about-reader-body .about-effective-date { color: var(--preference-blue); font-weight: 600; }
 .about-reader-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 18px 16px; }
 .about-reader-footer span { font-size: 10px; color: var(--muted); }
 .about-reader-footer button { flex: none; padding: 7px 14px; border-radius: 999px; color: var(--preference-blue); background: var(--soft); font-size: 11px; }

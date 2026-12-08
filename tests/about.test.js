@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { documents, getDocument, documentText } from '../src/about/catalog.js';
-import { publisher, policyDraft } from '../src/about/profile.js';
+import { publisher } from '../src/about/profile.js';
 import { appVersion, licenseText } from '../src/about/generated.js';
 import { aboutMessages } from '../src/about/messages.js';
 import { feedbackTemplate } from '../src/about/feedback.js';
@@ -21,15 +21,19 @@ test('unknown notices cannot be used as local paths or remote URLs', () => {
   assert.equal(getDocument('privacy', 'unknown'), getDocument('privacy', 'zh'));
 });
 
-test('both languages cover the same notice structure and clearly mark draft status', () => {
+test('both languages cover the same notice structure and show the effective date', () => {
   assert.deepEqual(Object.keys(aboutMessages.zh).sort(), Object.keys(aboutMessages.en).sort());
-  assert.equal(policyDraft.status, 'draft');
+  const dateLine = { zh: '生效日期：2026-12-08', en: 'Effective date: December 8, 2026' };
   for (const document of documents) {
     assert.equal(document.zh.sections.length, document.en.sections.length, document.id);
     for (const locale of ['zh', 'en']) {
       const text = documentText(document[locale], locale);
-      assert.ok(text.includes(policyDraft.date));
-      assert.ok(text.includes(policyDraft.notice[locale]));
+      assert.equal(text.split('\n')[2], dateLine[locale]);
+      assert.doesNotMatch(text, /上线前草稿|草稿编写日期|Pre-release draft|Draft prepared/i);
+      if (document.id === 'privacy') {
+        assert.ok(text.includes('https://github.com/observerforest/todoball/commits/main/docs/legal'));
+        assert.ok(document[locale].sections.at(-1).paragraphs.join(' ').includes(dateLine[locale]));
+      }
       assert.ok(document[locale].sections.every(section => section.title && (section.paragraphs?.length || section.items?.length)));
     }
   }
