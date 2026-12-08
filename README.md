@@ -97,6 +97,8 @@ Windows 需安装并开启 iCloud 云盘，且应用能识别其目录。计时�
 
 ## 许可、隐私与联系
 
+Copyright 2026 observerforest。
+
 TodoBall 采用 [Apache License 2.0](LICENSE)，允许商用、修改与再分发；依赖保留各自的许可证。应用设置中的“关于 TodoBall”可离线查看许可原文、隐私说明、数据管理与更新记录。
 
 [中英文说明](docs/legal/README.md)的生效日期为 2026-12-08。反馈与隐私请求可发送至 [lyra.opensource@tideprobe.com](mailto:lyra.opensource@tideprobe.com)；请勿在公开 issue 中提交私人待办或截图中的敏感内容。
