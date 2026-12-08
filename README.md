@@ -3,7 +3,7 @@
   <h1>TodoBall</h1>
   <p><strong>把待办放在眼前，把一天安排清楚。</strong></p>
   <p>桌面悬浮清单 · 日程时间轴 · 专注计时 · Agent 协作</p>
-  <p>macOS / Windows · 中文 / English · 无需注册</p>
+  <p>macOS · Windows 版即将推出 · 中文 / English · 无需注册</p>
   <p><a href="#下载与安装">下载安装</a> · <a href="#三步开始">开始使用</a> · <a href="docs/usage.md">使用指南</a> · <a href="docs/mcp.md">连接 Agent</a></p>
 </div>
 
@@ -24,22 +24,11 @@ TodoBall 是桌面上的一张待办卡片。需要时展开，暂时不用时�
 
 ## 下载与安装
 
-**当前版本：0.6.0-8（测试构建）。** 安装包由 GitHub Actions 构建，包含可独立运行的原生 MCP 程序。
+**Mac 版 0.6.0** 支持 Apple 芯片和 Intel Mac。从 [TodoBall 官网](https://todoball.com) 或 [GitHub Releases](https://github.com/observerforest/todoball/releases) 下载 `TodoBall-mac.dmg`，打开后将 TodoBall 拖入“应用程序”。安装后可以在应用内检查更新。
 
-TodoBall 是 Float Todo 的新名称。下列名称用于改名后的构建；旧构建的下载项仍以 `float-todo-` 开头。
+**Windows 版即将推出。**
 
-**[前往下载页面 →](https://github.com/observerforest/todoball/actions/workflows/build.yml)**
-
-打开最新一次成功的构建，在页面底部 **Artifacts** 选择对应平台，下载并解压：
-
-| 平台 | 下载项 | 安装 |
-| --- | --- | --- |
-| macOS · Apple 芯片 / Intel | `TodoBall-macos-latest` | 打开 `.dmg`，将 TodoBall 拖入“应用程序” |
-| Windows · x64 | `TodoBall-windows-latest` | 运行 `.exe` 安装程序 |
-
-下载需要登录 GitHub 并拥有仓库访问权限。目前没有公开下载站或自动更新。安装包尚未配置应用签名和 macOS 公证，首次打开可能出现系统安全提示，请确认文件来自上述构建页面。
-
-**Artifacts 有保留期限，到期后会自动删除。** 具体期限由仓库设置决定；旧构建无法下载时，请查看较新的成功构建。若没有可用安装包，请联系维护者安排重新构建，已安装的应用不受下载过期影响。参见 [GitHub 下载说明](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)。
+Mac 安装包尚未配置开发者签名和公证，首次打开可能出现系统安全提示。请确认安装包来自上述下载渠道。
 
 **这次改名使用全新的 TodoBall 数据目录与设置。** 安装前退出旧版；原来的数据不会自动导入或删除。请重新添加新版「记入待办球」快捷指令，并从“协议”页复制接入说明、配置 `todoball` 服务，停用旧 MCP 连接。
 
@@ -113,4 +102,4 @@ Windows 需安装并开启 iCloud 云盘，且应用能识别其目录。计时�
 
 TodoBall 采用 [Apache License 2.0](LICENSE)，允许商用、修改与再分发；依赖保留各自的许可证。应用设置中的“关于 TodoBall”可离线查看许可原文、隐私说明、数据管理与更新记录。
 
-[中英文说明与发布前待确认项](docs/legal/README.md)目前为上线前草稿，官网仍在搭建。反馈与隐私请求可发送至 [lyra.opensource@tideprobe.com](mailto:lyra.opensource@tideprobe.com)；请勿在公开 issue 中提交私人待办或截图中的敏感内容。
+[中英文说明](docs/legal/README.md)的生效日期为 2026-12-08。反馈与隐私请求可发送至 [lyra.opensource@tideprobe.com](mailto:lyra.opensource@tideprobe.com)；请勿在公开 issue 中提交私人待办或截图中的敏感内容。
