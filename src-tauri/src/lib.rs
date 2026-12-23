@@ -1,6 +1,7 @@
 mod quit;
 mod launch_at_login;
 mod login_commands;
+mod legal_notice;
 mod shell;
 mod minimize;
 mod storage;
@@ -62,6 +63,7 @@ pub fn run() {
         .invoke_handler(capture::access::guard(tauri::generate_handler![
             login_commands::launch_at_login_status,
             login_commands::set_launch_at_login,
+            legal_notice::get_legal_notice,
             quit::finish_quit,
             quit::update_quit_timeout,
             feedback::feedback_environment,

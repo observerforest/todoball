@@ -5,3 +5,4 @@
 # Generated notices are compared with deterministic LF output on every platform.
 /src/about/generated.js text eol=lf
 /docs/legal/*.md text eol=lf
+/docs/legal/*.json text eol=lf

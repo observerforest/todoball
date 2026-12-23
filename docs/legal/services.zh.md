@@ -8,7 +8,13 @@
 
 用途：云盘文件同步、手机捕获，以及用户授权后的提醒联动。数据可能包括事项文字、时间、标签、个人约定，以及所选账户、清单和提醒的标识。
 
-启用方式：数据目录会自动优先使用可用的 iCloud「快捷指令」目录；提醒联动需要用户另外连接、授权并启用。其他可写 CalDAV 账户也可能出现在提醒清单中。数据区域、回收站和备份由实际账户服务及设置决定。
+Mac 会记住你使用的是本机清单还是 iCloud 清单。Windows 会优先使用可用的 iCloud“快捷指令”目录，否则使用本机应用数据目录。手动指定的目录在两个平台上都优先。
+
+Mac 按路径查找清单，不区分 iCloud 账号。如果换账号后同一路径下有另一份清单，待同步的待办可能会加入新账号的清单。
+
+Mac 在本机保存已配对提醒的 Apple 编号和移动记录。若提醒从所选清单中消失，应用只按已配对提醒的编号查询，判断它是移到了其他清单还是已删除。应用不遍历其他清单的内容，也不向其中写入。
+
+提醒联动需要用户另外连接、授权并启用。其他可写 CalDAV 账户也可能出现在提醒清单中。数据区域、回收站和备份由实际账户服务及设置决定。
 
 你可以停止联动或撤回系统权限，但这不等于删除已同步的全部副本。Apple 隐私说明：https://www.apple.com/legal/privacy/；其他账户服务应查看其自身规则。
 
@@ -22,20 +28,20 @@
 
 用途：项目页面、版本下载、问题链接和应用更新。桌面版的“自动检查更新”默认开启，每次启动约 30 秒后向 GitHub 检查一次；可在“设置 → 关于”关闭，也可以手动检查。GitHub 会收到 IP 地址、应用版本及常规请求信息，不会收到事项、个人约定或本地数据路径。发现新版本只显示标记；只有你点击确认后才下载和安装，并在安装前验证签名。
 
-应用内反馈接收端启用后，GitHub 还会处理临时私有 issue 中的反馈编号、用户允许的环境信息、处理日期和分类状态（默认未分类，兼容旧版已选分类）；不接收反馈原文、联系邮箱或附件。临时 issue 仍有期限，不能因为仓库私有而无限保留。
-
-发布前仓库仍为私有，下载可用性以实际发布状态为准。GitHub 可能按其政策处理访问和账号信息：https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement。
+GitHub 可能按其政策处理访问和账号信息：https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement。
 
 ## 联系邮箱及邮件服务
 
-你主动发送反馈时，发件和收件邮件服务商会处理地址、正文与附件。联系邮箱是 lyra.opensource@tideprobe.com。收件服务使用阿里云企业邮箱，自行发送邮件时，发件服务由你使用的邮箱决定；应用内表单启用后使用 Cloudflare 发送纯文本原文及你选填的联系信息。阿里云法律声明及隐私权政策：https://terms.aliyun.com/legal-agreement/terms/suit_bu1_ali_cloud/suit_bu1_ali_cloud202107091605_49213.html。
+你主动发送反馈时，发件和收件邮件服务商会处理地址、正文与附件。联系邮箱是 lyra.opensource@tideprobe.com。收件服务使用阿里云企业邮箱，自行发送邮件时，发件服务由你使用的邮箱决定。阿里云法律声明及隐私权政策：https://terms.aliyun.com/legal-agreement/terms/suit_bu1_ali_cloud/suit_bu1_ali_cloud202107091605_49213.html。
 
 ## Cloudflare
 
-应用内文字反馈使用 Cloudflare Workers 接收和发送邮件。接收端已部署并完成合成数据联调，但用户入口保持关闭。D1 仅保存短期提交状态和限流计数，不保存原文、联系邮箱或原始 IP；限流使用带密钥的 IP 摘要，仍涉及网络数据处理。24 小时为在线状态有效期，已启用每日清理，每天 12:00（UTC+08:00）检查过期记录；正常运行时，到期后最多再等待约 24 小时删除。调度延误、积压或失败可能延长实际保留时间。已核验数据库位于北美西部，当前免费方案恢复副本保留 7 天；这不是 Cloudflare 所有处理的地区。Worker 应用日志和追踪已关闭，邮件内容预览、投递日志及邮件服务商留存仍待核验。
+官网 https://todoball.com 由 Cloudflare Pages 托管。
 
-官网 https://todoball.com 已上线，使用 Cloudflare Pages 托管静态页面。访问官网时，请求会经过 Cloudflare，涉及 IP 地址及常规网络请求信息；网站不会因此读取你在桌面应用中保存的事项或个人约定。官网访问日志、处理地区与保留设置仍待核验。
+只有在你打开“隐私说明”“数据与用户权利”“第三方服务”或“使用与开源说明”时，桌面应用才从官网读取当前语言的最新版。官网和托管服务 Cloudflare 能看到请求地址、IP 地址和常规网络信息。请求不包含待办、个人约定或本地文件路径。应用在本机保存说明和已读版本，离线时显示缓存或安装包内的版本。查看说明不代表同意新的数据处理。
 
-截至 2026-11-11，官网响应头包含 Cloudflare 网络错误报告（NEL）配置；支持此机制的浏览器可能向 Cloudflare 报告网站连接失败和请求信息。这与桌面应用崩溃上报不同，也不能由反馈 Worker 关闭日志推断其已关闭。机制说明：https://developers.cloudflare.com/network-error-logging/。
+官网访问日志、处理地区与保留设置仍待核验。
 
-官网当前通过邮件链接接收反馈，未接入网页反馈表单；桌面应用未接入访问统计或自动崩溃上报。Cloudflare 隐私说明：https://www.cloudflare.com/privacypolicy/。
+截至 2026-11-11，官网响应头包含 Cloudflare 网络错误报告（NEL）配置；支持此机制的浏览器可能向 Cloudflare 报告网站连接失败和请求信息。这与桌面应用崩溃上报不同。机制说明：https://developers.cloudflare.com/network-error-logging/。
+
+官网通过邮件链接接收反馈。桌面应用未接入访问统计或自动崩溃上报。Cloudflare 隐私说明：https://www.cloudflare.com/privacypolicy/。
