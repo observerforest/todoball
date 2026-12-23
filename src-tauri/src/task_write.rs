@@ -1,6 +1,7 @@
 //! Compare and save a desktop snapshot while holding the same task lock as MCP.
 use std::fs;
 use std::path::Path;
+#[cfg(any(test, not(target_os = "macos")))]
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
 
@@ -15,6 +16,17 @@ pub(super) fn read_current(directory: &Path) -> Result<Option<String>, String> {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn write_atomic(path: &Path, content: &str) -> Result<(), String> {
+    use std::io::Write;
+    let parent = path.parent().ok_or("invalid data path")?;
+    let mut next = tempfile::NamedTempFile::new_in(parent).map_err(|error| error.to_string())?;
+    next.write_all(content.as_bytes()).and_then(|_| next.as_file().sync_all()).map_err(|error| error.to_string())?;
+    next.persist(path).map_err(|error| error.error.to_string())?;
+    Ok(())
+}
+
+#[cfg(not(target_os = "macos"))]
 fn write_atomic(path: &Path, content: &str) -> Result<(), String> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let name = path.file_name().ok_or("invalid data path")?.to_string_lossy();
@@ -27,11 +39,19 @@ fn write_atomic(path: &Path, content: &str) -> Result<(), String> {
 /// `Some(expected)` enables CAS (`Some(None)` means no prior file); `None` is the legacy unconditional API.
 pub fn save(home: &Path, directory: &Path, json: &str, view: &str, expected: Option<Option<&str>>) -> Result<Option<SystemTime>, String> {
     let _lock = crate::protocol_lock::acquire_tasks(home)?;
+    #[cfg(target_os = "macos")]
+    super::storage_source::check(home, directory)?;
     let current = read_current(directory)?;
     if expected.is_some_and(|expected| current.as_deref() != expected) {
         return Err("data_conflict".into());
     }
-    fs::create_dir_all(directory).map_err(|error| error.to_string())?;
+    #[cfg(target_os = "macos")]
+    let cloud = super::storage_source::is_cloud(home, directory);
+    #[cfg(not(target_os = "macos"))]
+    let cloud = false;
+    if !cloud { fs::create_dir_all(directory).map_err(|error| error.to_string())?; }
+    #[cfg(target_os = "macos")]
+    super::storage_source::check(home, directory)?;
     write_atomic(&directory.join("todos.json"), json)?;
     write_atomic(&directory.join("TodoBall.txt"), view)?;
     // Only remove the former generated view after its replacement exists.
@@ -93,6 +113,15 @@ mod tests {
         assert_eq!(fs::read_to_string(directory.join("TodoBall.txt")).unwrap(), "MCP view");
         save(&root, &directory, "merged", "merged view", Some(Some("MCP edit"))).unwrap();
         fs::remove_dir_all(root).unwrap();
+    }
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn loss_of_cloud_root_during_save_cannot_create_a_second_store() {
+        let home = fixture();
+        let cloud = home.join(super::super::storage_source::CLOUD);
+        assert_eq!(save(&home, &cloud, "new", "new", Some(None)), Err("cloud_offline".into()));
+        assert!(!cloud.exists());
+        fs::remove_dir_all(home).unwrap();
     }
     #[test]
     fn lock_contention_and_icloud_placeholders_never_write_data() {

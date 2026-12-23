@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { baseProtocolText } from '../src/protocol/content.js';
 import { protocolReadResult } from './protocol-response.mjs';
 import { MAX_NOTES_LENGTH } from '../src/protocol/model.js';
 import { createProtocolStore } from './protocol-store.mjs';
@@ -6,13 +7,12 @@ import { createProtocolStore } from './protocol-store.mjs';
 /**
  * Register protocol reads and revision-checked writes of personal conventions.
  * @param {import('@modelcontextprotocol/sdk/server/mcp.js').McpServer} server MCP host.
- * @param {string} directory Shared task data directory.
- * @param {() => void} checkAccess Rejects tools when the shared task file requires a newer app.
+ * @param {Function} storage Resolve the shared task data directory on each call.
+ * @param {(source:object) => void} checkAccess Rejects tools when the shared task file requires a newer app.
  * @param {(text:string) => string} displayPath Apply the same home abbreviation used in tool output before hashing the visible notes.
  * @returns {void} Adds read_protocol and write_protocol; built-in instructions remain read-only.
  */
-export function registerProtocolTools(server, directory, checkAccess, displayPath) {
-  const store = createProtocolStore(directory);
+export function registerProtocolTools(server, storage, checkAccess, displayPath) {
   const fail = error => ({ isError: true, content: [{ type: 'text', text:
     String(error).includes('protocol_conflict') ? 'protocol_conflict: 约定已更新。请先 read_protocol，合并用户要改的部分后再提交新 revision；不要盲目覆盖。'
       : String(error).includes('protocol_busy') ? 'protocol_busy: 另一处正在保存，请稍后重新读取协议再试。'
@@ -28,9 +28,17 @@ export function registerProtocolTools(server, directory, checkAccess, displayPat
     },
     annotations: { readOnlyHint: true, openWorldHint: false },
   }, async ({ language = 'zh', known_content_version }) => {
-    checkAccess();
+    const source = storage({ readOnly: true });
+    if (source.offline()) {
+      // Do not represent unavailable personal conventions as a valid empty revision.
+      const notice = language === 'en'
+        ? 'iCloud is unavailable. Personal conventions and the automatic collection setting are unknown. Only save explicit requests as new items on this Mac. Read the full protocol again when online.'
+        : 'iCloud 暂时不可用，个人约定和自动收集设置无法读取。仅在用户明确要求时新增，先存在这台 Mac 上。恢复后重新读取完整协议。';
+      return { content: [{ type: 'text', text: notice + '\n\n' + baseProtocolText(language) }] };
+    }
+    checkAccess(source);
     try {
-      const value = store.read();
+      const value = createProtocolStore(source.directory).read();
       return protocolReadResult({ ...value, notes: displayPath(value.notes) }, language, known_content_version);
     } catch (error) { return fail(error); }
   });
@@ -43,8 +51,10 @@ export function registerProtocolTools(server, directory, checkAccess, displayPat
     },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
   }, async ({ personal_notes, expected_revision }) => {
-    checkAccess();
+    const source = storage();
+    checkAccess(source);
     try {
+      const store = createProtocolStore(source.directory, undefined, source);
       const value = store.write(personal_notes, expected_revision);
       return { content: [{ type: 'text', text: `个人约定已保存。revision: ${value.revision}\n内置说明和待办未改动。` }],
         structuredContent: { personal_notes: value.notes, auto_collect: value.autoCollect, revision: value.revision, updated_at: value.updatedAt } };

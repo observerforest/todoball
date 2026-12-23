@@ -34,11 +34,12 @@ pub fn read(directory: &Path) -> Result<Protocol, String> {
 
 pub fn write(directory: &Path, home: &Path, notes: &str, expected_revision: Option<&str>) -> Result<Protocol, String> {
     let _guard = crate::protocol_lock::acquire(home)?;
+    crate::paths::check(home, directory)?;
     let current = read(directory)?;
     if current.revision.as_deref() != expected_revision { return Err("protocol_conflict".into()); }
     let next = json!({ "version":1, "notes":notes, "autoCollect":current.auto_collect, "revision":uuid::Uuid::new_v4().to_string(), "updatedAt":crate::time::now() });
     let value = validate(&next, MAX_NOTES)?;
-    fs::create_dir_all(directory).map_err(|error| error.to_string())?;
+    crate::paths::prepare_write(home, directory)?;
     crate::store::write_atomic(&directory.join("protocol.json"), &serde_json::to_string_pretty(&next).map_err(|error| error.to_string())?)?;
     Ok(value)
 }
@@ -57,7 +58,8 @@ pub fn write_result(directory: &Path, home: &Path, notes: &str, expected: Option
 }
 
 pub fn error_message(error: &str) -> &'static str {
-    if error.contains("protocol_conflict") { "protocol_conflict: 约定已更新。请先 read_protocol，合并用户要改的部分后再提交新 revision；不要盲目覆盖。" }
+    if error == "cloud_offline" { "iCloud 暂时不可用，个人约定未保存。" }
+    else if error.contains("protocol_conflict") { "protocol_conflict: 约定已更新。请先 read_protocol，合并用户要改的部分后再提交新 revision；不要盲目覆盖。" }
     else if error.contains("protocol_busy") { "protocol_busy: 另一处正在保存，请稍后重新读取协议再试。" }
     else if error.contains("protocol_not_ready") { "protocol_not_ready: iCloud 中的约定尚未下载。请在电脑上打开 TodoBall，等文件下载后重新读取；不要将其当成空约定覆盖。" }
     else { "protocol_storage_error: 无法读写个人约定，未确认保存成功。请检查数据文件与目录权限。" }

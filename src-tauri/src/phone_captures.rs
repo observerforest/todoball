@@ -400,16 +400,23 @@ impl Downloads {
 }
 
 pub fn start_watcher(app: AppHandle) {
-    let Ok(storage) = crate::storage::Storage::required(&app) else { return; };
-    let directory = storage.dir.clone();
     std::thread::spawn(move || {
+        // Wait for access to the original task folder. Only observation repeats;
+        // creating the captures folder is attempted once, after recovery.
+        let directory = loop {
+            match crate::storage::Storage::required(&app) {
+                Ok(storage) => break storage.dir.clone(),
+                Err(reason) if reason == "cloud_offline" => std::thread::sleep(Duration::from_secs(2)),
+                Err(_) => return,
+            }
+        };
         let Ok(root) = ensure_capture_dir(&directory) else { return; };
         let mut previous = snapshot(&root).unwrap_or_default();
         #[cfg(target_os = "macos")]
         let mut downloads = Downloads::default();
         loop {
             #[cfg(target_os = "macos")]
-            downloads.tick(&previous);
+            if crate::storage::Storage::required(&app).is_ok() { downloads.tick(&previous); }
             std::thread::sleep(Duration::from_secs(2));
             let Ok(current) = snapshot(&root) else { continue; };
             if current != previous { let _ = app.emit("phone-captures-changed", ()); }

@@ -15,15 +15,43 @@ export async function readTaskSnapshot(invoke) {
 /**
  * Serialize local saves and retry changed disk versions without losing in-flight edits.
  * Failed edits remain pending in memory only; callers must keep the app open for recovery.
- * @param {{invoke: Function, getData: Function, setData: Function, onSaved?: Function, onUnavailable?: Function, wait?: Function, attempts?: number}} options Data access, lifecycle callbacks and bounded retry controls.
+ * @param {{invoke: Function, getData: Function, setData: Function, onSaved?: Function, onQueued?: Function, onUnavailable?: Function, wait?: Function, attempts?: number}} options Data access, lifecycle callbacks and bounded retry controls.
  * @returns {{read: Function, save: Function, flush: Function, drainForUpdate: Function, drainForQuit: Function, add: Function, patchIf: Function, transact: Function, hasPending: Function}} Adds are acknowledged after storage, deduplicated by ID and serialized with ordinary saves. Failed writes reject without adding the draft to memory.
  */
-export function createTaskRepository({ invoke, getData, setData, onSaved = () => {}, onUnavailable = () => {},
+export function createTaskRepository({ invoke, getData, setData, onSaved = () => {}, onQueued = () => {}, onUnavailable = () => {},
   wait = ms => new Promise(resolve => setTimeout(resolve, ms)), attempts = 5 }) {
   let requested = 0, saved = 0, queue = Promise.resolve();
   const operations = new Map();
   const rejectedEdits = new Set();
   let quitting = null, schemaGeneration = 0;
+  let offline = false, lastConfirmed = new Map();
+  function remember(items) {
+    lastConfirmed = new Map(items.map(it => [it.id, it.updatedAt]));
+  }
+  function savedItems(items) { remember(items); onSaved(items); }
+  function rebase(snapshot) {
+    if (!offline && !lastConfirmed.size) return;
+    const ids = new Set(snapshot.data.items.map(item => item.id));
+    if (!offline && [...lastConfirmed.keys()].every(id => ids.has(id))) return;
+    // The same path can come back with a different list. Only explicitly
+    // pending additions and edits may survive, never an old cached library.
+    const byId = new Map(snapshot.data.items.map(it => [it.id, it]));
+    const edits = requested > saved ? getData().items.filter(item =>
+      !lastConfirmed.has(item.id) || lastConfirmed.get(item.id) !== item.updatedAt) : [];
+    if (edits.some(item => lastConfirmed.has(item.id) && !byId.has(item.id))) throw Error('cloud_edit_conflict');
+    setData(merge(snapshot.data, {items:edits}));
+    offline = false;
+  }
+  async function read() {
+    try {
+      const snapshot = await readTaskSnapshot(invoke);
+      rebase(snapshot);
+      return snapshot;
+    } catch (error) {
+      if ((error?.message ?? error) === 'cloud_offline') offline = true;
+      throw error;
+    }
+  }
   function handleSchemaError(error) {
     if (!isNewerTaskSchema(error)) return;
     // Edits targeting an incompatible store must never be replayed after a switch.
@@ -35,6 +63,9 @@ export function createTaskRepository({ invoke, getData, setData, onSaved = () =>
   function write(snapshot, candidate) {
     return invoke('write_data_if_unchanged', {
       json: serializeTaskDocument(snapshot.raw, candidate), view: viewText(candidate), expected: snapshot.raw,
+    }).catch(error => {
+      if ((error?.message ?? error) === 'cloud_offline') offline = true;
+      throw error;
     });
   }
   function track(result, retry = null) {
@@ -50,7 +81,7 @@ export function createTaskRepository({ invoke, getData, setData, onSaved = () =>
     const generation = requested;
     try {
       for (let attempt = 0; attempt < attempts; attempt++) {
-        const snapshot = await readTaskSnapshot(invoke);
+        const snapshot = await read();
         const candidate = merge(snapshot.data, getData());
         try {
           await write(snapshot, candidate);
@@ -62,7 +93,7 @@ export function createTaskRepository({ invoke, getData, setData, onSaved = () =>
         // A user action may have changed memory while native I/O was pending.
         setData(merge(candidate, getData()));
         saved = generation;
-        onSaved();
+        savedItems(candidate.items);
         return;
       }
     } catch (error) {
@@ -74,35 +105,49 @@ export function createTaskRepository({ invoke, getData, setData, onSaved = () =>
     queue = queue.catch(() => {}).then(commit);
     return track(queue);
   }
+  const attemptedWrites = new WeakSet();
+  async function queueOffline(item, error) {
+    if ((error?.message ?? error) !== 'cloud_offline' || attemptedWrites.has(item)) throw error;
+    await invoke('save_pending_capture', { item });
+    onQueued(item);
+  }
   async function add(item) {
-    await commit();
+    try { await commit(); }
+    catch (error) { return queueOffline(item, error); }
     for (let attempt = 0; attempt < attempts; attempt++) {
-      const snapshot = await readTaskSnapshot(invoke);
+      let snapshot;
+      try { snapshot = await read(); }
+      catch (error) {
+        // Only an explicit pre-write cloud outage can redirect a new capture.
+        // A previous attempt with an unknown outcome must retain its ID and draft.
+        return queueOffline(item, error);
+      }
       const candidate = merge(snapshot.data, getData());
       // A previous write may have succeeded before its acknowledgement was lost.
       // Preserve subsequent edits to that identity instead of inserting it again.
       if (snapshot.data.items.some(existing => existing.id === item.id)) {
-        setData(candidate); onSaved(); return;
+        setData(candidate); savedItems(snapshot.data.items); return;
       }
       candidate.items.push(item);
       try {
+        attemptedWrites.add(item);
         await write(snapshot, candidate);
       } catch (error) {
         if (!['data_conflict', 'data_busy'].some(code => String(error).includes(code)) || attempt + 1 === attempts) throw error;
         await wait(25 * (attempt + 1)); continue;
       }
-      setData(merge(candidate, getData())); onSaved(); return;
+      setData(merge(candidate, getData())); savedItems(candidate.items); return;
     }
     throw new Error('data_busy');
   }
   async function patch(id, expected, changes) {
     await commit();
     for (let attempt = 0; attempt < attempts; attempt++) {
-      const snapshot = await readTaskSnapshot(invoke);
+      const snapshot = await read();
       const candidate = merge(snapshot.data, getData());
       const item = candidate.items.find(item => item.id === id);
       if (!item || Object.entries(expected).some(([key, value]) => item[key] !== value)) {
-        setData(candidate); onSaved(); return false;
+        setData(candidate); savedItems(snapshot.data.items); return false;
       }
       touch(item, changes);
       try {
@@ -111,20 +156,20 @@ export function createTaskRepository({ invoke, getData, setData, onSaved = () =>
         if (!['data_conflict', 'data_busy'].some(code => String(error).includes(code)) || attempt + 1 === attempts) throw error;
         await wait(25 * (attempt + 1)); continue;
       }
-      setData(merge(candidate, getData())); onSaved(); return true;
+      setData(merge(candidate, getData())); savedItems(candidate.items); return true;
     }
     return false;
   }
   async function transact(propose, rememberFailure) {
     await commit();
     for (let attempt = 0; attempt < attempts; attempt++) {
-      const snapshot = await readTaskSnapshot(invoke);
+      const snapshot = await read();
       const candidate = merge(snapshot.data, getData());
       // Returning null is an observation-only transaction (e.g. iCloud has
       // not delivered the source task); it must not emit a save or sync event.
       const patches = propose(candidate.items, snapshot.data.items);
       if (patches === null) return 0;
-      if (!patches.length) { setData(candidate); onSaved(); return 0; }
+      if (!patches.length) { setData(candidate); savedItems(snapshot.data.items); return 0; }
       const generation = requested;
       const localRevisions = new Map(getData().items.map(item => [item.id, item.updatedAt]));
       const patchRevisions = new Map();
@@ -161,7 +206,7 @@ export function createTaskRepository({ invoke, getData, setData, onSaved = () =>
           }
         }
       }
-      setData(merge(candidate, latest)); onSaved(); return patches.length;
+      setData(merge(candidate, latest)); savedItems(candidate.items); return patches.length;
     }
     return 0;
   }
@@ -193,7 +238,11 @@ export function createTaskRepository({ invoke, getData, setData, onSaved = () =>
   }
   return {
     async read() {
-      try { return await readTaskSnapshot(invoke); }
+      try {
+        const snapshot = await read();
+        if (requested === saved) remember(snapshot.data.items);
+        return snapshot;
+      }
       catch (error) { handleSchemaError(error); throw error; }
     },
     save() { requested++; return flush(); },
