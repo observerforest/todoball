@@ -44,3 +44,16 @@ fn timeout_keeps_the_worker_slot_until_the_query_finishes() {
     }
     assert_eq!(bounded(&ACTIVE, TIMEOUT, || Ok(false)), Ok(false));
 }
+
+#[test]
+fn detached_login_item_section_does_not_hide_launch_agent_overrides() {
+    for (value, expected) in [("enabled", false), ("disabled", true)] {
+        let data = format!("disabled services = {{\n \"com.threavity.todoball\" => {value}\n}}\n\nlogin item services = {{\n \"org.example.other\" => enabled\n}}\n");
+        assert_eq!(parse(&data), Ok(expected));
+    }
+    for extra in ["disabled services = {\n}", "login item services = {", "unknown = {\n}",
+                  "login item services = {\n}\ntruncated", "login item services = {\n}\nlogin item services = {\n}",
+                  "login item services = {\n \"com.threavity.todoball\" => disabled\n}"] {
+        assert_eq!(parse(&format!("disabled services = {{\n}}\n{extra}")), Err(Status::Unavailable));
+    }
+}

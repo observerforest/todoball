@@ -13,10 +13,21 @@ const TIMEOUT: Duration = Duration::from_secs(2);
 static QUERY_ACTIVE: AtomicBool = AtomicBool::new(false);
 
 fn parse(output: &str) -> Check<bool> {
-    let entries = output.trim()
+    let (entries, tail) = output.trim()
         .strip_prefix("disabled services = {")
-        .and_then(|list| list.strip_suffix('}'))
+        .and_then(|list| list.split_once('}'))
         .ok_or(Status::Unavailable)?;
+    let blocked = parse_entries(entries)?;
+    if !tail.trim().is_empty() {
+        let other = tail.trim().strip_prefix("login item services = {")
+            .and_then(|list| list.strip_suffix('}')).ok_or(Status::Unavailable)?;
+        // A second service with our label cannot be attributed to this agent.
+        if parse_entries(other)?.is_some() { return Err(Status::Unavailable); }
+    }
+    Ok(blocked.unwrap_or(false))
+}
+
+fn parse_entries(entries: &str) -> Check<Option<bool>> {
     let mut matched = None;
     for line in entries.lines().map(str::trim).filter(|s| !s.is_empty()) {
         let (key, value) = line.split_once("=>").ok_or(Status::Unavailable)?;
@@ -31,7 +42,7 @@ fn parse(output: &str) -> Check<bool> {
             return Err(Status::Unavailable);
         }
     }
-    Ok(matched.unwrap_or(false))
+    Ok(matched)
 }
 
 fn read_output(source: impl Read) -> Check<bool> {
