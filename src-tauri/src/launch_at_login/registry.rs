@@ -1,8 +1,9 @@
-use super::{blocked, command, owned, wide_bytes};
+use super::{blocked, command, owned, wide_bytes, writable_key};
 use super::super::{Check, Observed, Registration, Status};
 use std::io;
 use winreg::{
-    enums::{KEY_QUERY_VALUE, KEY_SET_VALUE, KEY_WOW64_64KEY, REG_BINARY, REG_OPTION_OPEN_LINK, REG_SZ},
+    enums::{KEY_CREATE_SUB_KEY, KEY_QUERY_VALUE, KEY_SET_VALUE, KEY_WOW64_64KEY,
+            REG_BINARY, REG_CREATED_NEW_KEY, REG_OPTION_OPEN_LINK, REG_SZ},
     transaction::Transaction,
     RegKey, RegValue, HKCU,
 };
@@ -30,6 +31,27 @@ fn override_disabled() -> Check<bool> {
 }
 
 pub(in crate::launch_at_login) struct Run(String);
+
+fn create_run_leaf(tx: &Transaction) -> Check<(RegKey, bool)> {
+    // Pin each existing ancestor in the transaction. Do not create a path
+    // through a registry link or recreate a missing parent.
+    let mut keys = Vec::new();
+    for part in ["Software", "Microsoft", "Windows", "CurrentVersion"] {
+        let rights = if part == "CurrentVersion" { READ | KEY_CREATE_SUB_KEY } else { READ };
+        let parent = keys.last().unwrap_or(HKCU);
+        let key = parent.open_subkey_transacted_with_options_flags(
+            part, tx, REG_OPTION_OPEN_LINK, rights,
+        ).map_err(|_| Status::Unavailable)?;
+        if optional(key.get_raw_value("SymbolicLinkValue"))?.is_some() {
+            return Err(Status::Conflict);
+        }
+        keys.push(key);
+    }
+    let parent = keys.last().ok_or(Status::Unavailable)?;
+    let (key, disposition) = parent.create_subkey_transacted_with_flags("Run", tx, READ | KEY_SET_VALUE)
+        .map_err(|_| Status::Unavailable)?;
+    Ok((key, disposition == REG_CREATED_NEW_KEY))
+}
 
 impl Run {
     pub(in crate::launch_at_login) fn current() -> Check<Self> {
@@ -65,9 +87,10 @@ impl Registration for Run {
         // Recheck ownership in the same transaction as the only write.
         // Dropping an uncommitted transaction rolls it back.
         let tx = Transaction::new().map_err(|_| Status::Unavailable)?;
-        let key = HKCU.open_subkey_transacted_with_options_flags(
+        let existing = HKCU.open_subkey_transacted_with_options_flags(
             RUN, &tx, REG_OPTION_OPEN_LINK, READ | KEY_SET_VALUE,
-        ).map_err(|_| Status::Unavailable)?;
+        );
+        let key = writable_key(enabled, existing, || create_run_leaf(&tx))?;
         if self.registered(&key)? == enabled { return Err(Status::Conflict); }
         if enabled {
             if override_disabled()? { return Err(Status::SystemDisabled); }

@@ -39,3 +39,18 @@ fn system_decisions_must_be_known_and_are_never_rewritten() {
     assert_eq!(blocked(true, &[2, 0, 0]), Err(Status::Unavailable));
     assert_eq!(blocked(true, &[0; 12]), Err(Status::Unavailable));
 }
+
+#[test]
+fn only_enabling_a_missing_run_key_can_create_the_leaf() {
+    use std::io::Error;
+    let missing = || Err(Error::from_raw_os_error(2));
+    assert_eq!(writable_key(true, missing(), || Ok(("Run", true))), Ok("Run"));
+    assert_eq!(writable_key(true, missing(), || Ok(("race", false))), Err(Status::Conflict));
+    assert_eq!(writable_key(true, Ok("Run"), || panic!()), Ok("Run"));
+    assert_eq!(writable_key(false, Ok("Run"), || panic!()), Ok("Run"));
+    assert_eq!(writable_key::<&str>(false, missing(), || panic!()), Err(Status::Unavailable));
+    for code in [3, 5, 32] {
+        assert_eq!(writable_key::<()>(true, Err(Error::from_raw_os_error(code)), || panic!()),
+                   Err(Status::Unavailable));
+    }
+}

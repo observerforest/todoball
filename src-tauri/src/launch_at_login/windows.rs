@@ -27,6 +27,21 @@ fn owned(command: &str, is_string: bool, bytes: &[u8]) -> Check<()> {
     Ok(())
 }
 
+// Only ERROR_FILE_NOT_FOUND on an explicit enable can create the missing leaf.
+// If another process won the race, leave its key untouched.
+fn writable_key<K>(enabled: bool, existing: std::io::Result<K>,
+                   create: impl FnOnce() -> Check<(K, bool)>) -> Check<K> {
+    match existing {
+        Ok(key) => Ok(key),
+        Err(error) if enabled && error.raw_os_error() == Some(2) => {
+            let (key, created) = create()?;
+            if !created { return Err(Status::Conflict); }
+            Ok(key)
+        }
+        Err(_) => Err(Status::Unavailable),
+    }
+}
+
 // Treat unrecognised StartupApproved data as unknown. Never clear an override.
 fn blocked(binary: bool, bytes: &[u8]) -> Check<bool> {
     if !binary || bytes.len() != 12 { return Err(Status::Unavailable); }
