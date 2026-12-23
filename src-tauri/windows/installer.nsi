@@ -933,12 +933,8 @@ Section Uninstall
     DeleteRegKey HKCU "${UNINSTKEY}"
   !endif
 
-  ; Removes the Autostart entry for ${PRODUCTNAME} from the HKCU Run key if it exists.
-  ; This ensures the program does not launch automatically after uninstallation if it exists.
-  ; If it doesn't exist, it does nothing.
-  ; We do this when not updating (to preserve the registry value on updates)
   ${If} $UpdateMode <> 1
-    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}"
+    Call un.RemoveTodoBallRunValue
   ${EndIf}
 
   ; Delete app data if the checkbox is selected
@@ -969,6 +965,57 @@ Section Uninstall
     SetAutoClose true
   ${EndIf}
 SectionEnd
+
+; Never delete by name alone. Compare the complete UTF-16 bytes, including
+; the terminator, inside a transaction against the current user's Run key.
+Function un.RemoveTodoBallRunValue
+  StrCpy $9 1
+  System::Call 'KtmW32::CreateTransaction(p 0, p 0, i 0, i 0, i 0, i 5000, p 0) p .r0'
+  StrCmp $0 "-1" login_warning
+  StrCmp $0 "0" login_warning
+  StrCmp $0 "error" login_warning
+  StrCmp $0 "" login_warning
+  ; HKCU, REG_OPTION_OPEN_LINK, KEY_WOW64_64KEY | KEY_QUERY_VALUE | KEY_SET_VALUE
+  System::Call 'advapi32::RegOpenKeyTransactedW(p 0x80000001, w "Software\Microsoft\Windows\CurrentVersion\Run", i 8, i 0x103, *p .r1, p r0, p 0) i .r2'
+  StrCmp $2 "2" login_no_key
+  StrCmp $2 "0" 0 login_close_transaction
+  System::Alloc 520
+  Pop $4
+  StrCmp $4 "0" login_close_key
+  System::Call 'advapi32::RegQueryValueExW(p r1, w "${PRODUCTNAME}", p 0, *i .r3, p r4, *i 520 .r5) i .r2'
+  StrCmp $2 "2" login_absent
+  StrCmp $2 "0" 0 login_free
+  StrCmp $3 "1" 0 login_free ; REG_SZ only
+  StrCpy $6 "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" --launch-at-login"
+  StrLen $7 $6
+  IntOp $7 $7 + 1
+  IntOp $7 $7 * 2
+  StrCmp $5 $7 0 login_free
+  System::Call 'ntdll::RtlCompareMemory(p r4, w r6, p r5) p .r8'
+  StrCmp $8 $5 0 login_free
+  System::Call 'advapi32::RegDeleteValueW(p r1, w "${PRODUCTNAME}") i .r2'
+  StrCmp $2 "0" 0 login_free
+  System::Call 'advapi32::RegQueryValueExW(p r1, w "${PRODUCTNAME}", p 0, p 0, p 0, *i .r5) i .r2'
+  StrCmp $2 "2" 0 login_free
+  System::Call 'KtmW32::CommitTransaction(p r0) i .r2'
+  StrCmp $2 "1" 0 login_free
+  login_absent:
+    StrCpy $9 0
+  login_free:
+    System::Free $4
+  login_close_key:
+    System::Call 'advapi32::RegCloseKey(p r1)'
+    Goto login_close_transaction
+  login_no_key:
+    StrCpy $9 0
+  login_close_transaction:
+    ; Closing an uncommitted transaction rolls it back. Never retry without it.
+    System::Call 'kernel32::CloseHandle(p r0)'
+    StrCmp $9 0 login_done
+  login_warning:
+    MessageBox MB_OK|MB_ICONEXCLAMATION "Could not verify removal of the TodoBall startup entry. Check Startup Apps. / 无法确认 TodoBall 启动项已移除，请检查系统启动应用。" /SD IDOK
+  login_done:
+FunctionEnd
 
 Function RestorePreviousInstallLocation
   ReadRegStr $4 SHCTX "${MANUPRODUCTKEY}" ""

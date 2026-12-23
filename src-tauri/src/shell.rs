@@ -10,6 +10,8 @@ use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewW
 use tauri::LogicalPosition;
 #[cfg(not(target_os = "macos"))]
 use tauri_plugin_positioner::{Position, WindowExt};
+pub(crate) mod login_window;
+mod login_anchor;
 mod work_area;
 mod work_area_watch;
 #[cfg(target_os = "macos")]
@@ -31,6 +33,7 @@ pub struct ShellState {
     hidden: AtomicBool,
     offset: Mutex<(f64, f64)>,
     collapsed: Mutex<WindowSize>,
+    login_anchor: Mutex<login_anchor::LoginAnchor>,
     planned: Mutex<Option<(i32, i32, f64, f64)>>,
     normal_bounds: Mutex<Option<NormalBounds>>,
     last_auto_hide: Mutex<Option<Instant>>,
@@ -168,6 +171,7 @@ pub fn shell_ready(app: AppHandle, saved: Option<SavedPosition>, geometry: Optio
     let hidden = hidden_flag(&app).map(|p| p.exists()).unwrap_or(false);
     state.hidden.store(hidden, SeqCst);
     if hidden || crate::minimize::is_minimized(&app) { w.hide().map_err(|e| e.to_string())?; }
+    else if crate::login_launch() { login_window::show(&w)?; }
     else { w.show().map_err(|e| e.to_string())?; }
     // Mac bounds are already fitted; its watcher observes the applied frame later.
     #[cfg(not(target_os = "macos"))]
@@ -251,12 +255,16 @@ pub fn finish_shell(app: AppHandle, expanded: bool, geometry: Option<WindowSize>
             let area = monitor.work_area();
             let width = collapsed.width.min(area.size.width as f64 / scale);
             let height = collapsed.height.min(area.size.height as f64 / scale);
-            let left = clamp_axis(p.x + (x * scale).round() as i32, area.position.x, area.size.width, width, scale);
+            // 276 is the login offer, distinct from the 280-wide timer.
+            let left = state.login_anchor.lock().map_err(|err| err.to_string())?.left(
+                p.x + (x * scale).round() as i32, collapsed.width == 276.0,
+                |origin| clamp_axis(origin, area.position.x, area.size.width, width, scale),
+            );
             let top = clamp_axis(p.y + (y * scale).round() as i32, area.position.y, area.size.height, height, scale);
             w.set_size(LogicalSize::new(width, height)).map_err(|e| e.to_string())?;
             w.set_position(PhysicalPosition::new(left, top)).map_err(|e| e.to_string())?;
             *state.offset.lock().map_err(|e| e.to_string())? = (0.0, 0.0);
-            if state.hidden.load(SeqCst) || crate::minimize::is_minimized(&app) { w.hide().map_err(|e| e.to_string())?; }
+            if state.hidden.load(SeqCst) || crate::minimize::is_minimized(&app) { login_window::hide(&w)?; }
         } else if !crate::minimize::is_minimized(&app) {
             w.set_focus().map_err(|e| e.to_string())?;
         }
@@ -363,7 +371,11 @@ pub fn toggle(app: &AppHandle) {
     let state = app.state::<ShellState>();
     if state.ghost.load(SeqCst) {
         let _ = set_ghost(app.clone(), false);
-        if let Ok(w) = window(app) { let _ = w.set_focus(); }
+        if let Ok(w) = window(app) {
+            #[cfg(target_os = "windows")]
+            if crate::login_launch() { let _ = w.show(); }
+            let _ = w.set_focus();
+        }
         return;
     }
     if state.transitioning.load(SeqCst) { return; }
@@ -393,7 +405,13 @@ pub fn toggle_visible(app: &AppHandle) {
     let hidden = !state.hidden.load(SeqCst);
     state.hidden.store(hidden, SeqCst);
     if !state.expanded.load(SeqCst) && !state.transitioning.load(SeqCst) {
-        if let Ok(w) = window(app) { let _ = if hidden { w.hide() } else { w.show() }; }
+        let applied = window(app).and_then(|w| {
+            if hidden { login_window::hide(&w) } else { w.show().map_err(|e| e.to_string()) }
+        });
+        if applied.is_err() {
+            state.hidden.store(!hidden, SeqCst);
+            return;
+        }
     }
     if let Some(flag) = hidden_flag(app) {
         if hidden {

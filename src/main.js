@@ -1,4 +1,6 @@
 import { createSourceController } from './storage/source-controller.js';
+import { createLoginPreference } from './settings/login-preference.js';
+import { attachLoginPrompt } from './settings/login-prompt.js';
 import { bindQuitWindow } from './quit/window.js';
 import { waitForUpdateSave } from './quit/update-save.js';
 import { getLanguage, onLanguageChange, t, translatePage } from './i18n/index.js';
@@ -179,7 +181,17 @@ function updateStorageBlocker() {
     importing: sources.busy() || (!dataLoaded && blockedTaskMessage !== 'storageSchemaNewer') || inboxImporter.pending() || captures.pending() || dataSync.snapshot().phase === 'syncing' || phoneSync.snapshot().busy || completion.active.size > 0,
   });
 }
+const login = createLoginPreference({
+  invoke, asked: () => !T || settings.launchAtLoginPrompted === true,
+  remember() {
+    const next = { ...settings, launchAtLoginPrompted: true };
+    localStorage.setItem(SETTINGS, JSON.stringify(next));
+    settings = next;
+  },
+});
+if (T) attachLoginPrompt({ host: $('shell'), shell, login });
 const preferences = createSettings({
+  login,
   root: $("settings-page"),
   shortcuts, captureShortcuts: shortcuts.capture, preview: !T, phoneSync, invoke, windowLayer, theme, updater,
   stopPoint: {
@@ -246,14 +258,19 @@ const sources = createSourceController({
   root: $('storage-source'), base: $('workspace-base'), invoke, enabled: !!T && /Mac/.test(navigator.platform),
   ready: () => dataLoaded, locked: () => storageLocked, reload, refresh: refreshStorageStatus,
   submit: item => repository.add(item),
+  recorded: () => void login.recorded(),
 });
 const repository = createTaskRepository({
   onQueued() {
+    if (!storageLocked) void login.recorded();
     if (dataLoaded) taskLifecycle.unavailable('cloud_offline');
     else sources.refreshPending();
   },
   invoke, getData: () => data, setData: value => { data = value; },
-  onSaved() { render(false); if (dataLoaded && !storageLocked) void phoneSync.sync(); },
+  onSaved(committed) {
+    render(false);
+    if (dataLoaded && !storageLocked) { void login.observe(committed); void phoneSync.sync(); }
+  },
   onUnavailable: error => taskLifecycle.unavailable(error),
 });
 const taskLifecycle = createTaskLifecycle({
@@ -282,6 +299,7 @@ const taskLifecycle = createTaskLifecycle({
   },
   onReady(committed) {
     storageWaitReason = undefined;
+    void login.observe(committed);
     if (blockedTaskMessage) schedule.refreshDraftSources(data.items);
     blockedTaskMessage = '';
     dataLoaded = true; phoneSync.setDataReady(true); refreshStorageStatus(); render(false);

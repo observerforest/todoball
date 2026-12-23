@@ -1,3 +1,4 @@
+@import url('./login-prompt.css');
 @import url('./stop-point.css');
 
 .settings-page { padding: 0 14px 16px; overflow-y: auto; gap: 14px; }
