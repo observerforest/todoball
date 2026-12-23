@@ -14,6 +14,8 @@ export function createTaskLifecycle({ repository, getData, setData, readLegacy, 
   function unavailable(error) {
     if (disposed) return;
     onWaiting(error);
+    // The directory watcher reports both disappearance and recovery of a selected cloud.
+    if (['cloud_offline','cloud_edit_conflict'].includes(error?.message ?? error)) { clearRetry(); return; }
     if (storageBlockMessage(error)) { schemaGeneration++; clearRetry(); return; }
     if (retry === null) retry = schedule(() => { retry = null; void reload(); });
   }
@@ -33,7 +35,7 @@ export function createTaskLifecycle({ repository, getData, setData, readLegacy, 
       await repository.flush();
       if (generation !== schemaGeneration) return false;
       clearRetry();
-      onReady();
+      onReady(legacy?.length ? getData().items : snapshot.data.items);
       return true;
     } catch (error) {
       unavailable(error);

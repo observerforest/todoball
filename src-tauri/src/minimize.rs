@@ -27,7 +27,7 @@ pub fn set_minimized(app: AppHandle, minimized: bool) -> Result<(), String> {
     let window = app.get_webview_window("main").ok_or("Todo window is unavailable")?;
     app.state::<MinimizeState>().change(minimized, || {
         if minimized {
-            window.hide().map_err(|error| error.to_string())
+            crate::shell::login_window::hide(&window)
         } else {
             window.show().map_err(|error| error.to_string())?;
             let _ = window.set_focus();

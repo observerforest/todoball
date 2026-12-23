@@ -13,10 +13,15 @@ const cloudPath = home => process.platform === 'darwin'
 
 for (const implementation of ['javascript', 'native']) {
   for (const cloud of process.platform === 'darwin' || process.platform === 'win32' ? [false, true] : [false]) {
-    test(`${implementation}: default ${cloud ? 'iCloud' : 'local'} storage uses TodoBall and leaves the old directory untouched`, {
+    test(`${implementation}: ${cloud ? 'iCloud' : 'local'} storage uses TodoBall and leaves the old directory untouched`, {
       skip: implementation === 'native' && !native ? 'Set TODOBALL_MCP_BINARY to verify the native resolver' : false,
     }, async t => {
       const home = fs.mkdtempSync(path.join(os.tmpdir(), 'todoball-path-contract-'));
+      // A Mac without a visible cloud needs a desktop choice before MCP can write.
+      if (process.platform === 'darwin' && !cloud) {
+        fs.mkdirSync(path.join(home, '.todoball'), { mode: 0o700 });
+        fs.writeFileSync(path.join(home, '.todoball/storage-source.json'), '{"version":1,"source":"local"}', { mode: 0o600 });
+      }
       const localRoot = process.platform === 'darwin' ? path.join(home, 'Library/Application Support')
         : process.platform === 'win32' ? path.join(home, 'AppData/Roaming') : path.join(home, '.local/share');
       const base = cloud ? cloudPath(home) : localRoot;

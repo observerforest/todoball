@@ -197,3 +197,26 @@ fn a_saved_anchor_on_a_unique_one_x_display_ignores_the_initial_two_x_scale() {
     assert_eq!(window.outer_position().unwrap(), PhysicalPosition::new(-1000, 100));
     assert_eq!(window.outer_size().unwrap().width, 56);
 }
+
+thread_local! {
+    static LOGIN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static ORDERED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+fn login_launch() -> bool { LOGIN.get() }
+mod login_window {
+    pub fn show(_: &super::WebviewWindow) -> Result<(), String> {
+        super::ORDERED.set(super::ORDERED.get()+1);
+        Ok(())
+    }
+}
+#[test]
+fn login_launch_orders_only_the_collapsed_window_without_activation() {
+    LOGIN.set(true);
+    let app = fixture(true, PhysicalPosition::new(1400, 850));
+    let window = app.window.clone();
+    shell_ready(app, None, None).unwrap();
+    window.settle();
+    assert_eq!(window.outer_size().unwrap().width, 112);
+    assert_eq!(ORDERED.get(), 1);
+    LOGIN.set(false);
+}

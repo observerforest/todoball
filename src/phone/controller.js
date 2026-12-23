@@ -1,4 +1,5 @@
 import { getLanguage, t, translatePage } from '../i18n/index.js';
+import { createShortcutNotice } from './shortcut-notice.js';
 import { createShortcutInstaller } from './shortcut-installer.js';
 
 /**
@@ -74,6 +75,7 @@ export function createPhoneSettings({ root, sync, invoke, preview }) {
     </details>`;
   const find = id => root.querySelector(`#phone-${id}`);
   const installer = createShortcutInstaller({ invoke, preview });
+  const refreshNotice = createShortcutNotice(document.getElementById('workspace-base'));
   let initialized = false;
   function options(select, records, placeholder, label) {
     const selected = select.value;
@@ -110,7 +112,7 @@ export function createPhoneSettings({ root, sync, invoke, preview }) {
     find('linked').textContent = state.calendarId ? t('phoneLinked', { source: state.sourceTitle || '—', calendar: state.calendarTitle || '—' }) : '';
     let key = state.enabled ? 'phoneReady' : state.calendarId ? 'phonePaused' : 'phoneIdle';
     if (state.pendingIds.length) key = 'phonePending';
-    if (state.error) key = 'phoneError';
+    if (state.error && state.error !== 'pending_read_only') key = 'phoneError';
     if (/calendar.*(missing|unavailable|not_found)/i.test(state.error || '')) key = 'phoneMissingList';
     if (['denied', 'restricted'].includes(state.authorization)) key = 'phoneDenied';
     else if (authorized && !state.sources.length && !state.calendars.length && !state.enabled) key = 'phoneNoLists';
@@ -118,7 +120,8 @@ export function createPhoneSettings({ root, sync, invoke, preview }) {
     find('status').textContent = t(key, { count: state.pendingIds.length });
     find('status').classList.toggle('phone-error', ['phoneError', 'phoneDenied', 'phoneMissingList'].includes(key));
     const install = installer.snapshot(getLanguage());
-    const installKey = { idle: 'phonePreparing', pending: 'phonePreparing', cloud: 'phonePrepared', local: 'phoneNoCloud', downloaded: 'phoneExportedLocal', error: 'phonePrepareFailed', conflict: 'phonePrepareConflict' }[install.phase];
+    const installKey = { idle: 'phonePreparing', pending: 'phonePreparing', cloud: 'phonePrepared', updated: 'phoneUpdated', local: 'phoneNoCloud', downloaded: 'phoneExportedLocal', error: 'phonePrepareFailed', conflict: 'phonePrepareConflict' }[install.phase];
+    refreshNotice(getLanguage(), install.updated ? 'updated' : install.phase);
     find('install-status').hidden = preview;
     find('install-status').textContent = installKey ? t(installKey) : '';
     find('install-status').classList.toggle('phone-error', ['error', 'conflict'].includes(install.phase));

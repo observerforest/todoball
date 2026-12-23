@@ -2,7 +2,7 @@
 use std::path::PathBuf;
 use rmcp::{ErrorData, RoleServer, ServerHandler, ServiceExt, model::{CallToolRequestParams, CallToolResponse, Implementation, ListToolsResult, PaginatedRequestParams, ServerCapabilities, ServerConfig, Tool}, service::RequestContext};
 
-struct Server { store: crate::store::Store, home: PathBuf, instructions: String }
+struct Server { directory: Option<PathBuf>, home: PathBuf, instructions: String }
 
 impl ServerHandler for Server {
     fn get_info(&self) -> ServerConfig {
@@ -25,15 +25,15 @@ impl ServerHandler for Server {
             return Err(ErrorData::invalid_params(format!("Unknown tool: {name}"), None));
         }
         // Synchronous file transactions do not yield; each call completes before the next write on this current-thread runtime.
-        Ok(crate::tools::execute(&request.name, &request.arguments.unwrap_or_default(), &self.store, &self.home).into())
+        Ok(crate::tools::execute(&request.name, &request.arguments.unwrap_or_default(), self.directory.as_deref(), &self.home).into())
     }
 }
 
 pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let home = crate::paths::home_directory()?;
-    let store = crate::store::Store { directory: crate::paths::data_directory(&home) };
+    let directory = crate::paths::configured_directory(&home);
     let instructions = crate::startup_instructions::instructions();
-    let service = Server { store, home, instructions }.serve(rmcp::transport::stdio()).await?;
+    let service = Server { directory, home, instructions }.serve(rmcp::transport::stdio()).await?;
     service.waiting().await?;
     Ok(())
 }

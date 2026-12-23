@@ -1,5 +1,6 @@
 export const publisher = Object.freeze({
   name: 'observerforest',
+  copyright: 'Copyright 2026 observerforest',
   email: 'lyra.opensource@tideprobe.com',
   license: 'Apache-2.0',
 });

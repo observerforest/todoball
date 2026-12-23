@@ -14,6 +14,9 @@ mod transport;
 
 #[path = "../../../src-tauri/src/protocol_lock.rs"]
 mod protocol_lock;
+#[cfg(target_os = "macos")]
+#[path = "../../../src-tauri/src/storage_source.rs"]
+mod storage_source;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() {

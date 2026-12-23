@@ -56,3 +56,12 @@ test('asset generation rejects invalid versions and incomplete license inputs', 
   assert.throws(() => legalFiles({ version: '../private', license: licenseText }), /Invalid/);
   assert.throws(() => legalFiles({ version: '0.5.0', license: 'Apache License' }), /complete/);
 });
+
+test('static site handoff has exactly four bilingual notice pairs matching the offline documents', () => {
+  const files = legalFiles({ version: appVersion, license: licenseText });
+  assert.equal([...files.keys()].filter(path => path.endsWith('.json')).length, 8);
+  for (const id of ['privacy', 'rights', 'services', 'terms']) for (const locale of ['zh', 'en']) {
+    const data = JSON.parse(files.get(`docs/legal/${id}.${locale}.json`));
+    assert.deepEqual(data, { version: '2026-12-08', important: false, ...getDocument(id, locale) });
+  }
+});

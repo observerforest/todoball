@@ -20,6 +20,10 @@ async function fixture(t, command, args, layout = 'local') {
   const windowsLayout = layout === 'windows';
   const home = windowsLayout ? path.win32.join('C:\\Users', account) : path.join(root, 'Users', account);
   if (!windowsLayout) fs.mkdirSync(home, { recursive: true });
+  if (layout === 'local' && process.platform === 'darwin') {
+    fs.mkdirSync(path.join(home, '.todoball'), { mode: 0o700 });
+    fs.writeFileSync(path.join(home, '.todoball/storage-source.json'), '{"version":1,"source":"local"}', { mode: 0o600 });
+  }
   const roaming = path.join(home, 'AppData', 'Roaming');
   const xdg = path.join(home, '.local', 'share');
   const local = process.platform === 'darwin' ? path.join(home, 'Library', 'Application Support')

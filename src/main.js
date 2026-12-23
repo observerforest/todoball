@@ -1,3 +1,7 @@
+import { createMovedChecks } from './phone/moved-checks.js';
+import { createSourceController } from './storage/source-controller.js';
+import { createLoginPreference } from './settings/login-preference.js';
+import { attachLoginPrompt } from './settings/login-prompt.js';
 import { bindQuitWindow } from './quit/window.js';
 import { waitForUpdateSave } from './quit/update-save.js';
 import { getLanguage, onLanguageChange, t, translatePage } from './i18n/index.js';
@@ -77,6 +81,7 @@ const SETTINGS = "todoball.settings.v1"; // per-computer settings stay local
 
 let data = emptyData();
 let dataLoaded = false;
+let storageWaitReason;
 let blockedTaskMessage = '';
 let settings = Object.assign({ pinned: false, ghostOpacity: 35, hoverExpand: false, alwaysOnTop: false, theme: 'system', autoCheckUpdates: true, mcpReconnectNoticeInstallId: null }, loadLocal(SETTINGS, {}));
 let storageLocked = false, installingUpdate = false;
@@ -84,6 +89,7 @@ let quitting = false;
 function refreshStorageLock() {
   storageLocked = quitting || installingUpdate;
   $('shell').inert = storageLocked;
+  if (!storageLocked) refreshStorageStatus();
 }
 let tab = "todo";
 let reminderDraft = null;
@@ -173,10 +179,20 @@ function updateStorageBlocker() {
   return updateBlocker({
     capture: { draft: localCapture.draft || separateCapture.draft, pending: localCapture.pending || separateCapture.pending }, protocol: protocol.snapshot(), inputText: parseGroupInput(input).text,
     editorOpen: !!editing || schedule.editing(),
-    importing: (!dataLoaded && blockedTaskMessage !== 'storageSchemaNewer') || inboxImporter.pending() || captures.pending() || dataSync.snapshot().phase === 'syncing' || phoneSync.snapshot().busy || completion.active.size > 0,
+    importing: sources.busy() || (!dataLoaded && blockedTaskMessage !== 'storageSchemaNewer') || inboxImporter.pending() || captures.pending() || dataSync.snapshot().phase === 'syncing' || phoneSync.snapshot().busy || completion.active.size > 0,
   });
 }
+const login = createLoginPreference({
+  invoke, asked: () => !T || settings.launchAtLoginPrompted === true,
+  remember() {
+    const next = { ...settings, launchAtLoginPrompted: true };
+    localStorage.setItem(SETTINGS, JSON.stringify(next));
+    settings = next;
+  },
+});
+if (T) attachLoginPrompt({ host: $('shell'), shell, login });
 const preferences = createSettings({
+  login,
   root: $("settings-page"),
   shortcuts, captureShortcuts: shortcuts.capture, preview: !T, phoneSync, invoke, windowLayer, theme, updater,
   stopPoint: {
@@ -239,9 +255,24 @@ const inboxImporter = createLegacyImporter({
 listen('phone-captures-changed', () => { if (dataLoaded && !storageLocked) void captures.request(); });
 function editSchedule(id) { if (dataLoaded) { workspace.show('schedule'); schedule.edit(id); } }
 
+const sources = createSourceController({
+  root: $('storage-source'), base: $('workspace-base'), invoke, enabled: !!T && /Mac/.test(navigator.platform),
+  ready: () => dataLoaded, locked: () => storageLocked, reload, refresh: refreshStorageStatus,
+  submit: item => repository.add(item),
+  serializePending: run => repository.replayPending(run),
+  recorded: () => void login.recorded(),
+});
 const repository = createTaskRepository({
+  onQueued() {
+    if (!storageLocked) void login.recorded();
+    if (dataLoaded) taskLifecycle.unavailable('cloud_offline');
+    else sources.refreshPending();
+  },
   invoke, getData: () => data, setData: value => { data = value; },
-  onSaved() { render(false); if (dataLoaded && !storageLocked) void phoneSync.sync(); },
+  onSaved(committed) {
+    render(false);
+    if (dataLoaded && !storageLocked) { void login.observe(committed); void phoneSync.sync(); }
+  },
   onUnavailable: error => taskLifecycle.unavailable(error),
 });
 const taskLifecycle = createTaskLifecycle({
@@ -251,7 +282,9 @@ const taskLifecycle = createTaskLifecycle({
   initializeContext: () => protocol.reload(),
   onWaiting(error) {
     dataLoaded = false;
+    storageWaitReason = error;
     phoneSync.setDataReady(false);
+    sources.observe(false, error);
     const message = storageBlockMessage(error);
     if (message && message !== blockedTaskMessage) {
       blockedTaskMessage = message;
@@ -266,17 +299,20 @@ const taskLifecycle = createTaskLifecycle({
     }
     refreshStorageStatus();
   },
-  onReady() {
+  onReady(committed) {
+    storageWaitReason = undefined;
+    void login.observe(committed);
     if (blockedTaskMessage) schedule.refreshDraftSources(data.items);
     blockedTaskMessage = '';
     dataLoaded = true; phoneSync.setDataReady(true); refreshStorageStatus(); render(false);
+    sources.observe(true);
     if (!storageLocked) { void importInbox(); void captures.request(); void phoneSync.sync(); }
   },
 });
-const quickCapture = createQuickCapture({ root: $('quick-capture'), save: item => repository.add(item), ready: () => dataLoaded && !storageLocked,
+const quickCapture = createQuickCapture({ root: $('quick-capture'), save: item => repository.add(item), ready: () => (dataLoaded || sources.offline()) && !storageLocked,
   blockedMessage: () => blockedTaskMessage, close: options => shell.closeCapture(options) });
 const dataSync = createDataSync({
-  reload, importInbox, importCaptures: () => captures.request(),
+  reload: () => sources.manual(reload), importInbox, importCaptures: () => captures.request(),
   captureIssue: () => phoneSync.snapshot().captureIssue,
   importedCount: () => inboxImporter.importedCount() + captures.importedCount(),
   canSync: () => !storageLocked && !!storageInfo,
@@ -288,13 +324,16 @@ const syncButton = createSyncButton({
 function refreshStorageStatus() {
   $('workspace-base').classList.toggle('blocked-task-library', !!blockedTaskMessage);
   quickCapture.refresh();
+  sources.render();
   renderBlockedDrafts($('storage-drafts'), blockedTaskMessage ? [
-    { text: parseGroupInput(input).text ? input.value : '', clear() { input.value = ''; refreshStorageStatus(); } },
+    { text: parseGroupInput(input).text ? input.value : '', clear() { input.value = ''; sources.discardDraft(); refreshStorageStatus(); } },
     { text: schedule.draftText(), clear() { schedule.resetEditor(); refreshStorageStatus(); } },
     { text: reminderDraft, clear() { reminderDraft = null; editing = null; refreshStorageStatus(); } },
   ] : []);
   renderStorageStatus({ root: $('storage-status'), pages: [$('todo-page'), $('schedule-page')], input,
-    ready: dataLoaded, blockedMessage: blockedTaskMessage, pending: repository.hasPending(), translate: t });
+    ready: dataLoaded, blockedMessage: blockedTaskMessage, reason: storageWaitReason, pending: repository.hasPending(), translate: t });
+  if (sources.offline()) input.disabled = storageLocked;
+  input.readOnly = sources.saving();
 }
 listen('file-changed', event => {
   if (storageLocked) return;
@@ -319,11 +358,23 @@ function renderDate() {
 }
 
 // ---- Adding ----
+input.addEventListener('input', () => { if (!input.value.trim()) sources.discardDraft(); });
 $("add").addEventListener("submit", (e) => {
   e.preventDefault();
-  if (!dataLoaded || storageLocked) return;
+  if (storageLocked || (!dataLoaded && !sources.offline())) return;
   const parsed = parseGroupInput(input);
   if (!parsed.text) return;
+  if (T && /Mac/.test(navigator.platform)) {
+    if (sources.saving()) return;
+    const draft = input.value;
+    void sources.save(newItem(parsed), draft).then(saved => {
+      if (saved && input.value === draft) {
+        input.value = parsed.tag !== NO_TAG ? `#${parsed.tag} ` : '';
+        tab = 'todo'; render(false);
+      }
+    });
+    return;
+  }
   data.items.push(newItem(parsed));
   // Keep the "#tag " so several items in a row go to the same group.
   input.value = parsed.tag !== NO_TAG ? `#${parsed.tag} ` : "";
@@ -388,14 +439,19 @@ function setReminder(id, at) {
 
 // ---- Reminders: handed to the Rust side, which fires the notifications ----
 let lastTaskReminders = [];
+const movedChecks = createMovedChecks({check: () => phoneSync.checkMoved(), changed: syncReminders});
 const reminderBridge = createReminderBridge({ invoke,
   onError: error => console.error('Reminder schedule could not be updated', error),
 });
 function syncReminders() {
   if (!remindersReady) return;
-  if (dataLoaded) lastTaskReminders = visible(data)
-    .filter((it) => isActive(it) && it.remindAt && !it.notified && it.phoneReminderAt !== it.remindAt && !phoneSync.manages(it))
-    .map((it) => ({ id: it.id, text: it.text, at: it.remindAt }));
+  if (dataLoaded && phoneSync.canSchedule()) {
+    const active = visible(data).filter(it => isActive(it) && it.remindAt && !it.notified);
+    const delegated = it => it.phoneReminderAt === it.remindAt || phoneSync.manages(it);
+    movedChecks.track(active.filter(delegated));
+    lastTaskReminders = active.filter(it => !delegated(it) || movedChecks.confirmed(it))
+      .map(it => ({ id: it.id, text: it.text, at: it.remindAt }));
+  }
   const list = [...lastTaskReminders];
   const countdown = timers.reminder();
   if (countdown) list.push(countdown);
@@ -520,10 +576,6 @@ document.addEventListener("keydown", (e) => {
 
 window.addEventListener("focus", () => { if (storageLocked) return; renderDate(); render(false); if (shell.captureActive()) quickCapture.focus(); else workspace.focus(); });
 setInterval(() => render(false), 60e3); // refresh "due" highlighting
-setInterval(() => {
-  if (!dataLoaded || storageLocked) return;
-  void phoneSync.sync();
-}, 30e3);
 // The directory watcher handles arrivals; retry a missed or failed capture import here.
 setInterval(() => {
   if (!dataLoaded || storageLocked) return;
@@ -606,7 +658,7 @@ if (T) bindQuitWindow(window, {
   lock(locked) { quitting = locked; refreshStorageLock(); },
   drain() {
     completion.flushPending();
-    return Promise.all([quickCapture.drainForQuit(), repository.drainForQuit(), protocol.drainForQuit()]);
+    return Promise.all([sources.settle(), quickCapture.drainForQuit(), repository.drainForQuit(), protocol.drainForQuit()]);
   },
   acknowledge: (attempt, saved) => invoke('finish_quit', { attempt, saved }),
 });

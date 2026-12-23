@@ -18,14 +18,15 @@ export function getDocument(id, language) {
 }
 
 /**
- * Export the same notice used by the offline reader as plain Markdown.
+ * Export the notice being read as plain Markdown.
  * @param {object} document Localized title, summary and sections.
  * @param {'zh'|'en'} language Notice language.
- * @returns {string} Copyable notice including its localized effective date.
+ * @param {string} [dateLine] Version line for website notices. Bundled documents keep their effective date.
+ * @returns {string} Copyable notice with the displayed date.
  */
-export function documentText(document, language) {
+export function documentText(document, language, dateLine) {
   const locale = language === 'en' ? 'en' : 'zh';
-  const parts = [`# ${document.title}`, effectiveDateLine[locale], document.summary];
+  const parts = [`# ${document.title}`, dateLine ?? effectiveDateLine[locale], document.summary];
   for (const section of document.sections) {
     parts.push(`## ${section.title}`, ...(section.paragraphs || []));
     if (section.items?.length) parts.push(section.items.map(item => `- ${item}`).join('\n'));

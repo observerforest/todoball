@@ -3,11 +3,14 @@ import { copyProtocol as copyText } from '../protocol/clipboard.js';
 import { getDocument, documentText } from './catalog.js';
 import { effectiveDateLine } from './profile.js';
 import { aboutMessages } from './messages.js';
+import { legalIds } from './legal-notice.js';
+import { createLegalSource } from './legal-source.js';
+import { legalMessages } from './legal-messages.js';
 import { licenseText } from './generated.js';
 import { createTransientMessage } from '../ui/transient-message.js';
 
 /**
- * Render bundled notices as selectable text in a modal layer above Settings.
+ * Render notices as selectable text in a modal layer above Settings.
  * @param {{host: HTMLElement, settings: HTMLElement}} options Card host and background settings overlay.
  * @returns {{open: (id: string, trigger: HTMLElement) => void, refresh: () => void, focus: () => boolean}} Notice reader preserving the underlying settings and returning keyboard focus on close.
  */
@@ -19,28 +22,70 @@ export function createNoticeReader({ host, settings }) {
   host.append(panel);
   const heading = panel.querySelector('h2'), body = panel.querySelector('.about-reader-body');
   const back = panel.querySelector('.about-back'), copy = panel.querySelector('.about-copy'), status = panel.querySelector('[role="status"]');
-  let active = null, returnTo = null, revision = 0;
+  let active = null, returnTo = null, revision = 0, copyValue = '';
+  const readNotice = createLegalSource();
   const feedback = createTransientMessage(text => { status.textContent = text; });
   const words = () => aboutMessages[getLanguage()];
   function append(tag, text, parent = body) { const node = document.createElement(tag); node.textContent = text; parent.append(node); return node; }
-  function content() { return active === 'license' ? licenseText : documentText(getDocument(active, getLanguage()), getLanguage()); }
-  function refresh() {
-    if (!active) return;
+  function render(notice, source, important) {
+    const { language, id } = active;
+    const labels = legalMessages[language];
+    const date = source ? `${labels.version} ${notice.version}` : effectiveDateLine[language];
+    const line = source ? `${labels[source]} · ${date}` : date;
+    const text = id === 'license' ? licenseText : documentText(notice, language, date);
+    // A matching website response should preserve the selection, scroll offset and visible alert.
+    if (active.dateLine && text === copyValue && !important) {
+      active.dateLine.textContent = line;
+      return;
+    }
+    copyValue = text;
     revision++; feedback.clear(); body.replaceChildren();
     back.textContent = words().back; copy.textContent = words().copy;
-    if (active === 'license') {
+    if (id === 'license') {
       heading.textContent = words().license;
       append('p', words().licenseHelp); append('pre', licenseText);
-    } else {
-      const document = getDocument(active, getLanguage());
-      heading.textContent = document.title;
-      append('p', effectiveDateLine[getLanguage()]).className = 'about-effective-date';
-      append('p', document.summary);
-      for (const section of document.sections) {
-        append('h3', section.title);
-        for (const paragraph of section.paragraphs || []) append('p', paragraph);
-        if (section.items?.length) { const list = append('ul', ''); for (const item of section.items) append('li', item, list); }
+      return;
+    }
+    heading.textContent = notice.title;
+    active.dateLine = append('p', line);
+    active.dateLine.className = 'about-effective-date';
+    if (important) {
+      const alert = append('p', '');
+      alert.className = 'about-important-notice';
+      alert.setAttribute('role', 'alert');
+      alert.textContent = labels.important;
+      body.scrollTop = 0;
+    }
+    append('p', notice.summary);
+    for (const section of notice.sections) {
+      append('h3', section.title);
+      for (const paragraph of section.paragraphs || []) append('p', paragraph);
+      if (section.items?.length) { const list = append('ul', ''); for (const item of section.items) append('li', item, list); }
+    }
+  }
+  function show(id, checkWebsite) {
+    const language = getLanguage(), bundled = getDocument(id, language);
+    const view = { id, language };
+    active = view;
+    if (!legalIds.includes(id)) return render(bundled);
+    readNotice(id, language, bundled, checkWebsite, (notice, source, important) => {
+      if (active !== view || language !== getLanguage() || panel.hidden) return false;
+      if (document.hidden || panel.closest?.('[inert], [hidden], [data-minimized], .ghost')) {
+        view.deferred = true;
+        return 'hidden';
       }
+      render(notice, source, important);
+      return true;
+    });
+  }
+  function refresh() {
+    if (active && (active.deferred || active.language !== getLanguage())) show(active.id, false);
+  }
+  document.addEventListener?.('visibilitychange', refresh);
+  if (typeof MutationObserver !== 'undefined') {
+    const observer = new MutationObserver(refresh);
+    for (const element of [host, host.parentElement, document.body]) {
+      if (element) observer.observe(element, { attributes: true, attributeFilter: ['inert', 'data-minimized', 'class'] });
     }
   }
   function close() {
@@ -50,7 +95,7 @@ export function createNoticeReader({ host, settings }) {
   }
   back.addEventListener('click', close);
   copy.addEventListener('click', async () => {
-    const current = ++revision, success = await copyText(content());
+    const current = ++revision, success = await copyText(copyValue);
     if (current === revision && active) feedback.show(success ? words().copied : words().copyFailed);
   });
   panel.addEventListener('keydown', event => {
@@ -65,13 +110,14 @@ export function createNoticeReader({ host, settings }) {
   return {
     open(id, trigger) {
       if (id !== 'license' && !getDocument(id, getLanguage())) return;
-      active = id; returnTo = trigger; refresh();
+      returnTo = trigger;
       settings.inert = true; settings.setAttribute('aria-hidden', 'true'); panel.hidden = false;
+      show(id, true);
       // Hidden panels have no layout box, so reset only after the reader is visible.
       body.scrollTop = 0;
       back.focus({ preventScroll: true });
     },
     refresh,
-    focus() { if (!active) return false; back.focus({ preventScroll: true }); return true; },
+    focus() { if (!active) return false; refresh(); back.focus({ preventScroll: true }); return true; },
   };
 }

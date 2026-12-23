@@ -40,7 +40,7 @@ export function createShell({ isPinned, isHoverEnabled = () => false, isInteract
     finishCapture: (restore, generation) => invoke('finish_capture', { restore, ...(Number.isInteger(generation) ? { generation } : {}) }),
     async finish(expanded, geometry, capture = false) {
       const position = await invoke('finish_shell', { expanded, geometry, capture });
-      if (!expanded) localStorage.setItem(POSITION_KEY, JSON.stringify(position));
+      if (!expanded && !loginOffer) localStorage.setItem(POSITION_KEY, JSON.stringify(position));
     },
   };
   const bubbleView = createBubble(bubble, host);
@@ -69,7 +69,9 @@ export function createShell({ isPinned, isHoverEnabled = () => false, isInteract
     bubble.focus({ preventScroll: true });
   }
   let appliedGeometry = collapsedGeometry(null);
-  const desiredGeometry = () => collapsedGeometry(timer.display);
+  let loginOffer = false;
+  const desiredGeometry = () => loginOffer && !timer.display
+    ? { ...collapsedGeometry(null), width: 276 } : collapsedGeometry(timer.display);
   const shapeChanged = () => appliedGeometry.width !== desiredGeometry().width;
   const needsTransition = () => minimized !== wantsMinimized || (!minimized && (expanded !== desired || (expanded && capture !== desiredCapture) || (!expanded && shapeChanged())));
   const minimizeControls = createMinimizeControls({ button: document.getElementById('minimize'), card, minimize });
@@ -304,7 +306,7 @@ export function createShell({ isPinned, isHoverEnabled = () => false, isInteract
   });
   const hoverExpand = bindHoverExpand({
     bubble,
-    canExpand: () => ready && isHoverEnabled() && !expanded && !running && !minimized && !wantsMinimized && !dragging,
+    canExpand: () => ready && !loginOffer && isHoverEnabled() && !expanded && !running && !minimized && !wantsMinimized && !dragging,
     expand: () => request(true),
   });
   bindDrag(bubble, drag, () => request(!desired));
@@ -337,7 +339,7 @@ export function createShell({ isPinned, isHoverEnabled = () => false, isInteract
     win.onMoved(({ payload }) => {
       // AppKit can report its initial centered frame before shell_ready restores
       // our bounds. That frame must never become the user's saved ball position.
-      if (ready && !expanded && !running) localStorage.setItem(POSITION_KEY, JSON.stringify(payload));
+      if (ready && !expanded && !running && !loginOffer) localStorage.setItem(POSITION_KEY, JSON.stringify(payload));
     }),
   ]) : Promise.resolve();
   return {
@@ -359,6 +361,13 @@ export function createShell({ isPinned, isHoverEnabled = () => false, isInteract
     },
     captureActive: () => capture || desiredCapture,
     minimize,
+    setLoginOffer(next) {
+      if (loginOffer === next) return;
+      loginOffer = next;
+      if (next) host.dataset.login = 'true';
+      else delete host.dataset.login;
+      if (!expanded && shapeChanged()) void drain();
+    },
     updateTimer(state) {
       timer = state;
       bubbleView.updateTimer(state);

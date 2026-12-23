@@ -1,6 +1,6 @@
 [package]
 name = "todoball"
-version = "0.6.0"
+version = "0.6.1"
 edition = "2021"
 license = "Apache-2.0"
 
@@ -28,5 +28,9 @@ chrono = { version = "0.4", default-features = false, features = ["std"] }
 reqwest = { version = "=0.13.5", default-features = false, features = ["rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
+
 [target.'cfg(target_os = "windows")'.dependencies]
+winreg = { version = "0.56.0", features = ["transactions"] }
 windows = { version = "0.62.2", features = ["UI_Notifications"] }

@@ -77,7 +77,14 @@ pub fn parse_tasks(text: &str) -> Result<Vec<MirrorItem>, String> {
     Ok(data.items)
 }
 
-#[derive(Default, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Occurrence {
+    pub id: String,
+    pub at: i64,
+}
+
+#[derive(Clone, Default, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Config {
     pub version: u32,
@@ -88,6 +95,10 @@ pub struct Config {
     pub applied: BTreeMap<String, String>,
     pub managed_ids: BTreeSet<String>,
     pub last_synced_at: Option<i64>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub apple_item_ids: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub moved_reminders: Vec<Occurrence>,
 }
 
 impl Config {
@@ -96,6 +107,22 @@ impl Config {
     pub fn validate(&self) -> Result<(), String> {
         if self.version != 1 || (self.enabled && self.calendar_id.as_deref().unwrap_or("").is_empty()) {
             return Err("invalid_sync_settings".into());
+        }
+        let mut identifiers = BTreeSet::new();
+        for (id, key) in &self.apple_item_ids {
+            if key.is_empty() || key.len() > 2048 || key.chars().any(char::is_control)
+                || !identifiers.insert(key) || !self.managed_ids.contains(id) || !self.applied.contains_key(id) {
+                return Err("invalid_sync_settings".into());
+            }
+        }
+        let mut moved = BTreeSet::new();
+        for occurrence in &self.moved_reminders {
+            if !moved.insert(&occurrence.id) || !self.apple_item_ids.contains_key(&occurrence.id)
+                || !self.applied.get(&occurrence.id)
+                    .and_then(|raw| serde_json::from_str::<MirrorItem>(raw).ok())
+                    .is_some_and(|item| item.active() && item.remind_at == Some(occurrence.at)) {
+                return Err("invalid_sync_settings".into());
+            }
         }
         for (id, signature) in &self.applied {
             let item: MirrorItem = serde_json::from_str(signature).map_err(|_| "invalid_sync_settings")?;
@@ -115,6 +142,17 @@ mod tests {
     fn item() -> serde_json::Value {
         json!({"id":"test-id", "text":"Synthetic reminder", "status":"todo", "deleted":false,
             "remindAt":1800000000000_i64, "createdAt":1, "updatedAt":1, "notified":false})
+    }
+
+    #[test]
+    fn invalid_or_unowned_move_evidence_is_not_accepted() {
+        let mut legacy = json!({"version":1, "enabled":true, "calendarId":"test", "applied":{}, "managedIds":[]});
+        let config: Config = serde_json::from_value(legacy.clone()).unwrap();
+        assert!(config.validate().is_ok());
+        legacy["appleItemIds"] = json!({"one":"old-id"});
+        legacy["movedReminders"] = json!([{"id":"one","at":100}]);
+        let invalid: Config = serde_json::from_value(legacy).unwrap();
+        assert!(invalid.validate().is_err());
     }
 
     #[test]

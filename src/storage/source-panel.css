@@ -1,0 +1,13 @@
+.storage-source {
+  flex: none; max-height: 35%; margin: 0 14px 10px; padding: 12px; overflow: auto;
+  background: var(--soft); border-radius: 12px; line-height: 1.5; font-size: 12px; overflow-wrap: anywhere;
+}
+.storage-source p:not(:empty) { margin-top: 5px; color: var(--muted); }
+.storage-source ul { padding: 0; }
+.storage-source li { list-style: none; padding: 9px 0; border-bottom: 1px solid var(--line); white-space: pre-wrap; }
+.storage-source li span { color: var(--muted); margin-right: 8px; font-size: 10px; }
+.storage-source button { border-radius: 8px; padding: 7px 10px; margin: 12px 8px 0 0; background: var(--solid-bg); }
+.storage-source button:first-child { background: var(--accent); color: var(--bg); }
+.workspace-base:is(.cloud-offline,.source-choice) .storage-source { max-height: none; flex: 1; min-height: 0; }
+.workspace-base:is(.cloud-offline,.source-choice) :is(.workspace-switcher,#schedule-page,#todo-page,#storage-status),
+.workspace-base.source-choice footer { display: none; }

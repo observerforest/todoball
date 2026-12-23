@@ -18,10 +18,13 @@ export function createShortcutInstaller({ invoke, preview }) {
       try {
         const result = await invoke(command, { language });
         const ready = typeof result?.path === 'string' && result.path.length > 0;
+        if (result?.updated !== undefined && typeof result.updated !== 'boolean') throw new Error('invalid_shortcut_result');
+        if (result?.updated && (!ready || result.icloud !== true || command !== 'prepare_phone_shortcut')) throw new Error('invalid_shortcut_result');
         if (!ready && (result?.icloud !== false || command === 'export_phone_shortcut')) throw new Error('invalid_shortcut_result');
-        publish(language, { phase: result.icloud ? 'cloud' : ready ? 'downloaded' : 'local', path: result.path });
+        publish(language, { phase: result.updated ? 'updated' : result.icloud ? 'cloud' : ready ? 'downloaded' : 'local', path: result.path });
       } catch (error) {
-        publish(language, { phase: String(error).includes('shortcut_exists') ? 'conflict' : 'error', path: null });
+        const partial = command === 'prepare_phone_shortcut' && ['shortcut_prepare_failed:updated', 'shortcut_exists:updated'].includes(String(error));
+        publish(language, { ...(partial ? { updated: true } : {}), phase: String(error).includes('shortcut_exists') ? 'conflict' : 'error', path: null });
       }
     }).finally(() => pending.delete(language));
     pending.set(language, work);

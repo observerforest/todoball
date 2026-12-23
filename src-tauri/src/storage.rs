@@ -18,6 +18,21 @@ use tauri::{AppHandle, Emitter, Manager};
 #[cfg(target_os = "macos")]
 #[path = "storage_download.rs"]
 mod storage_download;
+#[cfg(target_os = "macos")]
+#[path = "storage_source.rs"]
+mod storage_source;
+#[cfg(all(test, target_os = "macos"))]
+#[path = "storage_source_tests.rs"]
+mod storage_source_tests;
+#[cfg(target_os = "macos")]
+#[path = "storage_pending_commit.rs"]
+mod storage_pending_commit;
+#[cfg(all(test, target_os = "macos"))]
+#[path = "storage_pending_commit_tests.rs"]
+mod storage_pending_commit_tests;
+#[path = "storage_commands.rs"]
+mod storage_commands;
+pub use storage_commands::*;
 #[path = "storage_root.rs"]
 mod storage_root;
 #[path = "legacy_inbox.rs"]
@@ -39,6 +54,8 @@ fn save_tasks(home: &Path, directory: &Path, json: &str, view: &str, expected: O
 /// Hold the same lock as both MCPs until the caller has finished consuming an original.
 pub(crate) fn with_supported_tasks<T>(home: &Path, directory: &Path, action: impl FnOnce(Option<String>) -> Result<T, String>) -> Result<T, String> {
     let _lock = crate::protocol_lock::acquire_tasks(home)?;
+    #[cfg(target_os = "macos")]
+    storage_source::check(home, directory)?;
     let current = task_write::read_current(directory)?;
     if let Some(raw) = &current { crate::task_schema::check_version(raw)?; }
     action(current)
@@ -55,6 +72,10 @@ pub struct Storage {
     pub icloud: bool,
     #[cfg(target_os = "macos")]
     downloads: storage_download::Downloads,
+    #[cfg(target_os = "macos")]
+    home: PathBuf,
+    #[cfg(target_os = "macos")]
+    pending: Mutex<storage_pending_commit::Batch>,
     /// Last modification time seen for each watched file, so we only report real changes.
     seen: Mutex<HashMap<&'static str, Option<SystemTime>>>,
 }
@@ -70,7 +91,7 @@ pub struct StorageInfo {
 impl Storage {
     pub fn init(app: &AppHandle) -> Option<Self> {
         let (dir, icloud) = storage_root::locate(
-            std::env::var("TODOBALL_DIR").ok().map(PathBuf::from),
+            std::env::var_os("TODOBALL_DIR").map(PathBuf::from),
             || app.path().home_dir().ok(),
             || app.path().app_data_dir().ok(),
         )?;
@@ -79,13 +100,30 @@ impl Storage {
             dir, icloud, seen: Mutex::new(seen),
             #[cfg(target_os = "macos")]
             downloads: storage_download::Downloads::default(),
+            #[cfg(target_os = "macos")]
+            home: app.path().home_dir().ok()?,
+            #[cfg(target_os = "macos")]
+            pending: Mutex::default(),
         })
     }
 
     pub(crate) fn required(app: &AppHandle) -> Result<&Self, String> {
+        let storage = Self::configured(app)?;
+        #[cfg(target_os = "macos")]
+        storage_source::check(&storage.home, &storage.dir)?;
+        Ok(storage)
+    }
+
+    fn configured(app: &AppHandle) -> Result<&Self, String> {
         // Webviews can call before setup has published the directory lookup result.
         let result = app.try_state::<Option<Self>>().ok_or("storage_not_ready")?;
-        result.inner().as_ref().ok_or_else(|| "data_directory_unavailable".to_owned())
+        let storage = result.inner().as_ref().ok_or("data_directory_unavailable")?;
+        #[cfg(target_os = "macos")]
+        if std::env::var_os("TODOBALL_DIR").is_none()
+            && storage_source::remembered(&storage.home)?.as_deref() != Some(storage.dir.as_path()) {
+            return Err(storage_source::UNAVAILABLE.into());
+        }
+        Ok(storage)
     }
 
     fn path(&self, name: &str) -> Result<PathBuf, String> {
@@ -109,7 +147,7 @@ fn mtime(p: &Path) -> Option<SystemTime> {
 
 #[tauri::command]
 pub fn storage_info(app: AppHandle) -> Result<StorageInfo, String> {
-    let storage = Storage::required(&app)?;
+    let storage = Storage::configured(&app)?;
     #[cfg(target_os = "windows")]
     let mcp_reconnect_notice = app.path().resource_dir().ok()
         .and_then(|root| crate::reconnect_notice::read_notice(&root, &app.package_info().version.to_string()));
@@ -134,7 +172,17 @@ pub(crate) async fn on_worker<T: Send + 'static>(
 #[tauri::command]
 pub async fn read_text(window: tauri::WebviewWindow, name: String) -> Result<Option<String>, String> {
     if !crate::capture::access::read_allowed(window.label(), &name) { return Err("capture_file_not_allowed".into()); }
-    on_worker(window.app_handle().clone(), move |_, storage| {
+    let app = window.app_handle().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let storage = Storage::configured(&app)?;
+        #[cfg(target_os = "macos")]
+        if let Err(reason) = storage_source::check(&storage.home, &storage.dir) {
+            if name == DATA_FILE && reason == storage_source::OFFLINE
+                && storage_source::placeholder(&storage.home, &storage.dir) {
+                storage.downloads.request(&storage.dir.join(DATA_FILE), Path::new("/usr/bin/brctl"));
+            }
+            return Err(reason);
+        }
         let path = storage.path(&name)?;
         let content = read_file(&path, |_target| {
             #[cfg(target_os = "macos")]
@@ -142,9 +190,11 @@ pub async fn read_text(window: tauri::WebviewWindow, name: String) -> Result<Opt
         })?;
         if name == DATA_FILE {
             if let Some(raw) = &content { crate::task_schema::check_version(raw)?; }
+            #[cfg(target_os = "macos")]
+            if storage.icloud && content.is_none() { return Err(storage_source::OFFLINE.into()); }
         }
         Ok(content)
-    }).await
+    }).await.map_err(|err| err.to_string())?
 }
 
 fn read_file(path: &Path, request_download: impl FnOnce(&Path)) -> Result<Option<String>, String> {
@@ -215,22 +265,36 @@ fn consume_saved_lines(home: &Path, directory: &Path, expected: &str, processed:
 /// Every 2 seconds, tell the panel if todos.json (MCP / other computer) or
 /// inbox.txt (phone) changed.
 pub fn start_watcher(app: AppHandle) {
-    std::thread::spawn(move || loop {
-        std::thread::sleep(Duration::from_secs(2));
-        let Ok(storage) = Storage::required(&app) else { break; };
-        for name in WATCHED {
-            let now = mtime(&storage.dir.join(name));
-            let changed = match storage.seen.lock() {
-                Ok(mut s) => {
-                    let changed = s.get(name).copied().flatten() != now;
-                    s.insert(name, now);
-                    changed
-                }
-                Err(_) => false,
+    std::thread::spawn(move || {
+        let Ok(storage) = Storage::configured(&app) else { return; };
+        #[cfg(target_os = "macos")]
+        let mut observed = storage_source::observation(&storage.home, &storage.dir);
+        loop {
+            std::thread::sleep(Duration::from_secs(2));
+            #[cfg(target_os = "macos")]
+            let changed_source = {
+                let next = storage_source::observation(&storage.home, &storage.dir);
+                let changed = observed != next;
+                observed = next;
+                changed
             };
-            if changed && (now.is_some() || name == crate::protocol::FILE) {
-                let _ = app.emit("file-changed", name);
-                if name == DATA_FILE { crate::capture::notify_task_change(&app); }
+            #[cfg(not(target_os = "macos"))]
+            let changed_source = false;
+            for name in WATCHED {
+                let now = mtime(&storage.dir.join(name));
+                let changed = match storage.seen.lock() {
+                    Ok(mut s) => {
+                        let changed = s.get(name).copied().flatten() != now;
+                        s.insert(name, now);
+                        changed
+                    }
+                    Err(_) => false,
+                };
+                if (changed && (now.is_some() || name == crate::protocol::FILE))
+                    || (name == DATA_FILE && changed_source) {
+                    let _ = app.emit("file-changed", name);
+                    if name == DATA_FILE { crate::capture::notify_task_change(&app); }
+                }
             }
         }
     });

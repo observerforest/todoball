@@ -19,51 +19,32 @@ import {
   viewText, formatLocal, STATUSES, NO_TAG,
 } from "../src/core.js";
 
-// ---- Where the data lives (same rules as the app) ----
-function dataDir() {
-  if (process.env.TODOBALL_DIR) return process.env.TODOBALL_DIR;
-  const home = os.homedir();
-  const icloud =
-    process.platform === "darwin"
-      ? [path.join(home, "Library/Mobile Documents/iCloud~is~workflow~my~workflows/Documents")]
-      : process.platform === "win32"
-        ? [path.join(home, "iCloudDrive/iCloud~is~workflow~my~workflows"), path.join(home, "iCloudDrive/Shortcuts")]
-        : [];
-  const found = icloud.find((p) => fs.existsSync(p));
-  if (found) return path.join(found, "TodoBall");
-  const appData =
-    process.platform === "darwin"
-      ? path.join(home, "Library/Application Support")
-      : process.platform === "win32"
-        ? process.env.APPDATA || path.join(home, "AppData/Roaming")
-        : process.env.XDG_DATA_HOME || path.join(home, ".local/share");
-  return path.join(appData, "com.threavity.todoball", "TodoBall");
-}
+import { storage } from './storage.mjs';
+import { savePending } from './mac-pending.mjs';
 
-const DIR = dataDir();
-const DATA = path.join(DIR, "todos.json");
-const VIEW = path.join(DIR, "TodoBall.txt");
 const newerTaskMessage = '这份清单来自更新版本的 TodoBall，请更新后使用。';
 
-function readSnapshot() {
+function readSnapshot(source) {
+  source.check();
   try {
-    const raw = fs.readFileSync(DATA, "utf8");
+    const raw = fs.readFileSync(source.file, "utf8");
     return { raw, data: normalize(parseTaskDocument(raw)) };
   }
   catch (e) {
     if (e.message === 'task_schema_newer') throw new Error(newerTaskMessage);
     if (e.code === "ENOENT") {
-      if (fs.existsSync(path.join(DIR, '.todos.json.icloud'))) throw new Error('task_data_not_ready: iCloud 中的待办尚未下载，请先打开 TodoBall。');
+      if (source.isCloud || fs.existsSync(path.join(source.directory, '.todos.json.icloud'))) throw new Error('task_data_not_ready: iCloud 中的待办尚未下载，请先打开 TodoBall。');
       return { raw: null, data: emptyData() };
     }
-    throw new Error(`读不了 ${DATA}：${e.message}`);
+    throw new Error(`读不了 ${source.file}：${e.message}`);
   }
 }
 
 // Protocol files are independent. A known newer task format blocks the tool;
 // other task file errors retain the existing protocol-only recovery path.
-function checkProtocolAccess() {
-  try { parseTaskDocument(fs.readFileSync(DATA, "utf8")); }
+function checkProtocolAccess(source) {
+  source.check();
+  try { parseTaskDocument(fs.readFileSync(source.file, "utf8")); }
   catch (error) {
     if (error.message === 'task_schema_newer') throw new Error(newerTaskMessage);
   }
@@ -80,19 +61,20 @@ function writeAtomic(file, content) {
 }
 
 /** Read, modify and save under the same local task lock as the desktop/native MCP. */
-function update(fn) {
+function update(fn, source = storage()) {
   const release = acquireTaskLock();
   try {
-    fs.mkdirSync(DIR, { recursive: true });
-    const { data } = readSnapshot();
+    source.prepare();
+    const { data } = readSnapshot(source);
     const result = fn(data);
-    const latest = readSnapshot();
+    const latest = readSnapshot(source);
     const merged = merge(latest.data, data);
-    writeAtomic(DATA, serializeTaskDocument(latest.raw, merged));
-    writeAtomic(VIEW, viewText(merged));
+    source.check();
+    writeAtomic(source.file, serializeTaskDocument(latest.raw, merged));
+    writeAtomic(path.join(source.directory, "TodoBall.txt"), viewText(merged));
     // Remove only the former generated view, after the new one is safely written.
     // Retry cleanup on later saves instead of failing an already-persisted task.
-    try { fs.unlinkSync(path.join(DIR, "待办.txt")); } catch {}
+    try { fs.unlinkSync(path.join(source.directory, "待办.txt")); } catch {}
     return result;
   } finally { release(); }
 }
@@ -115,11 +97,11 @@ function findItem(data, id) {
 }
 
 // ---- Server ----
-const server = new McpServer({ name: "todoball", version: "0.6.0-8" }, {
+const server = new McpServer({ name: "todoball", version: "0.6.1" }, {
   instructions: protocolInstructions(),
 });
 const displayPath = homePathDisplay(os.homedir());
-registerProtocolTools(server, DIR, checkProtocolAccess, displayPath);
+registerProtocolTools(server, storage, checkProtocolAccess, displayPath);
 
 server.registerTool(
   "list_todos",
@@ -135,11 +117,12 @@ server.registerTool(
     },
   },
   async ({ status = "active" }) => {
-    const items = visible(readSnapshot().data).filter((it) =>
+    const source = storage({ readOnly: true });
+    const items = visible(source.fresh ? emptyData() : readSnapshot(source).data).filter((it) =>
       status === "all" ? true : status === "active" ? isActive(it) : it.status === status,
     );
     const body = items.length ? items.map(describe).join("\n") : "（没有）";
-    return text(`${nowLine()}\n数据文件：${DATA}\n\n${body}`);
+    return text(`${nowLine()}\n数据文件：${source.file}\n\n${body}`);
   },
 );
 
@@ -157,12 +140,14 @@ server.registerTool(
   },
   async ({ text: t, tag, remind_at }) => {
     const remindAt = parseTime(remind_at);
-    const it = update((data) => {
-      const item = newItem({ text: t, tag, remindAt });
-      data.items.push(item);
-      return item;
-    });
-    return text(`已添加：${describe(it)}`);
+    const item = newItem({ text: t, tag, remindAt });
+    const source = storage();
+    if (source.offline()) {
+      savePending(os.homedir(), source, item);
+      return text(`已暂存到这台 Mac，待同步。请在 iCloud 恢复后打开 TodoBall 核对，提醒需同步后才会生效。${describe(item)}`);
+    }
+    update(data => data.items.push(item), source);
+    return text(`已添加：${describe(item)}`);
   },
 );
 

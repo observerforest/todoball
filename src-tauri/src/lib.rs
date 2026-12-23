@@ -1,4 +1,7 @@
 mod quit;
+mod launch_at_login;
+mod login_commands;
+mod legal_notice;
 mod shell;
 mod minimize;
 mod storage;
@@ -27,8 +30,15 @@ use tauri::{
     Manager, WindowEvent,
 };
 
+pub(crate) fn login_launch() -> bool {
+    std::env::args_os().skip(1).any(|argument| argument == "--launch-at-login")
+}
+
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.activate_ignoring_other_apps(!login_launch());
+    builder
         .manage(quit::Quit::default())
         .manage(shell::ShellState::default())
         .manage(minimize::MinimizeState::default())
@@ -38,8 +48,8 @@ pub fn run() {
         .manage(capture::CaptureState::default())
         .manage(updater::UpdaterState::default())
         // Detect a second launch before notifications, shortcuts or app setup run.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            shell::reveal(app);
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if !args.iter().any(|arg| arg == "--launch-at-login") { shell::reveal(app); }
         }))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -51,6 +61,9 @@ pub fn run() {
                 .build(),
         )
         .invoke_handler(capture::access::guard(tauri::generate_handler![
+            login_commands::launch_at_login_status,
+            login_commands::set_launch_at_login,
+            legal_notice::get_legal_notice,
             quit::finish_quit,
             quit::update_quit_timeout,
             feedback::feedback_environment,
@@ -83,6 +96,11 @@ pub fn run() {
             phone_captures::read_phone_captures,
             phone_captures::ack_phone_capture,
             storage::storage_info,
+            storage::storage_source_status,
+            storage::choose_storage_source,
+            storage::save_pending_capture,
+            storage::read_pending_captures,
+            storage::ack_pending_capture,
             mcp_connection::mcp_connection_info,
             help::open_project_homepage,
             notification_settings::desktop_notification_status,

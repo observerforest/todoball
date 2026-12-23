@@ -1,3 +1,4 @@
+import { createLoginSetting } from './login-setting.js';
 import { t, translatePage } from '../i18n/index.js';
 import { createShortcutRecorder } from '../shortcut/recorder.js';
 import { createHelp } from '../help/controller.js';
@@ -10,10 +11,10 @@ import { createStopPointSetting } from './stop-point.js';
 
 /**
  * Build the preferences page and keep controls in sync with local preferences.
- * @param {{root: HTMLElement, isHoverEnabled: () => boolean, onHoverChange: (enabled: boolean) => void, getOpacity: () => number, onOpacityChange: (opacity: number) => void, shortcuts: object, captureShortcuts?: object, preview: boolean, phoneSync: object, invoke: Function, windowLayer: object, theme: object, stopPoint: {read:()=>object,save:(value:object)=>void}, updater?: object}} options Settings host, native phone/window integration and local preferences; opacity uses percentages from 10 to 80; stop defaults apply only to future runs.
+ * @param {{root: HTMLElement, login: object, isHoverEnabled: () => boolean, onHoverChange: (enabled: boolean) => void, getOpacity: () => number, onOpacityChange: (opacity: number) => void, shortcuts: object, captureShortcuts?: object, preview: boolean, phoneSync: object, invoke: Function, windowLayer: object, theme: object, stopPoint: {read:()=>object,save:(value:object)=>void}, updater?: object}} options Settings host, native phone/window integration and local preferences; opacity uses percentages from 10 to 80; stop defaults apply only to future runs.
  * @returns {{focus: () => void, refresh: () => void, initialize: () => void}} Focus, translation, read-only notification checks and non-blocking phone setup.
  */
-export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity, onOpacityChange, shortcuts, captureShortcuts, preview, phoneSync, invoke, windowLayer, theme, stopPoint, updater }) {
+export function createSettings({ root, login, isHoverEnabled, onHoverChange, getOpacity, onOpacityChange, shortcuts, captureShortcuts, preview, phoneSync, invoke, windowLayer, theme, stopPoint, updater }) {
   root.innerHTML = `
     <div class="preference-group">
       <div id="theme-setting" class="setting-row"></div>
@@ -21,6 +22,7 @@ export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity
     </div>
     <div class="preference-group"><div id="notification-setting" class="setting-row"></div></div>
     <div class="preference-group">
+    <div id="login-setting" class="setting-row"></div>
     <div id="window-layer-setting" class="setting-row"></div>
     <div class="setting-row">
       <div class="setting-copy">
@@ -57,6 +59,7 @@ export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity
   const captureRoot = root.querySelector('#capture-shortcut-settings');
   const captureRecorder = captureShortcuts ? createShortcutRecorder({ root: captureRoot, shortcuts: captureShortcuts, preview, kind: 'capture' }) : null;
   if (!captureRecorder) captureRoot.remove();
+  const loginSetting = createLoginSetting({ root: root.querySelector('#login-setting'), login, preview });
   const layerSetting = createWindowLayerSetting({ root: root.querySelector('#window-layer-setting'), layer: windowLayer, preview });
   const themeSetting = createThemeSetting({ root: root.querySelector('#theme-setting'), theme });
   const notificationSetting = createNotificationSetting({ root: root.querySelector('#notification-setting'), invoke, preview });
@@ -77,6 +80,7 @@ export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity
     recorder.refresh();
     captureRecorder?.refresh();
     help.refresh();
+    loginSetting.refresh();
     layerSetting.refresh();
     themeSetting.refresh();
     notificationSetting.refresh();
@@ -94,6 +98,7 @@ export function createSettings({ root, isHoverEnabled, onHoverChange, getOpacity
   refresh();
   return {
     focus() {
+      loginSetting.check();
       if (about.focusReader()) return;
       root.querySelector('#theme-setting input:checked')?.focus({ preventScroll: true });
       root.scrollTop = 0;

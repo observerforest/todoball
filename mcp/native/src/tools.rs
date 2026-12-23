@@ -39,13 +39,19 @@ fn validate_keys(name: &str, args: &Map<String, Value>) -> Result<(), String> {
     Ok(())
 }
 
-fn run(name: &str, args: &Map<String, Value>, store: &crate::store::Store, home: &Path) -> Result<Value, String> {
+fn run(name: &str, args: &Map<String, Value>, directory: Option<&Path>, home: &Path) -> Result<Value, String> {
     validate_keys(name, args)?;
+    // Resolve only after validating the tool arguments. A desktop choice or a lost
+    // iCloud mount can change the answer during a long-lived stdio session.
+    let lookup = || crate::paths::lookup(home, directory)
+        .map(|(directory, fresh)| (crate::store::Store { directory }, fresh));
+    let open = || crate::paths::resolve(home, directory).map(|directory| crate::store::Store { directory });
     match name {
         "list_todos" => {
             let selected = optional_string(args, "status", false)?.unwrap_or("active");
             if !["active", "all", "todo", "pending", "done", "cancelled"].contains(&selected) { return Err("invalid_arguments: unknown status".into()); }
-            let items = store.read()?;
+            let (store, fresh) = lookup()?;
+            let items = if fresh { Vec::new() } else { store.read(home)? };
             let descriptions: Vec<_> = items.iter().filter(|item| crate::domain::visible(item)
                 && (selected == "all" || (selected == "active" && crate::domain::active(item)) || selected == crate::domain::status(item)))
                 .map(crate::domain::describe).collect();
@@ -56,8 +62,14 @@ fn run(name: &str, args: &Map<String, Value>, store: &crate::store::Store, home:
             let content = required_string(args, "text", true)?;
             let tag = optional_string(args, "tag", false)?.unwrap_or("");
             let reminder = optional_string(args, "remind_at", false)?.map(crate::time::parse_time).transpose()?;
-            let result = store.update(|items| {
-                let item = crate::domain::new_item(content, tag, reminder, crate::time::now());
+            let store = open()?;
+            let item = crate::domain::new_item(content, tag, reminder, crate::time::now());
+            #[cfg(target_os = "macos")]
+            if crate::paths::offline(home, &store.directory)? {
+                crate::storage_source::save_pending(home, &store.directory, &item)?;
+                return Ok(text(format!("已暂存到这台 Mac，待同步。请在 iCloud 恢复后打开 TodoBall 核对，提醒需同步后才会生效。{}", crate::domain::describe(&item))));
+            }
+            let result = store.update(home, |items| {
                 items.push(item.clone());
                 Ok(item)
             })?;
@@ -77,7 +89,7 @@ fn run(name: &str, args: &Map<String, Value>, store: &crate::store::Store, home:
                 changes.insert("remindAt".into(), json!(at));
                 changes.insert("notified".into(), json!(false));
             }
-            let result = store.update(|items| {
+            let result = open()?.update(home, |items| {
                 let item = crate::store::find_item(items, id)?;
                 crate::domain::touch(item, &changes, crate::time::now());
                 Ok(item.clone())
@@ -86,7 +98,7 @@ fn run(name: &str, args: &Map<String, Value>, store: &crate::store::Store, home:
         }
         "delete_todo" => {
             let id = required_string(args, "id", false)?;
-            let result = store.update(|items| {
+            let result = open()?.update(home, |items| {
                 let item = crate::store::find_item(items, id)?;
                 crate::domain::touch(item, json!({"deleted":true}).as_object().unwrap(), crate::time::now());
                 Ok(item.clone())
@@ -97,6 +109,10 @@ fn run(name: &str, args: &Map<String, Value>, store: &crate::store::Store, home:
             let language = optional_string(args, "language", false)?.unwrap_or("zh");
             if !["zh", "en"].contains(&language) { return Err("invalid_arguments: language must be zh or en".into()); }
             let known = optional_string(args, "known_content_version", false)?;
+            let (store, fresh) = lookup()?;
+            if !fresh && crate::paths::offline(home, &store.directory)? {
+                return crate::protocol_response::offline_result(language);
+            }
             store.check_protocol_access()?;
             crate::protocol::read_result(&store.directory, home, language, known).map_err(|error| crate::protocol::error_message(&error).into())
         }
@@ -108,6 +124,8 @@ fn run(name: &str, args: &Map<String, Value>, store: &crate::store::Store, home:
                 Some(Value::String(revision)) if !revision.is_empty() && revision.encode_utf16().count() <= 128 => Some(revision.as_str()),
                 _ => return Err("invalid_arguments: expected_revision must be supplied as null or a nonempty string of at most 128 characters".into()),
             };
+            let store = open()?;
+            crate::paths::check(home, &store.directory)?;
             store.check_protocol_access()?;
             crate::protocol::write_result(&store.directory, home, notes, expected).map_err(|error| crate::protocol::error_message(&error).into())
         }
@@ -115,10 +133,10 @@ fn run(name: &str, args: &Map<String, Value>, store: &crate::store::Store, home:
     }
 }
 
-pub fn execute(name: &str, args: &Map<String, Value>, store: &crate::store::Store, home: &Path) -> rmcp::model::CallToolResult {
-    let mut value = match run(name, args, store, home) {
+pub fn execute(name: &str, args: &Map<String, Value>, directory: Option<&Path>, home: &Path) -> rmcp::model::CallToolResult {
+    let mut value = match run(name, args, directory, home) {
         Ok(value) => value,
-        Err(error) => json!({"isError":true,"content":[{"type":"text","text":error}]}),
+        Err(error) => json!({"isError":true,"content":[{"type":"text","text":crate::paths::explain(&error)}]}),
     };
     crate::display_home::DisplayHome::new(home).apply(&mut value);
     serde_json::from_value(value).expect("valid tool content")
@@ -132,13 +150,13 @@ mod tests {
     fn list_and_errors_display_the_store_relative_to_the_current_home() {
         let home = std::env::temp_dir().join(format!("todoball-profile-{}", uuid::Uuid::new_v4()));
         let store = crate::store::Store { directory: home.join("Example Tasks") };
-        let list = execute("list_todos", &Map::new(), &store, &home);
+        let list = execute("list_todos", &Map::new(), Some(&store.directory), &home);
         let list = serde_json::to_value(list).unwrap();
         let expected_path = Path::new("~").join("Example Tasks").join("todos.json");
         assert!(list["content"][0]["text"].as_str().unwrap().contains(&*expected_path.to_string_lossy()));
 
         let args = Map::from_iter([(store.directory.to_string_lossy().into_owned(), Value::Null)]);
-        let failure = serde_json::to_value(execute("list_todos", &args, &store, &home)).unwrap();
+        let failure = serde_json::to_value(execute("list_todos", &args, Some(&store.directory), &home)).unwrap();
         assert_eq!(failure["isError"], true);
         assert!(!failure["content"][0]["text"].as_str().unwrap().contains(&*home.to_string_lossy()));
         assert!(!home.exists());
@@ -157,7 +175,7 @@ mod tests {
             ("read_protocol", json!({"include_tasks":true})),
             ("list_todos", json!({"statuses":["todo"]})),
         ] {
-            let result = execute(name, args.as_object().unwrap(), &store, &home);
+            let result = execute(name, args.as_object().unwrap(), Some(&store.directory), &home);
             assert_eq!(result.is_error, Some(true), "{name}");
             assert!(serde_json::to_string(&result).unwrap().contains("invalid_arguments: unknown field"), "{name}");
             assert!(!root.exists(), "invalid {name} call must have no filesystem side effects");
@@ -181,7 +199,7 @@ mod tests {
             ("write_protocol", json!({"personal_notes":null,"expected_revision":null})),
             ("write_protocol", json!({"personal_notes":"notes","expected_revision":false})),
         ] {
-            let result = execute(name, args.as_object().unwrap(), &store, &home);
+            let result = execute(name, args.as_object().unwrap(), Some(&store.directory), &home);
             assert_eq!(result.is_error, Some(true), "{name}");
             assert!(serde_json::to_string(&result).unwrap().contains("invalid_arguments:"), "{name}");
             assert!(!root.exists(), "invalid {name} call must have no filesystem side effects");
