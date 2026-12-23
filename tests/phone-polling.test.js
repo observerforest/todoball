@@ -22,13 +22,13 @@ function startClock(t) {
   return { app, calls };
 }
 
-test('only Apple sync runs every 30 seconds; phone files get a five-minute fallback', t => {
+test('idle Apple sync does not poll; phone files get a five-minute fallback', t => {
   const { calls } = startClock(t);
   for (let tick = 1; tick <= 20; tick++) {
     t.mock.timers.tick(29_999);
-    assert.deepEqual(calls, { phoneSync: tick - 1, captures: Math.floor((tick - 1) / 10), inbox: 0 });
+    assert.deepEqual(calls, { phoneSync: 0, captures: Math.floor((tick - 1) / 10), inbox: 0 });
     t.mock.timers.tick(1);
-    assert.deepEqual(calls, { phoneSync: tick, captures: Math.floor(tick / 10), inbox: 0 });
+    assert.deepEqual(calls, { phoneSync: 0, captures: Math.floor(tick / 10), inbox: 0 });
   }
 });
 

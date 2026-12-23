@@ -104,14 +104,23 @@ static BOOL FTHasMatchingAlarm(EKReminder *reminder, NSNumber *at) {
             NSCalendar *calendar = reminder.dueDateComponents.calendar ?: [[NSCalendar alloc] initWithCalendarIdentifier:NSCalendarIdentifierGregorian];
             date = [[calendar dateFromComponents:reminder.dueDateComponents] dateByAddingTimeInterval:alarm.relativeOffset];
         }
-        if (date && fabs(date.timeIntervalSince1970 * 1000.0 - at.doubleValue) < 1000.0) return YES;
+        // EventKit stores absolute alarm dates at second precision.
+        if (date && floor(date.timeIntervalSince1970) == floor(at.doubleValue / 1000.0)) return YES;
     }
     return NO;
 }
 
+#include "reminder_lookup.h"
+
+#ifndef FT_NOW_MS
+#define FT_NOW_MS() (NSDate.date.timeIntervalSince1970 * 1000.0)
+#endif
+
 static NSDictionary *FTSync(EKEventStore *store, NSDictionary *request) {
     EKCalendar *calendar = [store calendarWithIdentifier:request[@"calendarId"]];
-    if (!FTUsableCalendar(calendar)) return @{@"error":@"calendar_unavailable"};
+    if (!FTUsableCalendar(calendar) || ![calendar.calendarIdentifier isEqual:request[@"calendarId"]])
+        return @{@"error":@"calendar_unavailable"};
+    NSString *sourceID = [calendar.source.sourceIdentifier copy];
     dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
     __block NSArray<EKReminder *> *fetched = nil;
     id fetch = [store fetchRemindersMatchingPredicate:[store predicateForRemindersInCalendars:@[calendar]]
@@ -129,7 +138,9 @@ static NSDictionary *FTSync(EKEventStore *store, NSDictionary *request) {
         [byMarker[marker] addObject:reminder];
     }
     NSMutableArray *applied = [NSMutableArray array], *pending = [NSMutableArray array], *managed = [NSMutableArray array], *errors = [NSMutableArray array];
-    NSTimeInterval now = NSDate.date.timeIntervalSince1970 * 1000.0;
+    NSMutableDictionary *appleIDs = [NSMutableDictionary dictionary];
+    NSMutableArray *moved = [NSMutableArray array];
+    BOOL readOnly = [request[@"retry"] boolValue];
     for (NSDictionary *entry in request[@"entries"]) {
         NSDictionary *item = entry[@"item"];
         NSString *identifier = item[@"id"], *signature = entry[@"signature"];
@@ -139,21 +150,57 @@ static NSDictionary *FTSync(EKEventStore *store, NSDictionary *request) {
         if (matches.count > 1) { [errors addObject:@{@"id":identifier,@"code":@"duplicate_reminder"}]; continue; }
         EKReminder *reminder = matches.firstObject;
         BOOL apply = FTShouldApply(item, previous, signature);
+        NSDictionary *oldItem = previous ? [NSJSONSerialization JSONObjectWithData:[previous dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil] : nil;
         BOOL previouslyManaged = [entry[@"previouslyManaged"] boolValue];
+        BOOL sameOccurrence = previouslyManaged && FTItemActive(item) && FTItemActive(oldItem)
+            && [oldItem[@"id"] isEqual:identifier] && [oldItem[@"remindAt"] isEqual:item[@"remindAt"]];
+        BOOL changedTime = [oldItem[@"remindAt"] isKindOfClass:NSNumber.class]
+            && [item[@"remindAt"] isKindOfClass:NSNumber.class] && ![oldItem[@"remindAt"] isEqual:item[@"remindAt"]];
+        NSString *knownID = request[@"appleItemIds"][identifier];
+        NSString *originalID = [reminder.calendarItemIdentifier copy];
+        if (reminder && (!originalID.length || ![reminder.calendar.calendarIdentifier isEqual:request[@"calendarId"]]
+            || ![reminder.calendar.source.sourceIdentifier isEqual:sourceID]
+            || (knownID.length && ![originalID isEqual:knownID]))) {
+            // A copied marker does not authorize a replacement item.
+            [errors addObject:@{@"id":identifier,@"code":@"duplicate_reminder"}];
+            continue;
+        }
         BOOL created = NO;
         if (!reminder) {
-            if (!apply) {
+            if (sameOccurrence) {
+                // Losing a list match is not permission to rebuild a deleted
+                // alarm. A moved item is read only, even when the title changes.
+                NSDictionary *occurrence = @{@"id":identifier,@"at":item[@"remindAt"]};
+                [managed addObject:occurrence];
+                if (FTMovedOccurrence(store, calendar, knownID, marker, item[@"remindAt"])) {
+                    [moved addObject:occurrence];
+                    if (!readOnly) appleIDs[identifier] = knownID;
+                }
                 [applied addObject:@{@"id":identifier,@"signature":signature}];
-                if (previouslyManaged && FTItemActive(item)) [managed addObject:@{@"id":identifier,@"at":item[@"remindAt"]}];
                 continue;
             }
-            if ([item[@"appleReminder"] boolValue]) { [pending addObject:identifier]; continue; }
-            if (apply && FTItemCanCreate(item, now)) {
+            if ([item[@"appleReminder"] boolValue] && FTItemActive(item) && !previouslyManaged && !changedTime && apply) {
+                [pending addObject:identifier];
+                continue;
+            }
+            if (readOnly) continue;
+            if (apply && (FTItemCanCreate(item, FT_NOW_MS()) || (changedTime && FTItemHasFutureAlarm(item, FT_NOW_MS())))) {
                 reminder = FT_NEW_REMINDER(store); reminder.calendar = calendar;
                 reminder.URL = [NSURL URLWithString:marker]; created = YES;
             } else {
                 [applied addObject:@{@"id":identifier,@"signature":signature}]; continue;
             }
+        }
+        if (readOnly) {
+            BOOL matched = FTItemActive(item) && FTHasMatchingAlarm(reminder, item[@"remindAt"]);
+            if (sameOccurrence || matched) {
+                [managed addObject:@{@"id":identifier,@"at":item[@"remindAt"]}];
+                if (matched && reminder.calendarItemIdentifier.length
+                    && [reminder.calendar.calendarIdentifier isEqual:calendar.calendarIdentifier]) {
+                    appleIDs[identifier] = reminder.calendarItemIdentifier;
+                }
+            }
+            continue;
         }
         NSError *error = nil;
         // Cache loss and a first Mac import can occur after the phone's alarm
@@ -162,12 +209,11 @@ static NSDictionary *FTSync(EKEventStore *store, NSDictionary *request) {
         BOOL matchedExistingAlarm = FTItemActive(item) && FTHasMatchingAlarm(reminder, item[@"remindAt"]);
         if (apply) {
             if ([item[@"deleted"] boolValue]) {
-                if (![store removeReminder:reminder commit:YES error:&error]) {
-                    [errors addObject:@{@"id":identifier,@"code":@"save_failed"}]; continue;
+                if (![store removeReminder:reminder commit:YES error:&error] || error != nil) {
+                    [errors addObject:@{@"id":identifier,@"code":@"save_failed"}]; break;
                 }
                 [applied addObject:@{@"id":identifier,@"signature":signature}]; continue;
             }
-            NSDictionary *oldItem = previous ? [NSJSONSerialization JSONObjectWithData:[previous dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil] : nil;
             BOOL terminal = [item[@"status"] isEqual:@"done"] || [item[@"status"] isEqual:@"cancelled"];
             // A UUID phone capture may precede its alarm receipt. A null time
             // on an item that never owned a reminder is not a request to clear it.
@@ -185,23 +231,47 @@ static NSDictionary *FTSync(EKEventStore *store, NSDictionary *request) {
             if (terminal) reminder.completed = YES;
             else if (created || [oldItem[@"status"] isEqual:@"done"] || [oldItem[@"status"] isEqual:@"cancelled"]) reminder.completed = NO;
             NSNumber *at = [item[@"remindAt"] isKindOfClass:NSNumber.class] ? item[@"remindAt"] : nil;
-            NSDateComponents *components = at ? FTComponents(at) : nil;
-            reminder.startDateComponents = components; reminder.dueDateComponents = components;
-            reminder.alarms = FTItemHasFutureAlarm(item, now) && !reminder.completed
-                ? @[[EKAlarm alarmWithAbsoluteDate:[NSDate dateWithTimeIntervalSince1970:at.doubleValue / 1000.0]]]
-                : @[];
-            if (![store saveReminder:reminder commit:YES error:&error]) {
-                [errors addObject:@{@"id":identifier,@"code":@"save_failed"}]; continue;
+            if (!sameOccurrence) {
+                NSDateComponents *components = at ? FTComponents(at) : nil;
+                reminder.startDateComponents = components; reminder.dueDateComponents = components;
+                reminder.alarms = FTItemHasFutureAlarm(item, FT_NOW_MS()) && !reminder.completed
+                    ? @[[EKAlarm alarmWithAbsoluteDate:[NSDate dateWithTimeIntervalSince1970:at.doubleValue / 1000.0]]]
+                    : @[];
+            }
+            if (created && !FTItemHasFutureAlarm(item, FT_NOW_MS())) {
+                [applied addObject:@{@"id":identifier,@"signature":signature}];
+                continue;
+            }
+            if (!sameOccurrence && !created && reminder.alarms.count && !FTItemHasFutureAlarm(item, FT_NOW_MS())) {
+                reminder.alarms = @[];
+            }
+            if (![store saveReminder:reminder commit:YES error:&error] || error != nil
+                || !reminder.calendarItemIdentifier.length
+                || (originalID && ![originalID isEqual:reminder.calendarItemIdentifier])
+                || ![reminder.calendar.calendarIdentifier isEqual:request[@"calendarId"]]
+                || ![reminder.calendar.source.sourceIdentifier isEqual:sourceID]
+                || ![FTMarker(reminder) isEqual:marker]) {
+                [errors addObject:@{@"id":identifier,@"code":@"save_failed"}]; break;
             }
         }
         [applied addObject:@{@"id":identifier,@"signature":signature}];
         // An already-delivered alarm remains owned by Apple. Dropping it just
         // because its date passed would make the desktop fallback fire twice.
-        if (FTItemActive(item) && (matchedExistingAlarm || (!apply && previouslyManaged) || FTHasMatchingAlarm(reminder, item[@"remindAt"]))) {
+        if (FTItemActive(item) && (matchedExistingAlarm || sameOccurrence || FTHasMatchingAlarm(reminder, item[@"remindAt"]))) {
             [managed addObject:@{@"id":identifier,@"at":item[@"remindAt"]}];
+            if (reminder.calendarItemIdentifier.length) appleIDs[identifier] = reminder.calendarItemIdentifier;
         }
     }
-    return @{@"applied":applied,@"pendingIds":pending,@"managedReminders":managed,@"errors":errors};
+    NSMutableDictionary *out = [@{@"applied":applied,@"pendingIds":pending,@"managedReminders":managed,@"errors":errors,
+        @"appleItemIds":appleIDs,@"movedReminders":moved} mutableCopy];
+    // Only the no-match phone branch can add a pending entry. Any failed
+    // or ambiguous commit above stops the entire batch from requesting a read.
+    if (pending.count && !errors.count && (readOnly || applied.count + pending.count == [request[@"entries"] count])
+        && FTUsableCalendar(calendar) && [calendar.calendarIdentifier isEqual:request[@"calendarId"]]
+        && sourceID.length && [calendar.source.sourceIdentifier isEqual:sourceID]) {
+        out[@"error"] = @"pending_read_only";
+    }
+    return out;
 }
 
 static NSDictionary *FTCall(NSDictionary *request) {

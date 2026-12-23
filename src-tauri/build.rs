@@ -19,6 +19,9 @@ fn main() {
         println!("cargo:rustc-link-lib=framework=Foundation");
         println!("cargo:rustc-link-lib=framework=EventKit");
         println!("cargo:rerun-if-changed=src/apple_reminders/native.h");
+        println!("cargo:rerun-if-changed=src/apple_reminders/native.m");
+        println!("cargo:rerun-if-changed=src/apple_reminders/policy.m");
+        println!("cargo:rerun-if-changed=src/apple_reminders/reminder_lookup.h");
         println!("cargo:rerun-if-changed=src/apple_reminders/policy.h");
         cc::Build::new()
             .files([

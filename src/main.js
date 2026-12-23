@@ -1,3 +1,4 @@
+import { createMovedChecks } from './phone/moved-checks.js';
 import { createSourceController } from './storage/source-controller.js';
 import { createLoginPreference } from './settings/login-preference.js';
 import { attachLoginPrompt } from './settings/login-prompt.js';
@@ -437,14 +438,19 @@ function setReminder(id, at) {
 
 // ---- Reminders: handed to the Rust side, which fires the notifications ----
 let lastTaskReminders = [];
+const movedChecks = createMovedChecks({check: () => phoneSync.checkMoved(), changed: syncReminders});
 const reminderBridge = createReminderBridge({ invoke,
   onError: error => console.error('Reminder schedule could not be updated', error),
 });
 function syncReminders() {
   if (!remindersReady) return;
-  if (dataLoaded) lastTaskReminders = visible(data)
-    .filter((it) => isActive(it) && it.remindAt && !it.notified && it.phoneReminderAt !== it.remindAt && !phoneSync.manages(it))
-    .map((it) => ({ id: it.id, text: it.text, at: it.remindAt }));
+  if (dataLoaded && phoneSync.canSchedule()) {
+    const active = visible(data).filter(it => isActive(it) && it.remindAt && !it.notified);
+    const delegated = it => it.phoneReminderAt === it.remindAt || phoneSync.manages(it);
+    movedChecks.track(active.filter(delegated));
+    lastTaskReminders = active.filter(it => !delegated(it) || movedChecks.confirmed(it))
+      .map(it => ({ id: it.id, text: it.text, at: it.remindAt }));
+  }
   const list = [...lastTaskReminders];
   const countdown = timers.reminder();
   if (countdown) list.push(countdown);
@@ -569,10 +575,6 @@ document.addEventListener("keydown", (e) => {
 
 window.addEventListener("focus", () => { if (storageLocked) return; renderDate(); render(false); if (shell.captureActive()) quickCapture.focus(); else workspace.focus(); });
 setInterval(() => render(false), 60e3); // refresh "due" highlighting
-setInterval(() => {
-  if (!dataLoaded || storageLocked) return;
-  void phoneSync.sync();
-}, 30e3);
 // The directory watcher handles arrivals; retry a missed or failed capture import here.
 setInterval(() => {
   if (!dataLoaded || storageLocked) return;

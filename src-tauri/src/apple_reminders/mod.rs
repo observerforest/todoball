@@ -4,6 +4,14 @@
 
 #[cfg(any(target_os = "macos", test))]
 mod model;
+#[cfg(target_os = "macos")]
+mod reconcile;
+#[cfg(target_os = "macos")]
+mod pairings;
+#[cfg(target_os = "macos")]
+mod pending;
+#[cfg(target_os = "macos")]
+mod read_only;
 
 use serde_json::{json, Value};
 #[cfg(target_os = "macos")]
@@ -13,21 +21,23 @@ use tauri::AppHandle;
 #[derive(Default)]
 pub struct AppleRemindersState {
     #[cfg(target_os = "macos")]
-    gate: Mutex<()>,
+    gate: Mutex<pairings::Pairings>,
 }
 
 #[cfg(not(target_os = "macos"))]
 fn unsupported() -> Value {
     json!({"supported":false,"authorization":"unsupported","enabled":false,"calendarId":null,
         "calendarTitle":null,"sourceTitle":null,"calendars":[],"sources":[],"managedIds":[],
-        "managedReminders":[],"pendingIds":[],"lastSyncedAt":null,"error":null})
+        "managedReminders":[],"movedReminders":[],"pendingIds":[],"lastSyncedAt":null,"error":null})
 }
 
 #[cfg(target_os = "macos")]
 mod mac {
     use super::*;
+    use super::pairings::Pairings;
     use super::model::{parse_tasks, Config, MirrorItem};
-    use std::collections::BTreeSet;
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
     use std::ffi::{CStr, CString};
     use std::fs;
     use std::os::raw::c_char;
@@ -85,21 +95,23 @@ mod mac {
     fn save(path: &Path, config: &Config) -> Result<(), String> {
         let parent = path.parent().ok_or("settings_unavailable")?;
         fs::create_dir_all(parent).map_err(|_| "settings_write_failed")?;
-        let name = path.file_name().and_then(|name| name.to_str()).ok_or("settings_unavailable")?;
-        let temporary = path.with_file_name(format!(".{name}.tmp"));
         let bytes = serde_json::to_vec(config).map_err(|_| "settings_write_failed")?;
-        fs::write(&temporary, bytes).map_err(|_| "settings_write_failed")?;
-        fs::rename(&temporary, path).map_err(|_| "settings_write_failed".into())
+        if fs::read(path).is_ok_and(|previous| previous == bytes) { return Ok(()); }
+        let mut temporary = tempfile::NamedTempFile::new_in(parent).map_err(|_| "settings_write_failed")?;
+        temporary.write_all(&bytes).and_then(|_| temporary.as_file().sync_all()).map_err(|_| "settings_write_failed")?;
+        temporary.persist(path).map(|_| ()).map_err(|_| "settings_write_failed".into())
     }
 
     /// The in-process gate also needs an advisory file lock: an old installed
     /// copy and a newly launched copy can otherwise both create the same alarm.
     /// Closing the descriptor releases flock even after a crash.
-    fn process_lock(path: &Path) -> Result<fs::File, String> {
+    fn process_lock(path: &Path, read_only: bool) -> Result<fs::File, String> {
         let parent = path.parent().ok_or("settings_unavailable")?;
-        fs::create_dir_all(parent).map_err(|_| "settings_unavailable")?;
-        let file = fs::OpenOptions::new().read(true).write(true).create(true)
+        if !read_only { fs::create_dir_all(parent).map_err(|_| "settings_unavailable")?; }
+        let file = fs::OpenOptions::new().read(true).write(!read_only).create(!read_only)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
             .open(parent.join("apple-reminders.lock")).map_err(|_| "settings_unavailable")?;
+        if !file.metadata().is_ok_and(|meta| meta.is_file()) { return Err("settings_unavailable".into()); }
         const LOCK_EX: i32 = 2;
         const LOCK_NB: i32 = 4;
         if unsafe { flock(file.as_raw_fd(), LOCK_EX | LOCK_NB) } != 0 { return Err("sync_busy".into()); }
@@ -116,21 +128,24 @@ mod mac {
         let selected = native_status["calendars"].as_array().and_then(|calendars| calendars.iter()
             .find(|calendar| calendar["id"].as_str() == config.calendar_id.as_deref()));
         let mut managed = Vec::new();
-        if authorized && selected.is_some() {
-            for id in &config.managed_ids {
-                if let Some(item) = config.applied.get(id).and_then(|signature| serde_json::from_str::<MirrorItem>(signature).ok()) {
-                    if item.active() { managed.push(json!({"id":id,"at":item.remind_at})); }
-                }
+        // A later access failure cannot undo a previous successful handoff.
+        // Moved alarms, however, always require live evidence from this pass.
+        for id in &config.managed_ids {
+            if let Some(item) = config.applied.get(id).and_then(|signature| serde_json::from_str::<MirrorItem>(signature).ok()) {
+                if item.active() { managed.push(json!({"id":id,"at":item.remind_at})); }
             }
         }
         let managed_ids: Vec<_> = managed.iter().map(|item| item["id"].clone()).collect();
+        // Only a sync receipt may authorize a follow-up. A status error
+        // cannot prove whether a previous write committed.
         let error = if config.enabled && authorized && selected.is_none() { json!("calendar_unavailable") }
+            else if matches!(native_status["error"].as_str(), Some("pending_read_only" | "fetch_failed" | "fetch_timeout")) { json!("native_error") }
             else { native_status.get("error").cloned().unwrap_or(Value::Null) };
         json!({"supported":true,"authorization":native_status["authorization"],"enabled":config.enabled,
             "calendarId":config.calendar_id,"calendarTitle":selected.map(|c| &c["title"]),
             "sourceTitle":selected.map(|c| &c["sourceTitle"]),"calendars":native_status["calendars"],
             "sources":native_status["sources"],"managedIds":managed_ids,"managedReminders":managed,
-            "pendingIds":[],"lastSyncedAt":config.last_synced_at,"error":error})
+            "movedReminders":[],"pendingIds":[],"lastSyncedAt":config.last_synced_at,"error":error})
     }
 
     fn current_status(config: &Config) -> Result<Value, String> {
@@ -149,53 +164,108 @@ mod mac {
         config.calendar_id = Some(calendar_id); config.enabled = true; Ok(())
     }
 
-    fn sync(tasks: Option<&str>, config: &mut Config, path: &Path) -> Result<Value, String> {
-        let initial = current_status(config)?;
+    fn sync(tasks: Option<&str>, config: &mut Config, path: &Path, read_only: bool, pairs: &mut Pairings) -> Result<Value, String> {
+        sync_using(tasks, config, path, read_only, pairs, native)
+    }
+
+    fn sync_using(tasks: Option<&str>, config: &mut Config, path: &Path, read_only: bool,
+                  pairs: &mut Pairings, mut call: impl FnMut(Value) -> Result<Value, String>) -> Result<Value, String> {
+        let initial = status(config, call(json!({"operation":"status"}))?);
         if !config.enabled || initial["authorization"] != "authorized" || !initial["error"].is_null() {
             return Ok(initial);
         }
         let items = parse_tasks(tasks.ok_or("tasks_unavailable")?)?;
+        let prior = pairs.prepare(config, &items)?;
         let mut entries = Vec::with_capacity(items.len());
         for item in &items {
             entries.push(json!({"item":item,"signature":item.signature()?,
-                "previousSignature":config.applied.get(&item.id),"previouslyManaged":config.managed_ids.contains(&item.id)}));
+                "previousSignature":prior.applied.get(&item.id),"previouslyManaged":prior.managed_ids.contains(&item.id)}));
         }
-        let result = native(json!({"operation":"sync","calendarId":config.calendar_id,"entries":entries}))?;
-        if let Some(error) = result["error"].as_str() {
+        let result = call(json!({"operation":"sync","calendarId":config.calendar_id,"entries":entries,
+            "appleItemIds":prior.apple_item_ids,"retry":read_only}))?;
+        if let Some(error) = result["error"].as_str().filter(|error| *error != "pending_read_only") {
+            // Fetch failure is retryable only before any item was processed.
+            if matches!(error, "fetch_failed" | "fetch_timeout") && !result.as_object().is_some_and(|body| body.len() == 1) {
+                return Err("native_error".into());
+            }
             let mut failed = initial; failed["error"] = json!(error);
-            failed["managedIds"] = json!([]); failed["managedReminders"] = json!([]);
             return Ok(failed);
         }
-        if let Some(applied) = result["applied"].as_array() {
-            for entry in applied {
-                let id = entry["id"].as_str().ok_or("native_error")?;
-                let signature = entry["signature"].as_str().ok_or("native_error")?;
-                config.applied.insert(id.to_owned(), signature.to_owned());
-            }
-        }
-        let managed = result["managedReminders"].as_array().ok_or("native_error")?;
-        config.managed_ids = managed.iter().filter_map(|entry| entry["id"].as_str().map(str::to_owned)).collect::<BTreeSet<_>>();
         let pending = result["pendingIds"].as_array().ok_or("native_error")?;
         let errors = result["errors"].as_array().ok_or("native_error")?;
-        if pending.is_empty() && errors.is_empty() {
-            config.last_synced_at = Some(SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_| "clock_unavailable")?.as_millis() as i64);
+        let observed = reconcile::observe(&items, &result, &prior)?;
+        let awaiting = result["error"] == "pending_read_only";
+        if awaiting { pending::validate(&items, &result, &prior, read_only)?; }
+        let mut changed = false;
+        if !read_only {
+            let mut next = reconcile::reconcile(&items, &result, &observed, config)?;
+            if next != *config {
+                if awaiting && load(path, &config.store_identity)? != *config {
+                    return Err("data_conflict".into());
+                }
+                changed = true;
+                if pending.is_empty() && errors.is_empty() {
+                    next.last_synced_at = Some(SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_| "clock_unavailable")?.as_millis() as i64);
+                }
+                *config = next;
+                save(path, config)?;
+            }
         }
-        save(path, config)?;
-        let mut output = current_status(config)?;
+        let mut output = status(config, call(json!({"operation":"status"}))?);
+        if output["authorization"] != "authorized" || !output["error"].is_null() { return Ok(output); }
         output["pendingIds"] = json!(pending);
-        output["error"] = errors.first().and_then(|entry| entry["code"].as_str()).map_or(Value::Null, |code| json!(code));
-        // Keep successful IDs on a partial failure. Failed IDs are absent, so
-        // their desktop fallback remains active until a later successful sync.
+        if let Some(error) = errors.first() {
+            output["error"] = match error["code"].as_str() {
+                Some("duplicate_reminder" | "save_failed") => error["code"].clone(),
+                _ => json!("native_error"),
+            };
+            return Ok(output);
+        }
+        if awaiting {
+            if !pending::same_list(&initial, &output) { return Err("calendar_unavailable".into()); }
+            if !read_only {
+                // Keep the process lock through the final status check and
+                // verify the exact bytes produced by any settings write.
+                let valid = if changed {
+                    fs::read(path).map_err(|_| "settings_unavailable")?
+                        == serde_json::to_vec(config).map_err(|_| "invalid_sync_settings")?
+                } else {
+                    load(path, &config.store_identity)? == *config
+                };
+                if !valid { return Err("data_conflict".into()); }
+            }
+            output["error"] = json!("pending_read_only");
+        }
+        if read_only {
+            pairs.remember(&items, &observed, &result)?;
+            for verified in observed.managed {
+                let managed = output["managedReminders"].as_array_mut().ok_or("native_error")?;
+                if !managed.iter().any(|entry| entry["id"] == verified.id && entry["at"] == verified.at) {
+                    managed.push(json!(verified));
+                    output["managedIds"].as_array_mut().ok_or("native_error")?.push(json!(verified.id));
+                }
+            }
+        }
+        output["movedReminders"] = json!(observed.moved);
         Ok(output)
     }
 
-    fn sync_with_status(tasks: Option<&str>, config: &mut Config, path: &Path) -> Result<Value, String> {
-        match sync(tasks, config, path) {
-            Ok(output) => Ok(output),
+    fn sync_with_status(tasks: Option<&str>, config: &mut Config, path: &Path, allow_recheck: bool, pairs: &mut Pairings) -> Result<Value, String> {
+        match sync(tasks, config, path, false, pairs) {
+            Ok(mut output) => {
+                // Enable and create-list have already performed a write.
+                if !allow_recheck {
+                    match output["error"].as_str() {
+                        Some("fetch_failed" | "fetch_timeout") => output["error"] = json!("native_error"),
+                        Some("pending_read_only") => output["error"] = Value::Null,
+                        _ => {}
+                    }
+                }
+                Ok(output)
+            }
             Err(error) => {
                 let mut output = current_status(config)?;
                 output["error"] = json!(error);
-                output["managedIds"] = json!([]); output["managedReminders"] = json!([]);
                 Ok(output)
             }
         }
@@ -212,12 +282,28 @@ mod mac {
 
     pub fn run(app: AppHandle, operation: String, argument: Option<String>) -> Result<Value, String> {
         let state = app.state::<AppleRemindersState>();
-        let _guard = state.gate.lock().map_err(|_| "sync_busy")?;
+        let observing = operation == "retry";
+        let mut pairs = if observing { state.gate.try_lock().map_err(|_| "sync_busy")? }
+            else { state.gate.lock().map_err(|_| "sync_busy")? };
         let directory = fs::canonicalize(&crate::storage::Storage::required(&app)?.dir).map_err(|_| "tasks_unavailable")?;
         let (settings_path, identity) = path(&app, &directory)?;
-        let _process_guard = process_lock(&settings_path)?;
+        let _process_guard = process_lock(&settings_path, observing)?;
+        if observing {
+            let before = fs::read(&settings_path).map_err(|_| "settings_unavailable")?;
+            let mut config = load(&settings_path, &identity)?;
+            if !config.enabled { return current_status(&config); }
+            let snapshot = read_only::snapshot(&directory)?;
+            let mut checked = pairs.clone();
+            let result = sync(Some(&snapshot), &mut config, &settings_path, true, &mut checked)?;
+            let current = crate::storage::Storage::required(&app)?;
+            if fs::canonicalize(&current.dir).map_err(|_| "tasks_unavailable")? != directory { return Err("data_conflict".into()); }
+            read_only::unchanged(&directory, &snapshot, &settings_path, &before)?;
+            *pairs = checked;
+            return Ok(result);
+        }
         let mut config = load(&settings_path, &identity)?;
         let uses_tasks = matches!(operation.as_str(), "enable" | "createList") || operation == "sync" && config.enabled;
+        let library = (operation == "sync" && config.enabled).then(|| pending::Library::capture(&directory)).transpose()?;
         let act = |tasks: Option<&str>| match operation.as_str() {
             "status" => current_status(&config),
             "connect" => Ok(status(&config, native(json!({"operation":"connect"}))?)),
@@ -225,7 +311,7 @@ mod mac {
             "enable" => {
                 let native_status = native(json!({"operation":"status"}))?;
                 enable(&mut config, argument.ok_or("calendar_unavailable")?, &native_status)?;
-                save(&settings_path, &config)?; sync_with_status(tasks, &mut config, &settings_path)
+                save(&settings_path, &config)?; sync_with_status(tasks, &mut config, &settings_path, false, &mut pairs)
             }
             "createList" => {
                 // Reconnection is safe; a different list needs an explicit
@@ -235,9 +321,16 @@ mod mac {
                 if let Some(error) = result["error"].as_str() { return Err(error.to_owned()); }
                 let id = result["createdCalendarId"].as_str().ok_or("calendar_create_failed")?.to_owned();
                 enable(&mut config, id, &result)?; save(&settings_path, &config)?;
-                sync_with_status(tasks, &mut config, &settings_path)
+                sync_with_status(tasks, &mut config, &settings_path, false, &mut pairs)
             }
-            "sync" => sync_with_status(tasks, &mut config, &settings_path),
+            "sync" => {
+                let output = sync_with_status(tasks, &mut config, &settings_path, true, &mut pairs)?;
+                if output["error"] == "pending_read_only" {
+                    let current = crate::storage::Storage::required(&app)?;
+                    library.ok_or("tasks_unavailable")?.verify(&current.dir, tasks.ok_or("tasks_unavailable")?)?;
+                }
+                Ok(output)
+            }
             _ => Err("invalid_operation".into()),
         };
         if uses_tasks {
@@ -248,7 +341,36 @@ mod mac {
 
     #[cfg(test)]
     mod tests {
+        include!("sync_tests.rs");
         use super::*;
+
+        #[test]
+        fn revocation_or_missing_calendar_keeps_previously_managed_times() {
+            let mut config = Config::fresh();
+            config.calendar_id = Some("synthetic".into());
+            config.enabled = true;
+            let item: MirrorItem = serde_json::from_value(json!({"id":"id","text":"task",
+                "remindAt":1000,"status":"todo","deleted":false})).unwrap();
+            config.applied.insert("id".into(), item.signature().unwrap());
+            config.managed_ids.insert("id".into());
+            for authorization in ["denied", "unavailable", "authorized"] {
+                let output = status(&config, json!({"authorization":authorization,"calendars":[]}));
+                assert_eq!(output["managedReminders"], json!([{"id":"id","at":1000}]));
+                assert_eq!(output["movedReminders"], json!([]));
+            }
+        }
+
+        #[test]
+        fn a_second_identical_save_does_not_replace_the_settings_file() {
+            use std::os::unix::fs::MetadataExt;
+            let directory = tempfile::tempdir().unwrap();
+            let path = directory.path().join("settings.json");
+            let config = Config::fresh();
+            save(&path, &config).unwrap();
+            let original = fs::File::open(&path).unwrap();
+            save(&path, &config).unwrap();
+            assert_eq!(original.metadata().unwrap().ino(), fs::metadata(&path).unwrap().ino());
+        }
 
         #[test]
         fn newer_store_never_dispatches_an_eventkit_operation() {
@@ -310,4 +432,6 @@ pub async fn apple_reminders_create_list(app: AppHandle, source_id: String) -> R
 #[tauri::command]
 pub async fn apple_reminders_pause(app: AppHandle) -> Result<Value, String> { execute(app, "pause", None).await }
 #[tauri::command]
-pub async fn apple_reminders_sync(app: AppHandle) -> Result<Value, String> { execute(app, "sync", None).await }
+pub async fn apple_reminders_sync(app: AppHandle, retry: bool) -> Result<Value, String> {
+    execute(app, if retry { "retry" } else { "sync" }, None).await
+}

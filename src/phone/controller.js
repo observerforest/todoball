@@ -112,7 +112,7 @@ export function createPhoneSettings({ root, sync, invoke, preview }) {
     find('linked').textContent = state.calendarId ? t('phoneLinked', { source: state.sourceTitle || '—', calendar: state.calendarTitle || '—' }) : '';
     let key = state.enabled ? 'phoneReady' : state.calendarId ? 'phonePaused' : 'phoneIdle';
     if (state.pendingIds.length) key = 'phonePending';
-    if (state.error) key = 'phoneError';
+    if (state.error && state.error !== 'pending_read_only') key = 'phoneError';
     if (/calendar.*(missing|unavailable|not_found)/i.test(state.error || '')) key = 'phoneMissingList';
     if (['denied', 'restricted'].includes(state.authorization)) key = 'phoneDenied';
     else if (authorized && !state.sources.length && !state.calendars.length && !state.enabled) key = 'phoneNoLists';

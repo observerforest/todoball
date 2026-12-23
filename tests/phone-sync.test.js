@@ -27,7 +27,7 @@ test('an optional native exception or malformed status cannot interrupt app star
   assert.equal(observed, 2);
 });
 
-test('only the exact successfully mirrored alarm suppresses the desktop alert; sync failure restores fallback', async () => {
+test('only the exact successfully mirrored alarm suppresses the desktop alert; sync failure keeps existing proof', async () => {
   const sync = createPhoneSync({ preview: false, invoke: async command => {
     if (command === 'apple_reminders_sync') throw new Error('store unavailable');
     return status();
@@ -36,7 +36,7 @@ test('only the exact successfully mirrored alarm suppresses the desktop alert; s
   assert.equal(sync.manages({ id: 'one', remindAt: 9000 }), true);
   assert.equal(sync.manages({ id: 'one', remindAt: 10000 }), false);
   await sync.sync();
-  assert.equal(sync.manages({ id: 'one', remindAt: 9000 }), false);
+  assert.equal(sync.manages({ id: 'one', remindAt: 9000 }), true);
   assert.equal(sync.snapshot().error, 'unavailable');
 });
 
@@ -72,4 +72,129 @@ test('pause stops queued writes but retains exact alarm delegation; edited times
   assert.equal(calls.filter(x => x === 'apple_reminders_sync').length, 1);
   assert.equal(sync.manages({ id: 'one', remindAt: 9000 }), true);
   assert.equal(sync.manages({ id: 'one', remindAt: 10000 }), false);
+});
+
+function clockFixture(error) {
+  const calls = [], jobs = new Map();
+  let now = 0, id = 0, reply = status({calendarId:'a',error});
+  const sync = createPhoneSync({preview:false, now:()=>now,
+    schedule(fn,ms){jobs.set(++id,{fn,at:now+ms});return id;},cancel(key){jobs.delete(key);},
+    invoke:async (cmd,args)=>{
+      if (cmd === 'apple_reminders_status') return status({calendarId:'a'});
+      calls.push({cmd,args,now});
+      return reply;
+    },
+  });
+  return {sync, calls, jobs, reply(value){reply=value;}, async tick(time){
+    now=time;
+    for (const [key,job] of [...jobs]) if(job.at<=now){jobs.delete(key);job.fn();}
+    await nextTurn(); await nextTurn();
+  }};
+}
+
+test('rechecks only read at 30 and 120 seconds, with a two-call cap', async () => {
+  for (const reason of ['fetch_timeout','fetch_failed','pending_read_only']) {
+    const f=clockFixture(reason);
+    await f.sync.initialize(); f.sync.setDataReady(true); await f.sync.sync();
+    for (const t of [29000,30000,119000,120000,310000]) await f.tick(t);
+    assert.deepEqual(f.calls.map(c=>[c.now,c.args?.retry]),[[0,false],[30000,true],[120000,true]]);
+    assert.equal(f.jobs.size,0);
+  }
+});
+
+test('sleep, revoke, pause, success, unavailable data and ambiguous writes stop rechecks', async () => {
+  for (const outcome of ['sleep','revoke','pause','success','offline','save_failed','settings_write_failed','native_error']) {
+    const f=clockFixture(outcome.includes('_')?outcome:'fetch_failed');
+    await f.sync.initialize(); f.sync.setDataReady(true); await f.sync.sync();
+    if(outcome==='offline')f.sync.setDataReady(false);
+    if(outcome==='pause')await f.sync.pause();
+    if(outcome==='revoke')f.reply(status({authorization:'denied'}));
+    if(outcome==='success')f.reply(status({calendarId:'a'}));
+    if(outcome!=='sleep')await f.tick(30000);
+    await f.tick(outcome==='sleep'?300001:120000);
+    assert.equal(f.calls.filter(c=>c.args?.retry).length,Number(['success','revoke'].includes(outcome)),outcome);
+  }
+});
+
+test('enabling already syncs natively, and at due time only a fresh move is accepted',async () => {
+  const f=clockFixture(null);
+  await f.sync.initialize();f.sync.setDataReady(true);await f.sync.enable('a');
+  assert.equal(f.calls.length,1);
+  f.reply(status({calendarId:'a', movedReminders:[{id:'one',at:9000}]}));
+  assert.deepEqual(await f.sync.checkMoved(),[{id:'one',at:9000}]);
+  f.reply(status({calendarId:'a'}));
+  assert.deepEqual(await f.sync.checkMoved(),[]);
+  assert.equal(f.calls.at(-1).args.retry,true);
+});
+
+test('the first render cannot lose an overdue move to the startup sync',async ()=>{
+  const {createMovedChecks}=await import('../src/phone/moved-checks.js');
+  const calls=[];
+  const sync=createPhoneSync({preview:false,invoke:async (command,args)=>{
+    calls.push([command,args]);
+    return status({calendarId:'a',movedReminders:args?.retry?[{id:'one',at:9000}]:[]});
+  }});
+  const check=createMovedChecks({check:()=>sync.checkMoved(),changed(){},now:()=>10000});
+  const item={id:'one',remindAt:9000};
+  await sync.initialize();sync.setDataReady(true);
+  check.track([item]);
+  await sync.sync();
+  await nextTurn();
+  assert.equal(check.confirmed(item),true);
+  assert.equal(calls.filter(([,a])=>a?.retry).length,1);
+});
+
+test('cold-starting offline requires new ownership evidence before handing alarms to the desktop',async()=>{
+  const calls=[];
+  const sync=createPhoneSync({preview:false, invoke:async command=>{
+    calls.push(command);
+    if(calls.length===1)throw 'cloud_offline';
+    return status({calendarId:'a'});
+  }});
+  await sync.initialize();
+  sync.setDataReady(false);
+  sync.setDataReady(true);
+  assert.equal(sync.canSchedule?.(),false);
+  await sync.sync();
+  assert.equal(sync.canSchedule(),true);
+  assert.equal(sync.manages({id:'one',remindAt:9000}),true);
+  assert.deepEqual(calls,['apple_reminders_status','apple_reminders_status','apple_reminders_sync']);
+});
+
+test('a verified write and another pending phone item only recheck twice without a second normal sync',async()=>{
+  const f=clockFixture(null);
+  const waiting=status({calendarId:'a',pendingIds:['two'],error:'pending_read_only'});
+  f.reply(waiting);
+  await f.sync.initialize();f.sync.setDataReady(true);await f.sync.sync();
+  assert.equal(f.sync.manages({id:'one',remindAt:9000}),true);
+  await f.tick(30000);
+  f.reply(status({calendarId:'a',managedReminders:[{id:'one',at:9000},{id:'two',at:15000}]}));
+  await f.tick(120000);await f.tick(290000);
+  assert.equal(f.sync.manages({id:'two',remindAt:15000}),true);
+  assert.deepEqual(f.calls.map(c=>[c.cmd,c.now,c.args]),[
+    ['apple_reminders_sync',0,{retry:false}],
+    ['apple_reminders_sync',30000,{retry:true}],
+    ['apple_reminders_sync',120000,{retry:true}],
+  ]);
+  assert.equal(f.jobs.size,0);
+});
+
+test('enabling or creating an Apple list cannot arm a read retry even for a malformed pending response',async()=>{
+  for (const command of ['enable','createList']) {
+    const f=clockFixture('pending_read_only');
+    await f.sync.initialize();f.sync.setDataReady(true);
+    await f.sync[command]('a');
+    assert.equal(f.jobs.size,0);
+    await f.tick(30000);await f.tick(120000);
+    assert.equal(f.calls.length,1);
+  }
+});
+
+test('switching Apple lists or receiving an ambiguous result ends the observation window',async()=>{
+  for (const next of [{calendarId:'b',error:'pending_read_only'},{calendarId:'a',error:'native_error'}]) {
+    const f=clockFixture('pending_read_only');
+    await f.sync.initialize();f.sync.setDataReady(true);await f.sync.sync();
+    f.reply(status(next));await f.tick(30000);await f.tick(120000);
+    assert.deepEqual(f.calls.map(c=>c.args.retry),[false,true]);
+  }
 });
