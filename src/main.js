@@ -259,6 +259,7 @@ const sources = createSourceController({
   root: $('storage-source'), base: $('workspace-base'), invoke, enabled: !!T && /Mac/.test(navigator.platform),
   ready: () => dataLoaded, locked: () => storageLocked, reload, refresh: refreshStorageStatus,
   submit: item => repository.add(item),
+  serializePending: run => repository.replayPending(run),
   recorded: () => void login.recorded(),
 });
 const repository = createTaskRepository({

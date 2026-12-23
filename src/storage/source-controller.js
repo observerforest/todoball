@@ -4,15 +4,15 @@ import { createPendingSync } from './pending-sync.js';
 /**
  * Follow one selected Mac library. A watcher refresh can update the preview, but
  * only initial availability, recovery or an explicit sync may commit a batch.
- * @param {{root:HTMLElement,base:HTMLElement,invoke:Function,enabled:boolean,submit?:Function,ready:Function,locked:Function,reload:Function,refresh:Function,recorded?:Function}} options Main-window controls.
+ * @param {{root:HTMLElement,base:HTMLElement,invoke:Function,enabled:boolean,submit?:Function,serializePending?:Function,ready:Function,locked:Function,reload:Function,refresh:Function,recorded?:Function}} options Main-window controls.
  * @returns {object} Storage lifecycle handlers, explicit selection and shutdown barriers.
  */
-export function createSourceController({root,base,invoke,enabled,ready,locked,reload,refresh,submit,recorded = () => {}}) {
+export function createSourceController({root,base,invoke,enabled,ready,locked,reload,refresh,submit,serializePending,recorded = () => {}}) {
   let source = '', selecting = false, saveFailed = false, saving = null;
   let attempt = null;
   let sequence = 0, last = '', work = Promise.resolve(true), recoveryDue = true, recovery = 0, recovering = false;
   const panel = createSourcePanel({root,base,choose});
-  const pending = createPendingSync({invoke,changed:() => { render(); refresh(); },allowed:()=>ready() && !locked()});
+  const pending = createPendingSync({invoke,serializePending,changed:() => { render(); refresh(); },allowed:()=>ready() && !locked()});
   function render() { panel({source,selecting,saveFailed,pending:pending.snapshot()}); }
   async function choose(value) {
     if (selecting || source !== 'choose' || locked()) return;

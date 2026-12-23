@@ -13,15 +13,17 @@ function sameValue(a, b) {
 /**
  * A single main-window pass. The native side also enforces the batch deadline,
  * task lock, exact cloud snapshot, original pending file and read-back.
- * @param {{invoke:Function,changed:Function,now?:Function,allowed?:Function}} options Bridge, UI updates and current availability.
+ * @param {{invoke:Function,changed:Function,now?:Function,allowed?:Function,serializePending?:Function}} options Bridge, UI updates, availability and the shared task write queue.
  * @returns {object} Explicit start, offline preview and lifecycle barriers. No timers or automatic retries.
  */
-export function createPendingSync({invoke, changed, now = Date.now, allowed = () => true}) {
+export function createPendingSync({invoke, changed, now = Date.now, allowed = () => true, serializePending = run => run()}) {
   let items = [], failed = false, more = false, running = null, written = false;
   const snapshot = () => ({ items, failed, more, busy: !!running, written });
   async function process(commit) {
+    written = false;
+    if (commit && !allowed()) return false;
     const deadline = now() + 30000;
-    written = failed = more = false;
+    failed = more = false;
     try {
       const batch = await invoke('read_pending_captures');
       if (!Array.isArray(batch) || batch.length > 32 || new Set(batch.map(it => it.id)).size !== batch.length) throw Error('invalid_batch');
@@ -53,7 +55,8 @@ export function createPendingSync({invoke, changed, now = Date.now, allowed = ()
   function request(commit) {
     if (running && inspecting && commit) return running.then(() => request(true));
     if (!running) inspecting = !commit;
-    if (!running) running = Promise.resolve().then(() => process(commit))
+    if (!running) running = Promise.resolve().then(() =>
+      commit ? serializePending(() => process(true)) : process(false))
       .finally(() => { running = null; changed(); });
     return running;
   }

@@ -16,7 +16,7 @@ export async function readTaskSnapshot(invoke) {
  * Serialize local saves and retry changed disk versions without losing in-flight edits.
  * Failed edits remain pending in memory only; callers must keep the app open for recovery.
  * @param {{invoke: Function, getData: Function, setData: Function, onSaved?: Function, onQueued?: Function, onUnavailable?: Function, wait?: Function, attempts?: number}} options Data access, lifecycle callbacks and bounded retry controls.
- * @returns {{read: Function, save: Function, flush: Function, drainForUpdate: Function, drainForQuit: Function, add: Function, patchIf: Function, transact: Function, hasPending: Function}} Adds are acknowledged after storage, deduplicated by ID and serialized with ordinary saves. Failed writes reject without adding the draft to memory.
+ * @returns {{read: Function, save: Function, flush: Function, drainForUpdate: Function, drainForQuit: Function, add: Function, replayPending: Function, patchIf: Function, transact: Function, hasPending: Function}} Adds are acknowledged after storage, deduplicated by ID and serialized with ordinary saves. Failed writes reject without adding the draft to memory.
  */
 export function createTaskRepository({ invoke, getData, setData, onSaved = () => {}, onQueued = () => {}, onUnavailable = () => {},
   wait = ms => new Promise(resolve => setTimeout(resolve, ms)), attempts = 5 }) {
@@ -262,6 +262,9 @@ export function createTaskRepository({ invoke, getData, setData, onSaved = () =>
       return quitting;
     },
     add(item) { return enqueue(() => add(item)); },
+    // Native replay pins the task file across the whole batch. Even an ordinary
+    // importer save would replace it. Reload only after releasing this queue.
+    replayPending(run) { return enqueue(run); },
     patchIf(id, expected, changes) {
       const action = () => patch(id, expected, changes);
       return enqueue(action, action);
