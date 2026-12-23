@@ -198,3 +198,45 @@ test('switching Apple lists or receiving an ambiguous result ends the observatio
     assert.deepEqual(f.calls.map(c=>c.args.retry),[false,true]);
   }
 });
+
+test('a duplicate leaves an independently verified move visible without arming retries', async () => {
+  const f = clockFixture('duplicate_reminder');
+  await f.sync.initialize(); f.sync.setDataReady(true); await f.sync.sync();
+  const moved = { id: 'two', at: 15000 };
+  const partial = { calendarId: 'a', error: 'duplicate_reminder', movedReminders: [moved],
+    managedReminders: [{ id: 'one', at: 9000 }, moved] };
+  f.reply(status(partial));
+  assert.deepEqual(await f.sync.checkMoved(), [moved]);
+  assert.equal(f.sync.snapshot().error, 'duplicate_reminder');
+  assert.equal(f.sync.manages({ id: 'two', remindAt: 15000 }), true);
+  assert.equal(f.jobs.size, 0);
+  assert.deepEqual(f.calls.map(c => c.args.retry), [false, true]);
+  f.reply(status({ ...partial, movedReminders: [{ ...moved, at: 15001 }] }));
+  assert.deepEqual(await f.sync.checkMoved(), []);
+  for (const error of ['save_failed', 'native_error', 'data_conflict']) {
+    f.reply(status({ ...partial, error }));
+    assert.deepEqual(await f.sync.checkMoved(), []);
+  }
+});
+
+test('a separate pending phone item still gets two bounded read-only checks next to a duplicate', async () => {
+  const waiting = status({ calendarId: 'a', error: 'duplicate_reminder', pendingIds: ['two'] });
+  const f = clockFixture(null);
+  f.reply(waiting);
+  await f.sync.initialize(); f.sync.setDataReady(true); await f.sync.sync();
+  await f.tick(30000);
+  f.reply({ ...waiting, pendingIds: [], managedReminders: [{ id: 'two', at: 15000 }] });
+  await f.tick(120000); await f.tick(310000);
+  assert.deepEqual(f.calls.map(c => [c.now, c.args.retry]), [[0, false], [30000, true], [120000, true]]);
+  assert.equal(f.sync.manages({ id: 'two', remindAt: 15000 }), true);
+  assert.equal(f.sync.snapshot().error, 'duplicate_reminder');
+  assert.equal(f.jobs.size, 0);
+
+  for (const stop of [{ pendingIds: [] }, { error: 'save_failed' }, { error: 'native_error' }, { calendarId: 'b' }]) {
+    const g = clockFixture(null);
+    g.reply(waiting);
+    await g.sync.initialize(); g.sync.setDataReady(true); await g.sync.sync();
+    g.reply({ ...waiting, ...stop }); await g.tick(30000); await g.tick(120000);
+    assert.deepEqual(g.calls.map(c => c.args.retry), [false, true]);
+  }
+});

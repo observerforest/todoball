@@ -10,10 +10,14 @@ use std::path::Path;
 
 pub(super) fn validate(items: &[MirrorItem], result: &Value, prior: &Config, read_only: bool) -> Result<(), String> {
     let pending = result["pendingIds"].as_array().ok_or("native_error")?;
-    if pending.is_empty() || !result["errors"].as_array().is_some_and(Vec::is_empty) {
-        return Err("native_error".into());
-    }
+    if pending.is_empty() { return Err("native_error".into()); }
     let mut remaining: BTreeMap<_, _> = items.iter().map(|item| (item.id.as_str(), item)).collect();
+    for error in result["errors"].as_array().ok_or("native_error")? {
+        let id = error["id"].as_str().ok_or("native_error")?;
+        if error["code"] != "duplicate_reminder" || remaining.remove(id).is_none() {
+            return Err("native_error".into());
+        }
+    }
     for applied in result["applied"].as_array().ok_or("native_error")? {
         let id = applied["id"].as_str().ok_or("native_error")?;
         let item = remaining.remove(id).ok_or("native_error")?;

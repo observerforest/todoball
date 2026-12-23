@@ -105,7 +105,14 @@ export function createPhoneSync({ invoke, preview, now = Date.now, schedule = se
         && now() - started <= 30000;
       if (!valid()) return [];
       const ok = await execute('apple_reminders_sync', { retry:true }, valid, valid);
-      if (!ok || !valid() || (state.error && state.error !== 'pending_read_only')) return [];
+      if (!ok || !valid()) return [];
+      // The native pass isolates duplicate markers by task and returns only
+      // independent, verified moves. Keep displaying the duplicate warning.
+      if (state.error === 'duplicate_reminder') {
+        const managed = new Map(state.managedReminders.map(entry => [entry.id, entry.at]));
+        return state.movedReminders.filter(move => managed.get(move.id) === move.at);
+      }
+      if (state.error && state.error !== 'pending_read_only') return [];
       return state.movedReminders;
     },
     sync,

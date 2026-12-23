@@ -41,7 +41,16 @@ fn mixed_sync(case: &str) -> Result<Value, String> {
     receipt["appleItemIds"] = json!({"desktop":"apple-number"});
     receipt["error"] = json!("pending_read_only");
     receipt["pendingIds"] = json!(["phone"]);
+    if case.starts_with("duplicate") {
+        receipt["errors"] = json!([{"id":"desktop","code":"duplicate_reminder"}]);
+        receipt["applied"] = json!([]);
+        receipt["managedReminders"] = json!([]);
+        receipt["appleItemIds"] = json!({});
+    }
     match case {
+        "duplicate_no_proof" => receipt["error"] = Value::Null,
+        "duplicate_overlap" => receipt["errors"][0]["id"] = json!("phone"),
+        "duplicate_write_failure" => receipt["errors"][0]["code"] = json!("save_failed"),
         "overlap" => receipt["pendingIds"] = json!(["desktop","phone"]),
         "repeated" => receipt["pendingIds"] = json!(["phone","phone"]),
         "repeated_applied" => receipt["applied"] = json!([receipt["applied"][0],receipt["applied"][0]]),
@@ -75,29 +84,44 @@ fn mixed_sync(case: &str) -> Result<Value, String> {
             match case {
                 "lost_access" => next["authorization"] = json!("denied"),
                 "new_list" => next["calendars"][0]["id"] = json!("other"),
-                "new_source" => next["calendars"][0]["sourceId"] = json!("other"),
+                "new_source" | "duplicate_new_source" => next["calendars"][0]["sourceId"] = json!("other"),
                 "status_error" => next["error"] = json!("pending_read_only"),
                 "status_fetch_error" => next["error"] = json!("fetch_failed"),
-                "replaced" => fs::write(&settings, b"{}").unwrap(),
+                "replaced" | "duplicate_replaced" => fs::write(&settings, b"{}").unwrap(),
                 _ => {}
             }
         }
         Ok(next)
     })?;
-    if case == "ok" {
-        assert_eq!(load(&settings, "")?.apple_item_ids["desktop"], "apple-number");
+    if matches!(case, "ok" | "duplicate") {
+        if case == "ok" { assert_eq!(load(&settings, "")?.apple_item_ids["desktop"], "apple-number"); }
         let before = fs::read(&settings).unwrap();
         for _ in 0..2 {
-            sync_using(Some(&raw), &mut config, &settings, true, &mut pairs, |request| {
+            let rechecked = sync_using(Some(&raw), &mut config, &settings, true, &mut pairs, |request| {
                 if request["operation"] == "status" { return Ok(status.clone()); }
                 assert_eq!(request["operation"], "sync");
                 assert_eq!(request["retry"], true);
                 Ok(receipt.clone())
             })?;
+            assert_eq!(rechecked["pendingIds"], json!(["phone"]));
+            assert_eq!(rechecked["error"], result["error"]);
             read_only::unchanged(temp.path(), &raw, &settings, &before)?;
         }
     }
     Ok(result)
+}
+
+#[test]
+fn only_an_independent_confirmed_phone_wait_can_coexist_with_a_duplicate() {
+    let result = mixed_sync("duplicate").unwrap();
+    assert_eq!(result["error"], "duplicate_reminder");
+    assert_eq!(result["pendingIds"], json!(["phone"]));
+    for case in ["duplicate_no_proof", "duplicate_overlap", "duplicate_write_failure",
+                 "duplicate_new_source", "duplicate_replaced"] {
+        if let Ok(result) = mixed_sync(case) {
+            assert_eq!(result["pendingIds"], json!([]), "{case}");
+        }
+    }
 }
 
 #[test]
@@ -320,4 +344,75 @@ fn a_delayed_phone_handoff_is_reused_in_this_session_without_writing_settings() 
         if phase < 2 { assert_eq!(serde_json::to_vec(&config).unwrap(), before); }
         assert!(!path.exists() && !output.to_string().contains("late-id"));
     }
+}
+
+fn duplicate_sync(path: &Path, pairs: &mut Pairings, phase: &str) -> Result<Value, String> {
+    let duplicate = synthetic_item("duplicate", 8000);
+    let mut phone = synthetic_item("phone", 9000);
+    phone.apple_reminder = true;
+    let mut items = vec![&duplicate, &phone];
+    let failed = synthetic_item("failed", 11000);
+    if phase == "failed" { items.push(&failed); }
+    let raw = json!({"version":1,"items":items}).to_string();
+    let mut config = synthetic_config(&duplicate);
+    let mut synced = false;
+    sync_using(Some(&raw), &mut config, path, true, pairs, |request| {
+        if request["operation"] == "status" {
+            let mut status = json!({"authorization":"authorized","calendars":[{"id":"list","sourceId":"source"}]});
+            if synced && phase == "new_source" { status["calendars"][0]["sourceId"] = json!("changed"); }
+            if synced && phase == "revoked" { status["authorization"] = json!("denied"); }
+            return Ok(status);
+        }
+        assert!(!synced && request["operation"] == "sync" && request["retry"] == true);
+        synced = true;
+        let mut result = observed(&phone);
+        result["errors"] = json!([{"id":"duplicate","code":"duplicate_reminder"}]);
+        if phase == "match" {
+            assert!(request["appleItemIds"]["phone"].is_null());
+            result["applied"] = json!([]);
+            result["appleItemIds"] = json!({"phone":"late-id"});
+        } else {
+            assert_eq!(request["appleItemIds"]["phone"], "late-id");
+            result["movedReminders"] = result["managedReminders"].clone();
+            match phase {
+                "overlap" => result["errors"][0]["id"] = json!("phone"),
+                "foreign" => result["errors"][0]["id"] = json!("foreign"),
+                "failed" => result["errors"].as_array_mut().unwrap().push(json!({"id":"failed","code":"save_failed"})),
+                _ => {}
+            }
+        }
+        Ok(result)
+    })
+}
+
+#[test]
+fn a_duplicate_does_not_mask_an_independent_read_only_handoff_or_later_move() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("settings.json");
+    let mut pairs = Pairings::default();
+    let seen = duplicate_sync(&path, &mut pairs, "match").unwrap();
+    assert_eq!(seen["error"], "duplicate_reminder");
+    assert!(seen["managedReminders"].as_array().unwrap().contains(&json!({"id":"phone","at":9000})));
+    assert_eq!(seen["movedReminders"], json!([]));
+    let moved = duplicate_sync(&path, &mut pairs, "moved").unwrap();
+    assert_eq!(moved["error"], "duplicate_reminder");
+    assert_eq!(moved["movedReminders"], json!([{"id":"phone","at":9000}]));
+    assert!(!path.exists() && !moved.to_string().contains("late-id"));
+}
+
+#[test]
+fn ambiguous_duplicate_batches_cannot_authorize_a_move() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("settings.json");
+    let mut pairs = Pairings::default();
+    duplicate_sync(&path, &mut pairs, "match").unwrap();
+    let failed = duplicate_sync(&path, &mut pairs, "failed").unwrap();
+    assert_eq!(failed["error"], "save_failed");
+    assert_eq!(failed["movedReminders"], json!([]));
+    for phase in ["overlap","foreign","new_source","revoked"] {
+        if let Ok(result) = duplicate_sync(&path, &mut pairs, phase) {
+            assert_eq!(result["movedReminders"], json!([]), "{phase}");
+        }
+    }
+    assert!(!path.exists());
 }

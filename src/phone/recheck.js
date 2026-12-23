@@ -17,8 +17,9 @@ export function createRecheck({ read, status, now, schedule, cancel }) {
     const turn = generation, calendar = status().calendarId;
     const eligible = () => {
       const current = status();
+      const waiting = current.error === 'duplicate_reminder' && current.pendingIds?.length > 0;
       return turn === generation && current.enabled && calendar && current.calendarId === calendar
-        && current.authorization === 'authorized' && retryable.has(current.error) && now() >= started;
+        && current.authorization === 'authorized' && (retryable.has(current.error) || waiting) && now() >= started;
     };
     function arm(index) {
       if (!eligible() || index >= 2 || now() - started > 270000) return;
@@ -28,7 +29,7 @@ export function createRecheck({ read, status, now, schedule, cancel }) {
         // Reserve the full native fetch timeout and skip a second missed slot after sleep.
         const valid = () => eligible() && now() - started <= 270000;
         if (!valid()) return;
-        await read(valid, () => eligible() && now() - started <= 300000);
+        if (!await read(valid, () => eligible() && now() - started <= 300000)) return;
         if (index === 0 && now() < started + 120000) arm(1);
       }, Math.max(0, target - now()));
     }

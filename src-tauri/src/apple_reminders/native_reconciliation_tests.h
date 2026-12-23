@@ -128,6 +128,24 @@ static void FTTestPending(void) {
     FTSync((EKEventStore *)store, retry);
     assert(store.saves == 1 && store.removals == 0);
 
+    FTFakeStore *mixed = FTTestStore();
+    FTRun(mixed, other, nil, NO);
+    FTFakeReminder *copy = [[FTFakeReminder alloc] init];
+    copy.URL = mixed.reminders.firstObject.URL;
+    [mixed.reminders addObject:copy];
+    for (NSDictionary *pass in @[request, retry]) {
+        NSDictionary *partial = FTSync((EKEventStore *)mixed, pass);
+        assert([partial[@"error"] isEqual:@"pending_read_only"]);
+        assert([partial[@"pendingIds"] isEqual:@[@"phone"]]);
+        assert([partial[@"errors"] count] == 1 && [partial[@"errors"][0][@"code"] isEqual:@"duplicate_reminder"]);
+        assert(mixed.saves == 1 && mixed.removals == 0);
+    }
+    NSDictionary *extra = FTTestItem(@"extra", future);
+    mixed.failSave = YES;
+    NSDictionary *failed = FTSync((EKEventStore *)mixed, @{@"calendarId":@"test-list",
+        @"entries":[request[@"entries"] arrayByAddingObject:@{@"item":extra, @"signature":FTSignature(extra), @"previouslyManaged":@NO}]});
+    assert(!failed[@"error"] && [failed[@"errors"] count] == 2);
+
     for (int failure = 0; failure < 4; failure++) {
         FTFakeStore *invalid = FTTestStore();
         invalid.failSave = failure == 0;

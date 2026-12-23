@@ -264,9 +264,13 @@ static NSDictionary *FTSync(EKEventStore *store, NSDictionary *request) {
     }
     NSMutableDictionary *out = [@{@"applied":applied,@"pendingIds":pending,@"managedReminders":managed,@"errors":errors,
         @"appleItemIds":appleIDs,@"movedReminders":moved} mutableCopy];
-    // Only the no-match phone branch can add a pending entry. Any failed
-    // or ambiguous commit above stops the entire batch from requesting a read.
-    if (pending.count && !errors.count && (readOnly || applied.count + pending.count == [request[@"entries"] count])
+    // Duplicate markers were skipped before writing. No other failure can
+    // authorize a follow-up, even when it occurs after a duplicate.
+    BOOL onlyDuplicates = YES;
+    for (NSDictionary *error in errors) {
+        if (![error[@"code"] isEqual:@"duplicate_reminder"]) { onlyDuplicates = NO; break; }
+    }
+    if (pending.count && onlyDuplicates && (readOnly || applied.count + pending.count + errors.count == [request[@"entries"] count])
         && FTUsableCalendar(calendar) && [calendar.calendarIdentifier isEqual:request[@"calendarId"]]
         && sourceID.length && [calendar.source.sourceIdentifier isEqual:sourceID]) {
         out[@"error"] = @"pending_read_only";

@@ -193,6 +193,7 @@ mod mac {
         }
         let pending = result["pendingIds"].as_array().ok_or("native_error")?;
         let errors = result["errors"].as_array().ok_or("native_error")?;
+        reconcile::validate_failures(&items, &result, errors)?;
         let observed = reconcile::observe(&items, &result, &prior)?;
         let awaiting = result["error"] == "pending_read_only";
         if awaiting { pending::validate(&items, &result, &prior, read_only)?; }
@@ -213,16 +214,19 @@ mod mac {
         }
         let mut output = status(config, call(json!({"operation":"status"}))?);
         if output["authorization"] != "authorized" || !output["error"].is_null() { return Ok(output); }
-        output["pendingIds"] = json!(pending);
-        if let Some(error) = errors.first() {
-            output["error"] = match error["code"].as_str() {
-                Some("duplicate_reminder" | "save_failed") => error["code"].clone(),
-                _ => json!("native_error"),
-            };
-            return Ok(output);
+        if !errors.is_empty() {
+            // Do not let a duplicate hide a later uncertain write. Only an
+            // entirely item-local conflict can preserve other observations.
+            if let Some(error) = errors.iter().find(|error| error["code"] != "duplicate_reminder") {
+                output["error"] = if error["code"] == "save_failed" { json!("save_failed") } else { json!("native_error") };
+                return Ok(output);
+            }
+            output["error"] = json!("duplicate_reminder");
+        }
+        if (awaiting || !errors.is_empty()) && !pending::same_list(&initial, &output) {
+            return Err("calendar_unavailable".into());
         }
         if awaiting {
-            if !pending::same_list(&initial, &output) { return Err("calendar_unavailable".into()); }
             if !read_only {
                 // Keep the process lock through the final status check and
                 // verify the exact bytes produced by any settings write.
@@ -234,7 +238,10 @@ mod mac {
                 };
                 if !valid { return Err("data_conflict".into()); }
             }
-            output["error"] = json!("pending_read_only");
+            // Only publish pending IDs after verifying the whole batch. Keep
+            // the duplicate warning visible for the separate skipped task.
+            output["pendingIds"] = json!(pending);
+            if errors.is_empty() { output["error"] = json!("pending_read_only"); }
         }
         if read_only {
             pairs.remember(&items, &observed, &result)?;
@@ -325,7 +332,7 @@ mod mac {
             }
             "sync" => {
                 let output = sync_with_status(tasks, &mut config, &settings_path, true, &mut pairs)?;
-                if output["error"] == "pending_read_only" {
+                if output["pendingIds"].as_array().is_some_and(|ids| !ids.is_empty()) {
                     let current = crate::storage::Storage::required(&app)?;
                     library.ok_or("tasks_unavailable")?.verify(&current.dir, tasks.ok_or("tasks_unavailable")?)?;
                 }

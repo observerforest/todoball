@@ -9,6 +9,27 @@ pub(super) struct Observation {
     pub moved: Vec<Occurrence>,
 }
 
+// A duplicated marker skips only that task. An inconsistent response cannot
+// authorize an observation or update a binding, even for a different task.
+pub(super) fn validate_failures(items: &[MirrorItem], result: &Value, errors: &[Value]) -> Result<(), String> {
+    if errors.is_empty() { return Ok(()); }
+    let mut failed = BTreeSet::new();
+    for error in errors {
+        let id = error["id"].as_str().ok_or("native_error")?;
+        if !failed.insert(id) { return Err("native_error".into()); }
+    }
+    if items.iter().filter(|item| failed.contains(item.id.as_str())).count() != failed.len() {
+        return Err("native_error".into());
+    }
+    for key in ["applied", "managedReminders", "pendingIds"] {
+        for entry in result[key].as_array().ok_or("native_error")? {
+            let id = if key == "pendingIds" { entry } else { &entry["id"] };
+            if failed.contains(id.as_str().ok_or("native_error")?) { return Err("native_error".into()); }
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn observe(items: &[MirrorItem], result: &Value, config: &Config) -> Result<Observation, String> {
     let managed: Vec<Occurrence> = serde_json::from_value(result["managedReminders"].clone()).map_err(|_| "native_error")?;
     let moved: Vec<Occurrence> = serde_json::from_value(result["movedReminders"].clone()).map_err(|_| "native_error")?;
