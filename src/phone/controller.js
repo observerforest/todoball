@@ -1,4 +1,5 @@
 import { getLanguage, t, translatePage } from '../i18n/index.js';
+import { createShortcutNotice } from './shortcut-notice.js';
 import { createShortcutInstaller } from './shortcut-installer.js';
 
 /**
@@ -74,6 +75,7 @@ export function createPhoneSettings({ root, sync, invoke, preview }) {
     </details>`;
   const find = id => root.querySelector(`#phone-${id}`);
   const installer = createShortcutInstaller({ invoke, preview });
+  const refreshNotice = createShortcutNotice(document.getElementById('workspace-base'));
   let initialized = false;
   function options(select, records, placeholder, label) {
     const selected = select.value;
@@ -118,7 +120,8 @@ export function createPhoneSettings({ root, sync, invoke, preview }) {
     find('status').textContent = t(key, { count: state.pendingIds.length });
     find('status').classList.toggle('phone-error', ['phoneError', 'phoneDenied', 'phoneMissingList'].includes(key));
     const install = installer.snapshot(getLanguage());
-    const installKey = { idle: 'phonePreparing', pending: 'phonePreparing', cloud: 'phonePrepared', local: 'phoneNoCloud', downloaded: 'phoneExportedLocal', error: 'phonePrepareFailed', conflict: 'phonePrepareConflict' }[install.phase];
+    const installKey = { idle: 'phonePreparing', pending: 'phonePreparing', cloud: 'phonePrepared', updated: 'phoneUpdated', local: 'phoneNoCloud', downloaded: 'phoneExportedLocal', error: 'phonePrepareFailed', conflict: 'phonePrepareConflict' }[install.phase];
+    refreshNotice(getLanguage(), install.updated ? 'updated' : install.phase);
     find('install-status').hidden = preview;
     find('install-status').textContent = installKey ? t(installKey) : '';
     find('install-status').classList.toggle('phone-error', ['error', 'conflict'].includes(install.phase));

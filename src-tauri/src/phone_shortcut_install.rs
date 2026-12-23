@@ -1,16 +1,52 @@
-//! Install a pair of bundled workflows without overwriting user-owned files.
+//! Install both bundled workflows before reporting the path of the first one.
 use std::path::{Path, PathBuf};
-use std::fs::{self, OpenOptions};
+#[cfg(any(test, not(target_os = "macos")))]
+use std::fs;
+#[cfg(not(target_os = "macos"))]
+use std::fs::OpenOptions;
+#[cfg(not(target_os = "macos"))]
 use std::io::{self, Write};
 
-/// Report readiness only after both localized files are present and verified.
-/// The first path preserves the existing desktop response contract.
-pub fn install_pair(directory: &Path, workflows: &[(&str, &[u8]); 2]) -> Result<PathBuf, String> {
+#[cfg(target_os = "macos")]
+#[path = "phone_shortcut_macos.rs"]
+mod macos;
+#[cfg(target_os = "macos")]
+#[path = "phone_shortcut_releases.rs"]
+mod releases;
+
+type Pair<'a> = [(&'a str, &'a [u8]); 2];
+
+#[cfg(target_os = "macos")]
+pub fn install_icloud_pair(
+    home: &Path,
+    directory: &Path,
+    workflows: &Pair<'_>,
+) -> Result<(PathBuf, bool), String> {
+    let expected = home.join("Library/Mobile Documents/iCloud~is~workflow~my~workflows/Documents/TodoBall");
+    if !home.is_absolute() || directory != expected {
+        return Err("shortcut_exists".into());
+    }
+    let folder = macos::Folder::open(directory)?;
+    let updated = macos::install(&folder, workflows, releases::RELEASED)?;
+    Ok((directory.join(workflows[0].0), updated))
+}
+
+/// Export never gets the list of replaceable files, even on a Mac.
+#[cfg(target_os = "macos")]
+pub fn install_pair(directory: &Path, workflows: &Pair<'_>) -> Result<PathBuf, String> {
+    let folder = macos::Folder::open_download(directory)?;
+    macos::install(&folder, workflows, &[])?;
+    Ok(directory.join(workflows[0].0))
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn install_pair(directory: &Path, workflows: &Pair<'_>) -> Result<PathBuf, String> {
     let primary = install_once(directory, workflows[0].0, workflows[0].1)?;
     install_once(directory, workflows[1].0, workflows[1].1)?;
     Ok(primary)
 }
 
+#[cfg(not(target_os = "macos"))]
 fn install_once(directory: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
     fs::create_dir_all(directory).map_err(|_| "shortcut_prepare_failed")?;
     let path = directory.join(name);
@@ -36,6 +72,7 @@ fn install_once(directory: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf, S
     Ok(path)
 }
 
+#[cfg(any(test, not(target_os = "macos")))]
 fn failed_create_reason(path: &Path) -> &'static str {
     // Classify any entry at the exact destination without following links or
     // relying on platform-specific create_new error codes. Never retry a write.
@@ -55,18 +92,52 @@ mod tests {
 
     static NEXT_DIRECTORY: AtomicU64 = AtomicU64::new(0);
 
-    fn temporary() -> PathBuf {
+    pub(super) fn temporary() -> PathBuf {
         let directory = std::env::temp_dir().join(format!("todoball-shortcut-pair-{}-{}-{}",
             std::process::id(), SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos(),
             NEXT_DIRECTORY.fetch_add(1, Ordering::Relaxed)));
         fs::create_dir(&directory).unwrap();
-        directory
+        fs::canonicalize(directory).unwrap()
     }
 
-    const WORKFLOWS: [(&str, &[u8]); 2] = [
+    pub(super) const WORKFLOWS: [(&str, &[u8]); 2] = [
         ("TodoBall速记.shortcut", b"fake capture"),
         ("TodoBall速记提醒.shortcut", b"fake reminder"),
     ];
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn preflight_both_files_before_creating_the_first() {
+        let root = temporary();
+        fs::write(root.join(WORKFLOWS[1].0), b"changed").unwrap();
+        assert_eq!(install_pair(&root, &WORKFLOWS).unwrap_err(), "shortcut_exists");
+        assert!(!root.join(WORKFLOWS[0].0).exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn do_not_install_over_an_offline_placeholder() {
+        let root = temporary();
+        let marker = root.join(format!(".{}.icloud", WORKFLOWS[1].0));
+        fs::write(&marker, b"offline").unwrap();
+        assert_eq!(install_pair(&root, &WORKFLOWS).unwrap_err(), "shortcut_exists");
+        assert!(!root.join(WORKFLOWS[1].0).exists());
+        assert_eq!(fs::read(marker).unwrap(), b"offline");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_hard_link_to_matching_bytes_is_still_a_conflict() {
+        let root = temporary();
+        let original = root.join("original");
+        fs::write(&original, WORKFLOWS[0].1).unwrap();
+        fs::hard_link(&original, root.join(WORKFLOWS[0].0)).unwrap();
+        assert_eq!(install_pair(&root, &WORKFLOWS).unwrap_err(), "shortcut_exists");
+        assert_eq!(fs::read(original).unwrap(), WORKFLOWS[0].1);
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn both_files_go_directly_in_the_requested_folder_and_old_files_are_untouched() {

@@ -46,3 +46,29 @@ test('a failed save or malformed ready response cannot be shown as a prepared sh
   await installer.ensure('zh');
   assert.equal(installer.snapshot('zh').phase, 'error');
 });
+
+test('only a successful iCloud replacement requests re-adding shortcuts on the phone', async () => {
+  let result = { icloud: true, path: '/fixture/capture.shortcut', updated: true };
+  const installer = createShortcutInstaller({ preview: false, invoke: async () => result });
+  await installer.ensure('en');
+  assert.equal(installer.snapshot('en').phase, 'updated');
+  assert.equal(installer.snapshot('zh').phase, 'idle');
+  result = { ...result, updated: false };
+  await installer.retry('en');
+  assert.equal(installer.snapshot('en').phase, 'cloud');
+  result = { ...result, updated: 'false' };
+  await installer.retry('en');
+  assert.equal(installer.snapshot('en').phase, 'error');
+  result = { ...result, icloud: false, updated: true };
+  await installer.download('en');
+  assert.equal(installer.snapshot('en').phase, 'error');
+});
+
+test('a partial iCloud update keeps both the failure and the re-add notice', async () => {
+  for (const [error,phase] of [['shortcut_exists:updated','conflict'],['shortcut_prepare_failed:updated','error']]) {
+    const installer = createShortcutInstaller({ preview:false, invoke:async () => { throw error; } });
+    await installer.ensure('zh');
+    assert.equal(installer.snapshot('zh').phase,phase);
+    assert.equal(installer.snapshot('zh').updated,true);
+  }
+});
