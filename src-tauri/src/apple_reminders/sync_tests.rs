@@ -254,9 +254,13 @@ fn recheck_rejects_changed_tasks_or_settings_and_creates_no_lock_in_the_library(
     let raw = r#"{"version":1,"items":[]}"#;
     let tasks = temp.path().join(crate::storage::DATA_FILE);
     fs::write(&tasks, raw).unwrap();
-    let _first = process_lock(&path, false).unwrap();
-    assert!(process_lock(&path, true).is_err());
-    drop(_first);
+    let first = process_lock(&path, false).unwrap();
+    // Model a descriptor briefly inherited during a concurrent process launch.
+    // Release this test's lock explicitly rather than depending on the last close.
+    let _other_handle = first.try_clone().unwrap();
+    assert_eq!(process_lock(&path, true).unwrap_err(), "sync_busy");
+    first.unlock().unwrap();
+    drop(first);
     let _existing = process_lock(&path, true).unwrap();
     let before = read_only::snapshot(temp.path()).unwrap();
     read_only::unchanged(temp.path(), &before, &path, b"initial").unwrap();
