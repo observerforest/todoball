@@ -3,6 +3,7 @@
   gap: 5px; font-size: 11px; line-height: 1.2; background: var(--solid-bg);
   animation: login-offer 8s ease-in forwards;
 }
+.login-prompt.login-static { animation: none; }
 .login-prompt[hidden] { display: none; }
 .login-prompt span { flex: 1; }
 .login-prompt button { padding: 6px 7px; color: var(--ink); background: var(--soft); border-radius: 12px; white-space: nowrap; }

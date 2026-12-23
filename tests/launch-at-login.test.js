@@ -156,3 +156,37 @@ test('Windows tray and minimize handle a native-only first show on login', () =>
   assert.match(native('minimize'), /login_window::hide/);
   assert.match(native('shell/login_window'), /SW_HIDE\b/);
 });
+
+test('a late click cancels the fading animation during setup and keeps a failure visible', async t => {
+  const { attachLoginPrompt } = await import('../src/settings/login-prompt.js');
+  let banner, finish, dismiss;
+  const element = () => ({ append() {}, addEventListener() {}, setAttribute() {} });
+  for (const [key, value] of Object.entries({
+    document: { ...element(), createElement: element, body: { classList: { contains: () => false } } },
+    MutationObserver: class { observe() {} }, ResizeObserver: class { observe() {} },
+  })) {
+    const old = globalThis[key];
+    globalThis[key] = value;
+    t.after(() => { if (old === undefined) delete globalThis[key]; else globalThis[key] = old; });
+  }
+  const login = createLoginPreference({
+    invoke: cmd => cmd === 'launch_at_login_status' ? 'disabled' : new Promise(resolve => { finish = resolve; }),
+    asked: () => false, remember() {}, cancel() {},
+    schedule(fn, ms) { assert.equal(ms, 8000); dismiss = fn; return 1; },
+  });
+  const host = { append(el) { banner = el; }, dataset: { mode: 'expanded' }, querySelector() { return null; } };
+  attachLoginPrompt({ host, shell: { setLoginOffer() {} }, login });
+  await login.recorded();
+  assert.equal(banner.hidden, false);
+  const answer = login.respond(true);
+  await Promise.resolve();
+  assert.match(banner.className, /login-static/);
+  finish('conflict');
+  await answer;
+  assert.match(banner.className, /login-static/);
+  assert.equal(banner.hidden, false);
+  assert.match(readFileSync(new URL('../src/settings/login-prompt.css', import.meta.url), 'utf8'),
+    /\.login-prompt\.login-static\s*\{\s*animation:\s*none/);
+  dismiss();
+  assert.equal(banner.hidden, true);
+});

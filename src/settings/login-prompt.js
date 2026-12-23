@@ -25,6 +25,7 @@ export function attachLoginPrompt({ host, shell, login }) {
     shell.setLoginOffer(nextToBall);
     const active = visible && !host.dataset.busy && (mode === 'expanded' || (nextToBall && host.clientWidth > 245));
     yes.disabled = no.disabled = busy;
+    prompt.className = busy || failed ? 'login-prompt login-static' : 'login-prompt';
     prompt.hidden = !active;
     if (!active) return;
     const english = getLanguage() === 'en';
