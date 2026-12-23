@@ -29,3 +29,11 @@ test('About and the desktop installer carry the attribution shipped in NOTICE', 
   assert.equal((await json('src-tauri/tauri.conf.json')).bundle.copyright, notice);
   assert.equal(publisher.copyright, notice);
 });
+
+test('Node MCP advertises the same release as its manifest, lock and the app', async () => {
+  const manifest = await json('mcp/package.json');
+  const lock = await json('mcp/package-lock.json');
+  const source = await read('mcp/server.mjs');
+  const advertised = source.match(/new McpServer\(\{ name: "todoball", version: "([^"]+)" \}/)?.[1];
+  assert.deepEqual([manifest.version, lock.version, lock.packages[''].version, advertised], Array(4).fill(appVersion));
+});

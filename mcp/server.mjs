@@ -97,7 +97,7 @@ function findItem(data, id) {
 }
 
 // ---- Server ----
-const server = new McpServer({ name: "todoball", version: "0.6.0-8" }, {
+const server = new McpServer({ name: "todoball", version: "0.6.1" }, {
   instructions: protocolInstructions(),
 });
 const displayPath = homePathDisplay(os.homedir());
